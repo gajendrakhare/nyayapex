@@ -111,7 +111,7 @@ def statutes(_: User = Depends(member), db: Session = Depends(get_db)):
 
 @router.get("/law/practice")
 def practice_guide(_: User = Depends(member), db: Session = Depends(get_db)):
-    """District-court practice guide: Delhi, UP, Haryana, Uttarakhand (no AI)."""
+    """District-court practice guide by State / UT (services/state_practice.py; no AI)."""
     from ..services import state_practice
     g = state_practice.guide()
     have = {c for (c,) in db.query(Statute.code)}

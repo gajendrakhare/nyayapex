@@ -35,7 +35,7 @@ export default function DistrictGuidePage() {
 
   return (
     <>
-      <PageHeader title="District Courts Guide" subtitle="Delhi, Uttar Pradesh, Haryana and Uttarakhand: the courts, the State laws and rules, and the official district court websites. Figures that change by notification are marked to verify." />
+      <PageHeader title="District Courts Guide" subtitle="Delhi, UP, Haryana, Uttarakhand, Punjab, Chandigarh, Gujarat, Madhya Pradesh, Maharashtra and Goa: the courts, the State laws and rules, and the official district court websites. Figures that change by notification are marked to verify." />
       {error && <Alert tone="bad">{error}</Alert>}
       {!g ? <div className="flex justify-center py-16"><Spinner /></div> : (
         <>

@@ -114,12 +114,12 @@ DISTRICT_ACTS = {
 }
 CATALOGUE.update(DISTRICT_ACTS)
 
-# State laws for district practice in Delhi, UP, Haryana and Uttarakhand ("states": where they apply)
+# State laws for district practice ("states": where they apply; see services/state_practice.py)
 _S = lambda states, title, act, label: _A("state", title, act, label=label, states=states)
 STATE_ACTS = {
     "DRCA": _S(["DL"], "The Delhi Rent Control Act, 1958", "Act 59 of 1958", "Delhi Rent Control Act"),
     "DHCA": _S(["DL"], "The Delhi High Court Act, 1966", "Act 26 of 1966", "Delhi High Court Act"),
-    "PCA": _S(["DL", "HR"], "The Punjab Courts Act, 1918", "Punjab Act 6 of 1918", "Punjab Courts Act"),
+    "PCA": _S(["DL", "HR", "PB", "CH"], "The Punjab Courts Act, 1918", "Punjab Act 6 of 1918", "Punjab Courts Act"),
     "UPRT": _S(["UP"], "The Uttar Pradesh Regulation of Urban Premises Tenancy Act, 2021", "U.P. Act 16 of 2021", "UP Tenancy Act"),
     "UPUB": _S(["UP", "UK"], "The U.P. Urban Buildings (Regulation of Letting, Rent and Eviction) Act, 1972", "U.P. Act 13 of 1972",
                "UP Act 13 of 1972"),
@@ -127,8 +127,17 @@ STATE_ACTS = {
     "BAACCA": _S(["UP", "UK"], "The Bengal, Agra and Assam Civil Courts Act, 1887", "Act 12 of 1887", "Civil Courts Act, 1887"),
     "PSCCA": _S(["UP"], "The Provincial Small Cause Courts Act, 1887", "Act 9 of 1887", "Small Cause Courts Act"),
     "HRRA": _S(["HR"], "The Haryana Urban (Control of Rent and Eviction) Act, 1973", "Haryana Act 11 of 1973", "Haryana Rent Act"),
-    "PLRA": _S(["HR"], "The Punjab Land Revenue Act, 1887", "Punjab Act 17 of 1887", "Punjab Land Revenue Act"),
-    "PPA": _S(["HR"], "The Punjab Pre-emption Act, 1913", "Punjab Act 1 of 1913", "Pre-emption Act"),
+    "PLRA": _S(["HR", "PB"], "The Punjab Land Revenue Act, 1887", "Punjab Act 17 of 1887", "Punjab Land Revenue Act"),
+    "PPA": _S(["HR", "PB"], "The Punjab Pre-emption Act, 1913", "Punjab Act 1 of 1913", "Pre-emption Act"),
+    "EPURRA": _S(["PB", "CH"], "The East Punjab Urban Rent Restriction Act, 1949", "East Punjab Act 3 of 1949", "East Punjab Rent Act"),
+    "BRA": _S(["GJ"], "The Bombay Rents, Hotel and Lodging House Rates Control Act, 1947 (as applicable in Gujarat)", "Bombay Act 57 of 1947",
+              "Bombay Rent Act"),
+    "BLRC": _S(["GJ"], "The Gujarat Land Revenue Code, 1879 (Bombay Land Revenue Code)", "Bombay Act 5 of 1879", "Land Revenue Code"),
+    "BPA": _S(["GJ"], "The Gujarat Prohibition Act, 1949 (Bombay Prohibition Act)", "Bombay Act 25 of 1949", "Prohibition Act"),
+    "MPLRC": _S(["MP"], "The Madhya Pradesh Land Revenue Code, 1959", "M.P. Act 20 of 1959", "MP Land Revenue Code"),
+    "MRCA": _S(["MH"], "The Maharashtra Rent Control Act, 1999", "Mah. Act 18 of 2000", "Maharashtra Rent Act"),
+    "MLRC": _S(["MH"], "The Maharashtra Land Revenue Code, 1966", "Mah. Act 41 of 1966", "Maharashtra Land Revenue Code"),
+    "MCOCA": _S(["MH"], "The Maharashtra Control of Organised Crime Act, 1999", "Mah. Act 30 of 1999", "MCOCA"),
     "UKZA": _S(["UK"], "The U.P. Zamindari Abolition and Land Reforms Act, 1950 (as applicable in Uttarakhand)", "U.P. Act 1 of 1951",
                "ZA & LR Act"),
 }
