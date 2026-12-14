@@ -203,7 +203,7 @@ export default function ResearchPage() {
                         <Link href={`/precedent?q=${encodeURIComponent(validity[s.document_id].citation ?? s.document)}`}
                           title={`Worked out from the words later judgments in the library use next to this one (${treatLine(validity[s.document_id].treatments) || "none found"}). Read them before relying on it.`}>
                           <Badge tone={VALIDITY_TONE[validity[s.document_id].status]}>{validity[s.document_id].status === "Unverified" ? "Status not verified"
-                            : validity[s.document_id].status === "Mixed" ? "Mixed treatment · verify" : `${validity[s.document_id].status} · verify`}</Badge>
+                            : validity[s.document_id].status === "Mixed" ? "Mixed treatment · verify" : `${validity[s.document_id].status === "Good Law" ? "Followed later" : validity[s.document_id].status === "Overruled" ? "Overruling indicated" : validity[s.document_id].status} · check points`}</Badge>
                         </Link>
                       )}
                       {validity[s.document_id]?.cited_by > 0 && <Link href={`/precedent?doc=${s.document_id}`} className="text-xs text-brand hover:underline dark:text-accent">cited in {validity[s.document_id].cited_by} {validity[s.document_id].cited_by === 1 ? "judgment" : "judgments"} · graph</Link>}

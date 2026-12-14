@@ -26,7 +26,7 @@ const SOURCES = [
 export default function AboutPage() {
   return (
     <Site>
-      <PageHero eyebrow="About us" title="Built for the people who argue before the Supreme Court" aside={<ScalesArt className="mx-auto h-72 w-72" />}>
+      <PageHero eyebrow="About us" title="Built for advocates in every court, and the people they serve" aside={<ScalesArt className="mx-auto h-72 w-72" />}>
         Practice in the Supreme Court is document-heavy, deadline-bound and precedent-driven. Nyay Apex brings the record, the law, the cause list
         and the chamber into one place, so advocates spend their time on the argument.
       </PageHero>

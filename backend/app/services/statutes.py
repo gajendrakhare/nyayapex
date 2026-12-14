@@ -16,6 +16,7 @@ from difflib import SequenceMatcher
 import pymupdf
 
 NEW_CRIMINAL_LAWS_FROM = date(2024, 7, 1)  # BNS / BNSS / BSA in force; IPC / CrPC / IEA repealed (with savings)
+LABOUR_CODES_FROM = date(2025, 11, 21)  # the four Labour Codes in force; 29 central labour laws repealed (with savings)
 
 # code -> (title, act no., kind, replaced_by / replaces)
 CATALOGUE = {
@@ -33,6 +34,108 @@ CATALOGUE = {
     "IEA": {"title": "The Indian Evidence Act, 1872", "act": "Act 1 of 1872", "unit": "Section", "unit_short": "S.",
             "replaced_by": "BSA", "repealed_from": NEW_CRIMINAL_LAWS_FROM},
 }
+
+# Labour and employment law. The four Codes replace 29 central laws from 21.11.2025 (each Code's repeal and savings
+# section). "codes_into" names the Code an old Act went into; it is not "replaced_by", which is section-level criminal-law
+# machinery (applicable_code) and is shown by the frontend with a fixed label map.
+_L = {"unit": "Section", "unit_short": "S.", "area": "labour"}
+LABOUR_CODES = {
+    "COW": {**_L, "title": "The Code on Wages, 2019", "act": "Act 29 of 2019", "in_force_from": LABOUR_CODES_FROM},
+    "IRC": {**_L, "title": "The Industrial Relations Code, 2020", "act": "Act 35 of 2020", "in_force_from": LABOUR_CODES_FROM},
+    "SSC": {**_L, "title": "The Code on Social Security, 2020", "act": "Act 36 of 2020", "in_force_from": LABOUR_CODES_FROM},
+    "OSHC": {**_L, "title": "The Occupational Safety, Health and Working Conditions Code, 2020", "act": "Act 37 of 2020",
+             "in_force_from": LABOUR_CODES_FROM},
+}
+_OLD = lambda title, act, into: {**_L, "title": title, "act": f"{act} · repealed 21.11.2025, now {into}", "codes_into": into,
+                                  "repealed_from": LABOUR_CODES_FROM}
+LABOUR_ACTS = {
+    "IDA": _OLD("The Industrial Disputes Act, 1947", "Act 14 of 1947", "IRC"),
+    "TUA": _OLD("The Trade Unions Act, 1926", "Act 16 of 1926", "IRC"),
+    "IESOA": _OLD("The Industrial Employment (Standing Orders) Act, 1946", "Act 20 of 1946", "IRC"),
+    "MWA": _OLD("The Minimum Wages Act, 1948", "Act 11 of 1948", "COW"),
+    "PWA": _OLD("The Payment of Wages Act, 1936", "Act 4 of 1936", "COW"),
+    "PBA": _OLD("The Payment of Bonus Act, 1965", "Act 21 of 1965", "COW"),
+    "ERA": _OLD("The Equal Remuneration Act, 1976", "Act 25 of 1976", "COW"),
+    "EPFA": _OLD("The Employees' Provident Funds and Miscellaneous Provisions Act, 1952", "Act 19 of 1952", "SSC"),
+    "ESIA": _OLD("The Employees' State Insurance Act, 1948", "Act 34 of 1948", "SSC"),
+    "PGA": _OLD("The Payment of Gratuity Act, 1972", "Act 39 of 1972", "SSC"),
+    "ECA": _OLD("The Employee's Compensation Act, 1923", "Act 8 of 1923", "SSC"),
+    "MBA": _OLD("The Maternity Benefit Act, 1961", "Act 53 of 1961", "SSC"),
+    "FA": _OLD("The Factories Act, 1948", "Act 63 of 1948", "OSHC"),
+    "CLRA": _OLD("The Contract Labour (Regulation and Abolition) Act, 1970", "Act 37 of 1970", "OSHC"),
+    # not repealed by the Codes
+    "POSH": {**_L, "title": "The Sexual Harassment of Women at Workplace (Prevention, Prohibition and Redressal) Act, 2013",
+             "act": "Act 14 of 2013"},
+}
+CATALOGUE.update(LABOUR_CODES)
+CATALOGUE.update(LABOUR_ACTS)
+
+# District-court practice: civil, family and special criminal Acts. "area" groups them on /law; an Act without text in
+# the library is listed with "add PDF" (the official text-layer PDF must be supplied - scanned copies are not OCR'd,
+# because bare-act text has to be verbatim).
+_A = lambda area, title, act, **kw: {"unit": "Section", "unit_short": "S.", "area": area, "title": title, "act": act, **kw}
+DISTRICT_ACTS = {
+    "CPC": _A("civil", "The Code of Civil Procedure, 1908", "Act 5 of 1908", label="CPC"),
+    "CPCO": _A("civil", "The Code of Civil Procedure, 1908 - First Schedule (Orders and Rules)", "Act 5 of 1908",
+               unit="Rule", unit_short="", label="CPC", source_of="CPC"),
+    "LIM": _A("civil", "The Limitation Act, 1963", "Act 36 of 1963", label="Limitation Act"),
+    "ICA": _A("civil", "The Indian Contract Act, 1872", "Act 9 of 1872", label="Contract Act"),
+    "TPA": _A("civil", "The Transfer of Property Act, 1882", "Act 4 of 1882", label="TPA"),
+    "SRA": _A("civil", "The Specific Relief Act, 1963", "Act 47 of 1963", label="Specific Relief Act"),
+    "EASA": _A("civil", "The Indian Easements Act, 1882", "Act 5 of 1882", label="Easements Act"),
+    "REGA": _A("civil", "The Registration Act, 1908", "Act 16 of 1908", label="Registration Act"),
+    "STA": _A("civil", "The Indian Stamp Act, 1899", "Act 2 of 1899", label="Stamp Act"),
+    "CFA": _A("civil", "The Court-fees Act, 1870", "Act 7 of 1870", label="Court-fees Act"),
+    "SVA": _A("civil", "The Suits Valuation Act, 1887", "Act 7 of 1887", label="Suits Valuation Act"),
+    "SOGA": _A("civil", "The Sale of Goods Act, 1930", "Act 3 of 1930", label="Sale of Goods Act"),
+    "IPA": _A("civil", "The Indian Partnership Act, 1932", "Act 9 of 1932", label="Partnership Act"),
+    "ARBA": _A("civil", "The Arbitration and Conciliation Act, 1996", "Act 26 of 1996", label="Arbitration Act"),
+    "COMCA": _A("civil", "The Commercial Courts Act, 2015", "Act 4 of 2016", label="Commercial Courts Act"),
+    "CPA": _A("civil", "The Consumer Protection Act, 2019", "Act 35 of 2019", label="Consumer Protection Act"),
+    "MVA": _A("civil", "The Motor Vehicles Act, 1988", "Act 59 of 1988", label="MV Act"),
+    "GCA": _A("civil", "The General Clauses Act, 1897", "Act 10 of 1897", label="General Clauses Act"),
+    "NIA": _A("criminal", "The Negotiable Instruments Act, 1881", "Act 26 of 1881", label="NI Act"),
+    "PWDVA": _A("family", "The Protection of Women from Domestic Violence Act, 2005", "Act 43 of 2005", label="DV Act"),
+    "HMA": _A("family", "The Hindu Marriage Act, 1955", "Act 25 of 1955", label="HMA"),
+    "SMA": _A("family", "The Special Marriage Act, 1954", "Act 43 of 1954", label="Special Marriage Act"),
+    "HSA": _A("family", "The Hindu Succession Act, 1956", "Act 30 of 1956", label="Hindu Succession Act"),
+    "HAMA": _A("family", "The Hindu Adoptions and Maintenance Act, 1956", "Act 78 of 1956", label="HAMA"),
+    "HMGA": _A("family", "The Hindu Minority and Guardianship Act, 1956", "Act 32 of 1956", label="HMGA"),
+    "GWA": _A("family", "The Guardians and Wards Act, 1890", "Act 8 of 1890", label="Guardians and Wards Act"),
+    "ISUA": _A("family", "The Indian Succession Act, 1925", "Act 39 of 1925", label="Succession Act"),
+    "FCTA": _A("family", "The Family Courts Act, 1984", "Act 66 of 1984", label="Family Courts Act"),
+    "DPA": _A("family", "The Dowry Prohibition Act, 1961", "Act 28 of 1961", label="Dowry Prohibition Act"),
+    "MWPSC": _A("family", "The Maintenance and Welfare of Parents and Senior Citizens Act, 2007", "Act 56 of 2007",
+                label="Senior Citizens Act"),
+    "POCSO": _A("criminal", "The Protection of Children from Sexual Offences Act, 2012", "Act 32 of 2012", label="POCSO"),
+    "NDPS": _A("criminal", "The Narcotic Drugs and Psychotropic Substances Act, 1985", "Act 61 of 1985", label="NDPS Act"),
+    "JJA": _A("criminal", "The Juvenile Justice (Care and Protection of Children) Act, 2015", "Act 2 of 2016", label="JJ Act"),
+    "POBA": _A("criminal", "The Probation of Offenders Act, 1958", "Act 20 of 1958", label="Probation of Offenders Act"),
+}
+CATALOGUE.update(DISTRICT_ACTS)
+
+# State laws for district practice in Delhi, UP, Haryana and Uttarakhand ("states": where they apply)
+_S = lambda states, title, act, label: _A("state", title, act, label=label, states=states)
+STATE_ACTS = {
+    "DRCA": _S(["DL"], "The Delhi Rent Control Act, 1958", "Act 59 of 1958", "Delhi Rent Control Act"),
+    "DHCA": _S(["DL"], "The Delhi High Court Act, 1966", "Act 26 of 1966", "Delhi High Court Act"),
+    "PCA": _S(["DL", "HR"], "The Punjab Courts Act, 1918", "Punjab Act 6 of 1918", "Punjab Courts Act"),
+    "UPRT": _S(["UP"], "The Uttar Pradesh Regulation of Urban Premises Tenancy Act, 2021", "U.P. Act 16 of 2021", "UP Tenancy Act"),
+    "UPUB": _S(["UP", "UK"], "The U.P. Urban Buildings (Regulation of Letting, Rent and Eviction) Act, 1972", "U.P. Act 13 of 1972",
+               "UP Act 13 of 1972"),
+    "UPRC": _S(["UP"], "The Uttar Pradesh Revenue Code, 2006", "U.P. Act 8 of 2012", "UP Revenue Code"),
+    "BAACCA": _S(["UP", "UK"], "The Bengal, Agra and Assam Civil Courts Act, 1887", "Act 12 of 1887", "Civil Courts Act, 1887"),
+    "PSCCA": _S(["UP"], "The Provincial Small Cause Courts Act, 1887", "Act 9 of 1887", "Small Cause Courts Act"),
+    "HRRA": _S(["HR"], "The Haryana Urban (Control of Rent and Eviction) Act, 1973", "Haryana Act 11 of 1973", "Haryana Rent Act"),
+    "PLRA": _S(["HR"], "The Punjab Land Revenue Act, 1887", "Punjab Act 17 of 1887", "Punjab Land Revenue Act"),
+    "PPA": _S(["HR"], "The Punjab Pre-emption Act, 1913", "Punjab Act 1 of 1913", "Pre-emption Act"),
+    "UKZA": _S(["UK"], "The U.P. Zamindari Abolition and Land Reforms Act, 1950 (as applicable in Uttarakhand)", "U.P. Act 1 of 1951",
+               "ZA & LR Act"),
+}
+CATALOGUE.update(STATE_ACTS)
+for _c in ("BNS", "BNSS", "BSA", "IPC", "CRPC", "IEA"):
+    CATALOGUE[_c]["area"] = "criminal"
+CATALOGUE["COI"]["area"] = "constitution"
 
 
 def sort_key(number: str) -> int:
@@ -68,13 +171,22 @@ class Section:
 
 
 SECTION_START = re.compile(r"^(\d{1,3}[A-Z]{0,3})\.\s*(?=[(A-Z“\"‘'])(.*)$")
-INLINE_TITLE = re.compile(r"^(.{3,200}?)\.\s*[—–-]{1,2}\s*(.*)$")  # India Code style: "302. Punishment for murder.—Whoever ..."
+INLINE_TITLE = re.compile(r"^(.{3,200}?)\.\s*[—–―-]{1,2}\s*(.*)$")  # India Code style: "302. Punishment for murder.—Whoever ..."
 CHAPTER = re.compile(r"^CHAPTER\s+([IVXLC]+[A-Z]?)\b\.?\s*(.*)$")
 STOP = re.compile(r"^(THE\s+(FIRST\s+)?SCHEDULE|FIRST SCHEDULE|THE SCHEDULE|STATEMENT OF OBJECTS)\b")
 
 
-def _lines(doc: pymupdf.Document):
-    """(page, x, y, size, bold, text) for every text line, header/footer bands removed."""
+AMEND_MARK = re.compile(r"^(?:\d{1,2}\s?\[|\*+\s*\[?)+(?=\s*(?:\d{1,3}[A-Z]{0,3}\.|CHAPTER))")
+FOOTNOTE_LINE = re.compile(r"^\d{1,2}\.\s*(?:Subs\.|Ins\.|Rep\.|Omitted|The words?|Added|Cl\.|Certain words|Now see|Vide|"
+                           r"Renumbered|Re-numbered|Am\.|Inserted|Substituted|Section \d+\w* (?:was|re)|See )", re.I)
+RUNNING_HEAD = re.compile(r"^(?:\d{1,3}|\[?Sec\.?\s*\d\]?.*GAZETTE.*|.*THE GAZETTE OF INDIA.*|\d{1,3}\s+THE GAZETTE.*)$", re.I)
+
+
+def _lines(doc: pymupdf.Document, smart: bool = False):
+    """(page, x, y, size, bold, text) for every text line, header/footer bands removed.
+    smart=False drops everything in the top 72 / bottom 40 points (Gazette layout of the criminal codes).
+    smart=True drops only lines that are page numbers or running heads, wherever they are: India Code PDFs print
+    the first line of a section inside the top band."""
     for pno, page in enumerate(doc):
         h = page.rect.height
         for b in page.get_text("dict")["blocks"]:
@@ -84,17 +196,23 @@ def _lines(doc: pymupdf.Document):
                     continue
                 text = " ".join("".join(s["text"] for s in l["spans"]).split())
                 x, y = l["bbox"][0], l["bbox"][1]
-                if y < 72 or y > h - 40:  # running heads ("Sec. 1] THE GAZETTE OF INDIA ...") and page numbers
+                if smart:
+                    if RUNNING_HEAD.match(text):
+                        continue
+                    text = re.sub(r"^(\d{1,3}[A-Z]{0,3})\s+\.\s*", r"\1. ", text)  # " 39 .Time limit" -> "39. Time limit"
+                elif y < 72 or y > h - 40:  # running heads ("Sec. 1] THE GAZETTE OF INDIA ...") and page numbers
                     continue
                 bold = "bold" in spans[0]["font"].lower() or bool(spans[0]["flags"] & 16)
-                yield pno, x, y, spans[0]["size"], bold, text
+                # smart: a line opening with a superscript amendment mark ("4[2A. ...") takes its size from its main text
+                size = max(sp["size"] for sp in spans) if smart else spans[0]["size"]
+                yield pno, x, y, size, bold, text
 
 
-def parse_act_pdf(data: bytes) -> list[Section]:
+def parse_act_pdf(data: bytes, smart: bool = False) -> list[Section]:
     """Split an Act (Gazette or India Code layout) into sections. Gazette PDFs carry the section title as a marginal
-    note on the right; India Code PDFs carry it inline before '.—'."""
+    note on the right; India Code PDFs carry it inline before '.—'. smart: see _lines()."""
     doc = pymupdf.open(stream=data, filetype="pdf")
-    rows = list(_lines(doc))
+    rows = list(_lines(doc, smart))
     started = False
     body_x = min((r[1] for r in rows if SECTION_START.match(r[5])), default=100)
     width = doc[0].rect.width
@@ -103,6 +221,8 @@ def parse_act_pdf(data: bytes) -> list[Section]:
     chapter, chapter_title, want_title = "", "", False
     notes: list[list] = []  # marginal notes: [page, first-line y, last-line y, text]
     last_num = 0
+    sizes = [round(r[3]) for r in rows]
+    body_size = max(set(sizes), key=sizes.count) if sizes else 10
 
     for pno, x, y, size, bold, text in rows:
         if not started:
@@ -110,16 +230,25 @@ def parse_act_pdf(data: bytes) -> list[Section]:
                 started = True
             if not started:
                 continue
-        if STOP.match(text.upper()) and sections:
+        if STOP.match(text.upper()) and sections and (text.isupper() or not smart):
             break
         if size < 9.5 and (x >= margin_x or x < body_x - 50):  # marginal note: right margin on odd pages, left on even
             if re.match(r"^\d+ of \d{4}\.?$", text):  # footnote-style reference to an earlier Act
                 continue
-            if notes and notes[-1][0] == pno and 0 <= y - notes[-1][2] < 13:
+            # a note that ended with a full stop is complete; the next capitalised line starts the next section's note
+            ends = smart and notes and notes[-1][3].rstrip().endswith(".") and text[:1].isupper()
+            if notes and notes[-1][0] == pno and 0 <= y - notes[-1][2] < 13 and not ends:
                 notes[-1][2], notes[-1][3] = y, notes[-1][3] + " " + text
             else:
                 notes.append([pno, y, y, text])
             continue
+        if smart:
+            if size < body_size - 1.2:  # amendment footnotes at the foot of the page (India Code)
+                continue
+            if FOOTNOTE_LINE.match(text):  # footnotes printed at body size ("3. Subs. by Act 31 of 2001, s. 4 ...")
+                continue
+            text = re.sub(r"^((?:\d{1,2}\s?\[)*)(\d{1,3})-([A-Z]{1,3})\.", r"\1\2\3.", text)  # "1[25-O." -> "1[25O."
+            text = AMEND_MARK.sub("", text)  # "1[2A. Dismissal ..." / "2[CHAPTER VA" -> section / chapter start
         if m := CHAPTER.match(text):
             chapter, chapter_title, want_title = m[1], m[2].strip(), not m[2].strip()
             continue
@@ -130,7 +259,10 @@ def parse_act_pdf(data: bytes) -> list[Section]:
         m = SECTION_START.match(text)
         if m and (bold or x < body_x + 30):
             n = int(re.match(r"\d+", m[1])[0])
-            if 0 < n - last_num <= 3 or (n == last_num and re.search(r"[A-Z]$", m[1])):
+            # India Code: a block of repealed sections leaves a jump (CPC 67 -> 73, Contract Act 75 -> 124); accept it
+            # only for a line shaped like a section start ("73. Title.—text") in the body margin
+            jump = smart and 3 < n - last_num <= 60 and x < body_x + 30 and bool(INLINE_TITLE.match(m[2]))
+            if 0 < n - last_num <= 3 or jump or (n == last_num and re.search(r"[A-Z]$", m[1])):
                 last_num = n
                 sec = Section(number=m[1], chapter=chapter, chapter_title=chapter_title, page=pno + 1)
                 rest = m[2]
@@ -154,7 +286,91 @@ def parse_act_pdf(data: bytes) -> list[Section]:
                    key=lambda s: abs(s._y[1] - y), default=None)  # type: ignore[attr-defined]
         if best and abs(best._y[1] - y) < 14 and not best.title:  # type: ignore[attr-defined]
             best.title = re.sub(r"\s*-\s+", "-", note).rstrip(".").strip()
+    if smart:  # an inline title that wrapped onto a second line ("... corporations and / companies.—(1) Where ...")
+        for sec in sections:
+            if not sec.title and (t := INLINE_TITLE.match(" ".join(sec.text[:400].split()))) and len(t[1]) < 250 \
+                    and not re.match(r"^\(\d", t[1]):
+                d = re.search(r"[—―]", sec.text[:400])
+                body = sec.text[d.end():] if d else sec.text
+                sec.title, sec.lines = t[1].strip(), [body.lstrip("—–― ")]
     return sections
+
+
+# ---------------------------------------------------------------- CPC First Schedule (Orders and Rules)
+
+ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+ORDER_LINE = re.compile(r"^ORDER\s+([IVXLC]+)\s*-?\s*([A-Z]?)\.?$")
+RULE_START = re.compile(r"^(\d{1,3})([A-Z]{0,2})\.\s*(.*)$")
+LEAD_MARKS = re.compile(r"^(?:\d{1,2}\s?\[|\*+\s*\[?)+")
+
+
+def roman(s: str) -> int:
+    v = [ROMAN[c] for c in s]
+    return sum(-a if a < b else a for a, b in zip(v, v[1:] + [0]))
+
+
+def rule_number(order: int, letter: str, rule: str) -> int:
+    """Sort key: Order XXXII < Order XXXII-A < Order XXXIII; rule 2 < 2A < 3."""
+    n, letters = re.match(r"(\d+)([A-Z]*)", rule).groups()
+    return order * 100000 + (50000 if letter else 0) + int(n) * 100 + sum(ord(c) - 64 for c in letters)
+
+
+def parse_cpc_orders(data: bytes) -> list[Section]:
+    """Rules of the First Schedule to the CPC (India Code layout). Section.number is 'O39R1' / 'O32AR3', chapter the
+    Order ('XXXIX'), chapter_title its title; each Section gets a .sort attribute (see rule_number)."""
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    rows = list(_lines(doc, smart=True))
+    sizes = [round(r[3]) for r in rows]
+    body_size = max(set(sizes), key=sizes.count) if sizes else 11
+    starts = [i for i, r in enumerate(rows) if r[5].strip() == "THE FIRST SCHEDULE"]
+    if not starts:
+        return []
+    out: list[Section] = []
+    order, order_no, letter, order_title, want_title, last = "", 0, "", "", False, 0
+    for pno, x, y, size, bold, text in rows[starts[-1] + 1:]:
+        if text.strip() in ("APPENDIX A", "APPENDICES"):
+            break
+        if size < body_size - 1.2 or FOOTNOTE_LINE.match(text) or re.fullmatch(r"[_\s]+", text):
+            continue
+        clean = LEAD_MARKS.sub("", text).strip()
+        if m := ORDER_LINE.match(clean):
+            order, order_no, letter = m[1] + m[2], roman(m[1]), m[2]
+            order_title, want_title, last = "", True, 0
+            continue
+        if not order:
+            continue
+        if want_title:
+            order_title, want_title = re.sub(r"\s*\d*\*+$", "", clean).strip("()[] "), False
+            continue
+        m = RULE_START.match(clean)
+        if m and x < 100:
+            # a superscript footnote mark can fuse with the rule number ("4" + "1." -> "41."): take the reading
+            # that continues the sequence of rules in this Order
+            picked = next((m[1][cut:] for cut in range(len(m[1]))
+                           if 0 < int(m[1][cut:]) - last <= 12 or (int(m[1][cut:]) == last and m[2])), None)
+            if picked is not None:
+                last = int(picked)
+                sec = Section(number=f"O{order_no}{letter}R{picked}{m[2]}", chapter=order, chapter_title=order_title,
+                              page=pno + 1)
+                sec.sort = rule_number(order_no, letter, picked + m[2])  # type: ignore[attr-defined]
+                sec.lines.append(m[3])
+                out.append(sec)
+                continue
+        if not out or out[-1].chapter != order:
+            continue  # sub-heading before the first rule of an Order
+        if x > 150 and len(clean) < 70 and not clean.endswith((",", ";", ".")) and not clean.startswith("("):
+            continue  # centred sub-heading inside an Order ("Temporary Injunctions")
+        if re.match(r"^(\(\w+\)|Explanation|Illustration|Provided)", clean):
+            out[-1].lines.append(clean)
+        else:
+            out[-1].lines[-1] += " " + clean
+    for sec in out:  # "Who may be joined as plaintiffs.—All persons ..." -> title + body
+        text = sec.text
+        d = re.search(r"[.,]\s*[—―–]", text[:400])
+        if d and not re.match(r"^\(\d", text):
+            sec.title = " ".join(text[:d.start()].split()).strip("[ ")
+            sec.lines = [text[d.end():].strip()]
+    return out
 
 
 # ---------------------------------------------------------------- IPC <-> BNS (BPR&D handbook tables)
@@ -271,6 +487,56 @@ ACT_ALIASES = {
     "BNS": r"B\.?\s?N\.?\s?S\.?(?!\s?S)|Bharatiya Nyaya Sanhita|Nyaya Sanhita",
     "BNSS": r"B\.?\s?N\.?\s?S\.?\s?S\.?|Bharatiya Nagarik Suraksha Sanhita|Nagarik Suraksha Sanhita",
     "BSA": r"B\.?\s?S\.?\s?A\.?|Bharatiya Sakshya Adhiniyam|Sakshya Adhiniyam",
+    # labour and employment law
+    "IDA": r"(?:the\s+)?Industrial Disputes Act(?:,?\s*1947)?|I\.?\s?D\.?\s?Act",
+    "TUA": r"(?:the\s+)?Trade Unions Act(?:,?\s*1926)?",
+    "IESOA": r"(?:the\s+)?Industrial Employment \(Standing Orders\) Act(?:,?\s*1946)?|Standing Orders Act",
+    "MWA": r"(?:the\s+)?Minimum Wages Act(?:,?\s*1948)?",
+    "PWA": r"(?:the\s+)?Payment of Wages Act(?:,?\s*1936)?",
+    "PBA": r"(?:the\s+)?Payment of Bonus Act(?:,?\s*1965)?|Bonus Act",
+    "ERA": r"(?:the\s+)?Equal Remuneration Act(?:,?\s*1976)?",
+    "EPFA": r"(?:the\s+)?Employees'? Provident Funds? (?:and Miscellaneous Provisions )?Act(?:,?\s*1952)?|E\.?\s?P\.?\s?F\.? Act",
+    "ESIA": r"(?:the\s+)?Employees'? State Insurance Act(?:,?\s*1948)?|E\.?\s?S\.?\s?I\.? Act",
+    "PGA": r"(?:the\s+)?Payment of Gratuity Act(?:,?\s*1972)?|Gratuity Act",
+    "ECA": r"(?:the\s+)?(?:Employee'?s'?|Workmen'?s'?) Compensation Act(?:,?\s*1923)?",
+    "MBA": r"(?:the\s+)?Maternity Benefit Act(?:,?\s*1961)?",
+    "FA": r"(?:the\s+)?Factories Act(?:,?\s*1948)?",
+    "CLRA": r"(?:the\s+)?Contract Labour \(Regulation and Abolition\) Act(?:,?\s*1970)?|Contract Labour Act|CLRA",
+    "POSH": r"(?:the\s+)?Sexual Harassment of Women at Workplace[^,;]{0,60}Act(?:,?\s*2013)?|POSH Act",
+    "COW": r"(?:the\s+)?Code on Wages(?:,?\s*2019)?|Wage Code",
+    "IRC": r"(?:the\s+)?Industrial Relations Code(?:,?\s*2020)?|I\.?\s?R\.? Code",
+    "SSC": r"(?:the\s+)?Code on Social Security(?:,?\s*2020)?|Social Security Code",
+    "OSHC": r"(?:the\s+)?Occupational Safety, Health and Working Conditions Code(?:,?\s*2020)?|OSH Code",
+    # civil, family and special Acts (district courts)
+    "CPC": r"C\.?\s?P\.?\s?C\.?|Code of Civil Procedure|Civil Procedure Code",
+    "LIM": r"(?:the\s+)?Limitation Act(?:,?\s*1963)?",
+    "NIA": r"(?:the\s+)?Negotiable Instruments Act(?:,?\s*1881)?|N\.?\s?I\.?\s?Act",
+    "ICA": r"(?:the\s+)?(?:Indian\s+)?Contract Act(?:,?\s*1872)?",
+    "TPA": r"(?:the\s+)?Transfer of Property Act(?:,?\s*1882)?|T\.?\s?P\.?\s?Act",
+    "SRA": r"(?:the\s+)?Specific Relief Act(?:,?\s*1963)?",
+    "EASA": r"(?:the\s+)?(?:Indian\s+)?Easements Act(?:,?\s*1882)?",
+    "REGA": r"(?:the\s+)?(?:Indian\s+)?Registration Act(?:,?\s*1908)?",
+    "STA": r"(?:the\s+)?(?:Indian\s+)?Stamp Act(?:,?\s*1899)?",
+    "CFA": r"(?:the\s+)?Court[- ]?[Ff]ees Act(?:,?\s*1870)?",
+    "SVA": r"(?:the\s+)?Suits Valuation Act(?:,?\s*1887)?",
+    "ARBA": r"(?:the\s+)?Arbitration and Conciliation Act(?:,?\s*1996)?|Arbitration Act",
+    "COMCA": r"(?:the\s+)?Commercial Courts Act(?:,?\s*2015)?",
+    "CPA": r"(?:the\s+)?Consumer Protection Act(?:,?\s*2019)?",
+    "MVA": r"(?:the\s+)?Motor Vehicles Act(?:,?\s*1988)?|M\.?\s?V\.?\s?Act",
+    "PWDVA": r"(?:the\s+)?(?:Protection of Women from\s+)?Domestic Violence Act(?:,?\s*2005)?|P?W?D\.?\s?V\.?\s?Act",
+    "HMA": r"(?:the\s+)?Hindu Marriage Act(?:,?\s*1955)?|H\.?\s?M\.?\s?Act",
+    "SMA": r"(?:the\s+)?Special Marriage Act(?:,?\s*1954)?",
+    "HSA": r"(?:the\s+)?Hindu Succession Act(?:,?\s*1956)?",
+    "HAMA": r"(?:the\s+)?Hindu Adoptions? and Maintenance Act(?:,?\s*1956)?|HAMA",
+    "HMGA": r"(?:the\s+)?Hindu Minority and Guardianship Act(?:,?\s*1956)?",
+    "GWA": r"(?:the\s+)?Guardians and Wards Act(?:,?\s*1890)?",
+    "ISUA": r"(?:the\s+)?Indian Succession Act(?:,?\s*1925)?",
+    "FCTA": r"(?:the\s+)?Family Courts Act(?:,?\s*1984)?",
+    "DPA": r"(?:the\s+)?Dowry Prohibition Act(?:,?\s*1961)?",
+    "POCSO": r"(?:the\s+)?Protection of Children from Sexual Offences Act(?:,?\s*2012)?|POCSO Act|POCSO",
+    "NDPS": r"(?:the\s+)?Narcotic Drugs and Psychotropic Substances Act(?:,?\s*1985)?|N\.?\s?D\.?\s?P\.?\s?S\.?\s?Act|NDPS",
+    "JJA": r"(?:the\s+)?Juvenile Justice \(Care and Protection of Children\) Act(?:,?\s*2015)?|J\.?\s?J\.?\s?Act",
+    "POBA": r"(?:the\s+)?Probation of Offenders Act(?:,?\s*1958)?",
 }
 _ACT = "|".join(f"(?P<{k}>{v})" for k, v in ACT_ALIASES.items())
 _NUMS = r"\d{1,3}\s?-?\s?[A-Z]{0,2}(?:\s?\(\w{1,4}\))*"
@@ -291,10 +557,30 @@ def find_references(text: str) -> list[tuple[str, str]]:
     for m in ARTICLE_REF.finditer(text):
         for n in re.findall(r"\d{1,3}[A-Z]?", re.sub(r"\([^)]*\)", "", m["nums"])):  # 19(1)(a) -> 19
             out.append(("COI", n.upper()))
+    for m in ORDER_REF.finditer(text):
+        out.append(("CPCO", order_rule(m)))
     return out
 
 
-SHORT_REF = re.compile(r"\s*(?:(IPC|CRPC|CR\.?P\.?C\.?|IEA|BNS|BNSS|BSA)\s*(\d{1,3}[A-Z]?)|(\d{1,3}[A-Z]?)\s*(IPC|CRPC|CR\.?P\.?C\.?|IEA|BNS|BNSS|BSA))\s*")
+# CPC Orders and Rules: "Order XXXIX Rule 1", "O.39 R.2A", "order 7 rule 11" -> ("CPCO", "O39R1")
+ORDER_REF = re.compile(r"\b(?:Order|O\.?)\s*(?P<o>[IVXLC]{1,7}|\d{1,2})\s*-?\s*(?P<l>[A-Z]?)\s*,?\s*(?:Rule|R\.?|r\.)\s*"
+                       r"(?P<r>\d{1,3}[A-Z]{0,2})\b", re.I)
+
+
+def order_rule(m: re.Match) -> str:
+    o = m["o"].upper()
+    return f"O{o if o.isdigit() else roman(o)}{m['l'].upper()}R{m['r'].upper()}"
+
+
+# typed short forms -> code ("138 NI Act", "CPC 80", "DV Act 12")
+SHORT_ALIASES = {"ID ACT": "IDA", "NI ACT": "NIA", "N.I. ACT": "NIA", "DV ACT": "PWDVA", "PWDV ACT": "PWDVA", "MV ACT": "MVA",
+                 "M.V. ACT": "MVA", "HM ACT": "HMA", "TP ACT": "TPA", "SR ACT": "SRA", "JJ ACT": "JJA", "NDPS ACT": "NDPS",
+                 "POCSO ACT": "POCSO", "C.P.C.": "CPC", "C.P.C": "CPC", "CONTRACT ACT": "ICA", "LIMITATION ACT": "LIM"}
+_SHORT_CODES = "|".join(re.escape(c) for c in sorted(
+    {"IPC", "CRPC", "CR.P.C.", "CR.P.C", "CRPC.", "IEA", "BNS", "BNSS", "BSA", *LABOUR_CODES, *LABOUR_ACTS, *DISTRICT_ACTS,
+     *SHORT_ALIASES}, key=len, reverse=True))
+SHORT_REF = re.compile(rf"\s*(?:(?:S\.|SEC\.?|SECTION)?\s*({_SHORT_CODES})\s*(?:S\.|SEC\.?|SECTION)?\s*(\d{{1,3}}[A-Z]{{0,2}})"
+                       rf"|(?:S\.|SEC\.?|SECTION)?\s*(\d{{1,3}}[A-Z]{{0,2}})\s*(?:OF\s+(?:THE\s+)?)?({_SHORT_CODES}))\s*")
 ARTICLE_SHORT = re.compile(r"\s*ART(?:ICLE|\.)?\s*(\d{1,3}[A-Z]?)\s*")
 
 
@@ -303,8 +589,10 @@ def parse_provisions(text: str) -> list[tuple[str, str]]:
     refs = list(dict.fromkeys(find_references(text)))
     up = text.upper()
     if m := SHORT_REF.fullmatch(up):
-        c = (m[1] or m[4]).replace(".", "")
-        refs.insert(0, ("CRPC" if c.startswith("CR") else c, m[2] or m[3]))
+        raw = m[1] or m[4]
+        c = SHORT_ALIASES.get(raw) or raw.replace(".", "")
+        c = "CRPC" if c.startswith("CR") else c
+        refs.insert(0, (c, m[2] or m[3]))
     elif m := ARTICLE_SHORT.fullmatch(up):
         refs.insert(0, ("COI", m[1]))
     return list(dict.fromkeys(refs))

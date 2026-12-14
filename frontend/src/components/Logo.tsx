@@ -7,7 +7,7 @@ import clsx from "clsx";
 export function Logo({ on = "auto", className }: { on?: "auto" | "light" | "dark"; className?: string }) {
   const img = (src: string, extra?: string) => (
     // eslint-disable-next-line @next/next/no-img-element -- static file, sized by CSS
-    <img src={src} alt="Nyay Apex - AI-Powered Legal Intelligence" width={832} height={226} className={clsx("h-full w-auto", extra)} />
+    <img src={src} alt="Nyay Apex - AI-Powered Legal Intelligence" width={1099} height={300} className={clsx("h-full w-auto", extra)} />
   );
   return (
     <span className={clsx("inline-flex h-10 shrink-0", className)}>

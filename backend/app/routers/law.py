@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api", tags=["law"])
 ALIAS = {"IPC": "Indian Penal Code", "CRPC": "Code of Criminal Procedure", "IEA": "Evidence Act",
          "BNS": "Bharatiya Nyaya Sanhita", "BNSS": "Bharatiya Nagarik Suraksha Sanhita", "BSA": "Bharatiya Sakshya Adhiniyam",
          "COI": "Constitution"}
+ALIAS.update({c: re.sub(r"^The\s+|,\s*\d{4}$", "", v["title"]) for c, v in S.CATALOGUE.items() if c not in ALIAS})
 
 
 SYNONYMS = {  # common usage -> words the statutes actually use
@@ -98,11 +99,25 @@ def statutes(_: User = Depends(member), db: Session = Depends(get_db)):
     out = []
     for code, info in S.CATALOGUE.items():
         st = have.get(code)
+        if info.get("area") == "labour" and not st:  # labour acts are listed once their text is in the library
+            continue
         out.append({"code": code, "title": info["title"], "act": info["act"], "available": bool(st),
                     "sections": st.sections_count if st else 0, "version": st.version if st else None,
                     "source_name": st.source_name if st else None, "mapped_to_new": maps.get(code, 0),
-                    "replaced_by": info.get("replaced_by"), "replaces": info.get("replaces")})
+                    "replaced_by": info.get("replaced_by"), "replaces": info.get("replaces"),
+                    "area": info.get("area", ""), "label": info.get("label", ""), "states": info.get("states", [])})
     return out
+
+
+@router.get("/law/practice")
+def practice_guide(_: User = Depends(member), db: Session = Depends(get_db)):
+    """District-court practice guide: Delhi, UP, Haryana, Uttarakhand (no AI)."""
+    from ..services import state_practice
+    g = state_practice.guide()
+    have = {c for (c,) in db.query(Statute.code)}
+    for st in g["states"]:
+        st["laws"] = [{"code": c, "text": t, "available": c in have} for c, t in st["laws"]]
+    return g
 
 
 @router.get("/law/{code}/sections")
@@ -112,7 +127,9 @@ def contents(code: str, _: User = Depends(member), db: Session = Depends(get_db)
         raise HTTPException(404, f"{code.upper()} is not in the library yet.")
     rows = db.query(StatuteSection.number, StatuteSection.title, StatuteSection.chapter, StatuteSection.chapter_title) \
         .filter(StatuteSection.statute_id == st.id).order_by(StatuteSection.sort_key).all()
+    unit = S.CATALOGUE.get(st.code, {}).get("unit", "Section")
     return {"code": st.code, "title": st.title, "version": st.version, "source_name": st.source_name,
+            "unit": unit, "chapter_unit": "Order" if unit == "Rule" else "Ch.",
             "sections": [{"number": n, "title": t, "chapter": c, "chapter_title": ct} for n, t, c, ct in rows]}
 
 
@@ -234,6 +251,18 @@ PINNED = {
     "organised crime": [("BNS", "111")], "terrorism": [("BNS", "113")], "terrorist act": [("BNS", "113")],
     "sedition": [("BNS", "152")],
     "hurt": [("BNS", "114"), ("BNS", "115"), ("BNS", "117")],
+    # civil practice (CPC and its Orders, NI Act)
+    "cheque bounce": [("NIA", "138"), ("NIA", "142")], "dishonour of cheque": [("NIA", "138"), ("NIA", "142")],
+    "temporary injunction": [("CPCO", "O39R1"), ("CPCO", "O39R2"), ("CPCO", "O39R3")],
+    "interim injunction": [("CPCO", "O39R1"), ("CPCO", "O39R2")],
+    "rejection of plaint": [("CPCO", "O7R11")], "return of plaint": [("CPCO", "O7R10")],
+    "written statement": [("CPCO", "O8R1")], "counter claim": [("CPCO", "O8R6A")], "set off": [("CPCO", "O8R6")],
+    "amendment of pleadings": [("CPCO", "O6R17")], "verification of pleadings": [("CPCO", "O6R15")],
+    "ex parte decree": [("CPCO", "O9R13")], "restoration of suit": [("CPCO", "O9R9")],
+    "summary suit": [("CPCO", "O37R1"), ("CPCO", "O37R2")], "execution petition": [("CPCO", "O21R11")],
+    "notice to government": [("CPC", "80")], "section 80 notice": [("CPC", "80")],
+    "res judicata": [("CPC", "11")], "first appeal": [("CPC", "96")], "civil revision": [("CPC", "115")],
+    "review of judgment": [("CPC", "114")], "caveat": [("CPC", "148A")],
 }
 _PIN_KEYS = sorted(PINNED, key=len, reverse=True)
 
@@ -299,7 +328,9 @@ def law_search(q: str, user: User = Depends(member), db: Session = Depends(get_d
         for code, n in parsed:
             if (code, n) not in found:
                 what = "The Constitution of India" if code == "COI" else S.CATALOGUE.get(code, {}).get("title", code)
-                notes.append(f"{'Article' if code == 'COI' else 'Section'} {n} of {what} is not in the library yet.")
+                unit = "Article" if code == "COI" else "" if code == "CPCO" else "Section"
+                label = re.sub(r"^O(\d+[A-Z]?)R(.+)$", r"Order \1 Rule \2", n) if code == "CPCO" else n
+                notes.append(f"{unit} {label} of {what} is not in the library yet.".strip())
         return {"references": _with_counterparts(db, refs), "results": [], "notes": notes}
 
     # 3. Words, in English, Hindi or Hinglish
@@ -333,23 +364,26 @@ def law_search(q: str, user: User = Depends(member), db: Session = Depends(get_d
 
 
 LAW_ASK_SYSTEM = (
-    "You help a user find the provisions of Indian criminal law (BNS, BNSS, BSA) that relate to a situation or question. "
+    "You help a user find the provisions of Indian criminal or labour law in the library that relate to a situation or question. "
     "You are given candidate sections from the official bare acts, each labelled like [BNS 303]. Choose only from them. "
     "List the 3 to 5 most relevant sections, most relevant first. For each: the label in square brackets, its heading, "
     "then one or two plain sentences on what it provides and why it may relate to the question. "
     "If a provision of another act (not given) is clearly the main one, name the act in one line without quoting it. "
     "If none of the candidates fits, say so plainly. "
     "Do not quote or invent text that is not in the candidates, do not advise the user what to do, and do not say how a "
-    "case would turn out. Mention that for acts before 1 July 2024 the IPC, CrPC or Evidence Act applies instead. "
+    "case would turn out. For criminal law, mention that for acts before 1 July 2024 the IPC, CrPC or Evidence Act applies "
+    "instead. For labour law, the four Labour Codes (COW, IRC, SSC, OSHC) are in force from 21 November 2025; the older Acts "
+    "they replaced (labels such as IDA, EPFA, PGA, FA) govern matters before that date, subject to the savings sections. "
     "Write in {lang}. Under 200 words. No preamble, no remarks about page numbers or about what the material lacks."
 )
 KEYWORDS_SYSTEM = (
-    "Turn the user's question about Indian law (in any language) into 3 to 8 English search keywords as the BNS, BNSS or "
-    "BSA would word them (for example: theft, robbery, criminal intimidation, cheating, electronic record, information in "
-    "cognizable cases). Output only the keywords, comma separated."
+    "Turn the user's question about Indian law (in any language) into 3 to 8 English search keywords as the statute would "
+    "word them - the BNS, BNSS or BSA for criminal law (for example: theft, cheating, electronic record), the Labour Codes "
+    "and labour Acts for employment (for example: retrenchment, gratuity, wages, standing orders, provident fund). "
+    "Output only the keywords, comma separated."
 )
 LAW_LANG = {"en": "simple English", "hi": "simple Hindi (Devanagari); keep section labels like [BNS 303] as they are"}
-LABEL_RE = re.compile(r"\[(BNSS|BNS|BSA)\s+(\d{1,3}[A-Z]{0,2})\]")
+LABEL_RE = re.compile(r"\[(" + "|".join(sorted(S.CATALOGUE, key=len, reverse=True)) + r")\s+(\d{1,3}[A-Z]{0,3})\]")
 
 
 class LawAskIn(BaseModel):
@@ -393,7 +427,7 @@ def law_ask(body: LawAskIn, user: User = Depends(member), db: Session = Depends(
             ids += [r[0] for r in _text_search(db, words, "")]
     ids = list(dict.fromkeys(ids))[:14]
     if not ids:
-        return {"answer": None, "sections": [], "note": "No related section was found in BNS, BNSS or BSA. Try other words."}
+        return {"answer": None, "sections": [], "note": "No related section was found in the bare acts in the library. Try other words."}
     codes = {x.id: x.code for x in db.query(Statute)}
     secs = {x.id: x for x in db.query(StatuteSection).filter(StatuteSection.id.in_(ids))}
     cands = [secs[i] for i in ids if i in secs]

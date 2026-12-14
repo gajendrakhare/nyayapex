@@ -10,6 +10,7 @@ import { homeFor, useAuth } from "@/lib/auth";
 
 const LINKS = [
   { href: "/features", label: "Services" },
+  { href: "/advocates", label: "Find an advocate" },
   { href: "/individuals", label: "For individuals" },
   { href: "/responsible-ai", label: "Responsible AI" },
   { href: "/about", label: "About" },

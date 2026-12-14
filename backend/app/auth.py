@@ -52,6 +52,8 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
     user = db.get(User, int(payload["sub"]))
     if not user:
         raise HTTPException(401, "Please log in.")
+    if user.suspended_at:
+        raise HTTPException(403, "This account is suspended. Contact Nyay Apex support.")
     return user
 
 

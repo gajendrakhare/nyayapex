@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { ArrowRightLeft, BookOpen, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AiText, LangToggle, type Lang } from "@/components/personal/kit";
-import { CODE_LABEL, Provision, provisionName, type Correspondence, type ProvisionData } from "@/components/Provision";
+import { CODE_LABEL, orderRule, Provision, provisionName, type Correspondence, type ProvisionData } from "@/components/Provision";
 import { ReportAI } from "@/components/ReportAI";
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -13,9 +13,14 @@ import { NAV_SEARCH_EVENT, useQueryParam } from "@/lib/hooks";
 
 interface StatuteRow {
   code: string; title: string; act: string; available: boolean; sections: number; version: string | null;
-  source_name: string | null; mapped_to_new: number; replaced_by?: string; replaces?: string;
+  source_name: string | null; mapped_to_new: number; replaced_by?: string; replaces?: string; area?: string; label?: string; states?: string[];
 }
-interface Contents { code: string; title: string; version: string; sections: { number: string; title: string; chapter: string; chapter_title: string }[] }
+const AREAS: { key: string; label: string }[] = [
+  { key: "criminal", label: "Criminal" }, { key: "civil", label: "Civil & procedure" }, { key: "family", label: "Family" },
+  { key: "state", label: "State laws (DL · UP · HR · UK)" },
+  { key: "labour", label: "Labour & employment" }, { key: "constitution", label: "Constitution" },
+];
+interface Contents { code: string; title: string; version: string; chapter_unit?: string; sections: { number: string; title: string; chapter: string; chapter_title: string }[] }
 interface SearchRes { references: ProvisionData[]; results: { code: string; number: string; title: string; snippet: string; chapter_title: string }[]; notes?: string[] }
 
 function go(code: string, s?: string | null) {
@@ -35,6 +40,7 @@ export default function LawPage() {
   const [res, setRes] = useState<SearchRes | null>(null);
   const [searching, setSearching] = useState(false);
   const [filter, setFilter] = useState("");
+  const [area, setArea] = useState("");
 
   useEffect(() => { api<StatuteRow[]>("/api/law/statutes").then(setStatutes).catch((e) => setError(e.message)); }, []);
   useEffect(() => {
@@ -68,11 +74,11 @@ export default function LawPage() {
 
   return (
     <>
-      <PageHeader title="Bare Acts" subtitle="The text of the law, word for word from the official Gazette copy, with IPC↔BNS correspondence and the judgments that discuss each provision. Search by section or words, in English or Hindi, or ask AI which section fits." />
+      <PageHeader title="Bare Acts" subtitle="The text of the law, word for word from the official copy (source and version shown on every provision), with IPC↔BNS correspondence and the judgments that discuss each provision. Search by section or words, in English or Hindi, or ask AI which section fits." />
 
       <Card className="mb-5">
         <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="302 IPC · BNSS 482 · 420 · anticipatory bail · चोरी · electronic record" className="text-base" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="302 IPC · BNSS 482 · 138 NI Act · Order 39 Rule 1 · temporary injunction · चोरी" className="text-base" />
           <Button type="submit" loading={searching}><Search className="h-4 w-4" />Find</Button>
         </form>
         <Converter />
@@ -102,15 +108,21 @@ export default function LawPage() {
       <div className="grid gap-6 lg:grid-cols-[19rem_1fr]">
         <div className="space-y-4">
           <Card pad={false}>
-            <ul className="divide-y divide-line">
-              {(statutes ?? []).map((s) => (
+            <div className="flex flex-wrap gap-1 border-b border-line p-2">
+              {[{ key: "", label: "All" }, ...AREAS.filter((a) => statutes?.some((s) => s.area === a.key))].map((a) => (
+                <button key={a.key} type="button" onClick={() => setArea(a.key)}
+                  className={clsx("rounded-md px-2 py-1 text-xs font-medium", area === a.key ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2")}>{a.label}</button>
+              ))}
+            </div>
+            <ul className="max-h-[34rem] divide-y divide-line overflow-y-auto">
+              {(statutes ?? []).filter((s) => !area || s.area === area).sort((a, b) => Number(b.available) - Number(a.available)).map((s) => (
                 <li key={s.code}>
                   <button onClick={() => go(s.code)} className={clsx("w-full px-4 py-2.5 text-left hover:bg-surface-2", s.code === code && "bg-surface-2")}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium text-ink">{s.title}</span>
                       {s.available ? <Badge tone="good">{s.sections}</Badge> : s.mapped_to_new ? <Badge>map only</Badge> : <Badge tone="warn">add PDF</Badge>}
                     </div>
-                    <div className="text-xs text-muted">{s.act}{s.replaced_by ? ` · replaced by ${CODE_LABEL[s.replaced_by]}` : ""}</div>
+                    <div className="text-xs text-muted">{s.act}{s.replaced_by ? ` · replaced by ${CODE_LABEL[s.replaced_by]}` : ""}{s.states?.length ? ` · ${s.states.join(", ")}` : ""}</div>
                   </button>
                 </li>
               ))}
@@ -124,9 +136,9 @@ export default function LawPage() {
                   const head = !filter && (i === 0 || shown[i - 1].chapter !== s.chapter) ? s : null;
                   return (
                     <li key={s.number}>
-                      {head && <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Ch. {head.chapter} {head.chapter_title}</div>}
+                      {head && <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">{contents.chapter_unit ?? "Ch."} {head.chapter} {head.chapter_title}</div>}
                       <button onClick={() => go(code, s.number)} className={clsx("flex w-full gap-2 px-3 py-1 text-left hover:bg-surface-2", s.number === sec && "bg-accent-soft")}>
-                        <span className="w-10 shrink-0 font-mono text-xs text-ink-2">{s.number}</span>
+                        <span className={clsx("shrink-0 font-mono text-xs text-ink-2", code === "CPCO" ? "w-12" : "w-10")}>{code === "CPCO" ? orderRule(s.number).replace("Order ", "O.").replace(" Rule ", " R.") : s.number}</span>
                         <span className="text-ink">{s.title || "—"}</span>
                       </button>
                     </li>

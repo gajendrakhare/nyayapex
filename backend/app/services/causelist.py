@@ -72,8 +72,11 @@ def keys_for(type_text: str, number_text: str) -> list[str]:
 
 
 def case_keys(case: Case) -> dict[str, str]:
-    """Keys under which this matter can appear in a cause list -> how it was matched."""
+    """Keys under which this matter can appear in a cause list -> how it was matched. The lists read are the Supreme
+    Court's, so a matter in another court has none (its "SLP 123/2024"-like number must not match an SC listing)."""
     out: dict[str, str] = {}
+    if (getattr(case, "court_level", None) or "SC") != "SC":
+        return out
     if case.case_number:
         cn = case.case_number.strip()
         m = re.match(r"^\s*([A-Za-z][A-Za-z.() ]*?)\s*(?:No\.?)?\s*(?=\d)", cn)

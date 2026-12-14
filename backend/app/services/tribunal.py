@@ -1,26 +1,46 @@
-"""Tribunal orders in the shared judgment library (phase 1: NCLT and NCLAT).
+"""Courts and tribunals in the shared judgment library besides the Supreme Court.
 
-Library judgments carry meta["forum"]: "SC" (default when missing), "NCLAT" or "NCLT", plus meta["bench"] and meta["case_no"].
-Orders are added by a platform admin as PDFs; NCLT's own order search is behind a CAPTCHA and is not automated.
-Both tribunals allow reproduction free of charge if reproduced accurately and the source is prominently acknowledged.
+Library judgments carry meta["forum"]: "SC" (default when missing), "NCLAT", "NCLT" or a High Court ("DHC"), plus
+meta["bench"] and meta["case_no"].
+Tribunal orders are added by a platform admin as PDFs (NCLT's own order search is behind a CAPTCHA and is not automated)
+or by app.import_nclat. Both tribunals allow reproduction free of charge if reproduced accurately and the source is
+prominently acknowledged. High Court judgments come from the Indian High Court Judgments open dataset (app.import_hc).
 """
 
 import re
 
 FORUMS = {
     "SC": {"name": "Supreme Court of India", "short": "Supreme Court", "binding": True, "benches": []},
+    "DHC": {"name": "High Court of Delhi", "short": "Delhi HC", "binding": False, "site": "https://delhihighcourt.nic.in",
+            "benches": [], "high_court": True},
     "NCLAT": {"name": "National Company Law Appellate Tribunal", "short": "NCLAT", "binding": False,
               "site": "https://nclat.nic.in", "benches": ["Principal Bench, New Delhi", "Chennai Bench"]},
     "NCLT": {"name": "National Company Law Tribunal", "short": "NCLT", "binding": False, "site": "https://nclt.gov.in",
              "benches": ["Principal Bench, New Delhi", "New Delhi", "Ahmedabad", "Allahabad", "Amaravati", "Bengaluru", "Chandigarh",
                          "Chennai", "Cuttack", "Guwahati", "Hyderabad", "Indore", "Jaipur", "Kochi", "Kolkata", "Mumbai"]},
 }
-TRIBUNALS = [k for k in FORUMS if k != "SC"]
+TRIBUNALS = [k for k, v in FORUMS.items() if k != "SC" and not v.get("high_court")]
+HIGH_COURTS = [k for k, v in FORUMS.items() if v.get("high_court")]
 
+HC_DATASET = ("via the Indian High Court Judgments dataset (eCourts) by Dattam Labs, CC-BY-4.0 - "
+              "registry.opendata.aws/indian-high-court-judgments")
 ATTRIBUTION = {
     "NCLAT": "Order of the National Company Law Appellate Tribunal (nclat.nic.in), reproduced under its copyright policy.",
     "NCLT": "Order of the National Company Law Tribunal (nclt.gov.in), reproduced under its copyright policy.",
+    "DHC": f"Judgment of the High Court of Delhi {HC_DATASET}",
 }
+
+# Delhi High Court neutral citation: "2024:DHC:1234", "2024:DHC:1234-DB"
+DHC_NEUTRAL_RE = re.compile(r"\b((?:19|20)\d{2})\s*:\s*DHC\s*:\s*(\d{1,6})(?:\s*-\s*(DB|FB))?\b", re.I)
+# High Court case numbers as eCourts lists them: "W.P.(C) 5047/2019", "CRL.M.C. 123/2024", "FAO(OS) (COMM) 245/2024", "BAIL APPLN. 12/2025"
+HC_CASE_RE = re.compile(r"\b(?:W\.?\s?P\.?|CRL\.?|CS|FAO|RFA|LPA|MAT\.?|BAIL|ARB\.?|O\.?M\.?P\.?|CM|RSA|CRP|C\.?R\.?P\.?|EFA|EX\.?|"
+                        r"CONT\.?|ITA|TEST\.?\s?CAS|CO\.?\s?PET|MISC\.?)[A-Z.()\s&/-]{0,30}?\s*(?:No\.?\s*)?\d{1,6}\s*/\s*(?:19|20)\d{2}\b")
+
+
+def dhc_neutral(text_: str) -> str | None:
+    if m := DHC_NEUTRAL_RE.search(text_ or ""):
+        return f"{m.group(1)}:DHC:{m.group(2)}" + (f"-{m.group(3).upper()}" if m.group(3) else "")
+    return None
 
 # Case numbers as the orders print them
 CASE_NO_RES = [
@@ -97,7 +117,12 @@ def label(meta: dict | None) -> dict:
     """What the user is shown next to a judgment: forum, bench and whether it binds."""
     f = forum_of(meta)
     info = FORUMS.get(f, FORUMS["SC"])
-    return {"forum": f, "forum_name": info["name"], "bench": (meta or {}).get("bench"), "case_no": (meta or {}).get("case_no"),
-            "arising_from": (meta or {}).get("arising_from"),
-            "binding_note": None if info["binding"] else
-            f"{info['short']} order: persuasive, not a binding precedent for the Supreme Court or High Courts. Check whether it was appealed."}
+    if info["binding"]:
+        note = None
+    elif info.get("high_court"):
+        note = (f"{info['short']} judgment: binds courts and tribunals under the {info['name']}; persuasive for the Supreme Court "
+                "and other High Courts. Check whether it was appealed.")
+    else:
+        note = f"{info['short']} order: persuasive, not a binding precedent for the Supreme Court or High Courts. Check whether it was appealed."
+    return {"forum": f, "forum_name": info["name"], "forum_short": info["short"], "bench": (meta or {}).get("bench"),
+            "case_no": (meta or {}).get("case_no"), "arising_from": (meta or {}).get("arising_from"), "binding_note": note}

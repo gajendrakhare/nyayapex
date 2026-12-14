@@ -5,6 +5,7 @@ import json
 import re
 import tempfile
 from datetime import date
+from typing import Literal
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Document, UsageLog, User
-from ..services import ai_log, articles, limitation, llm
+from ..services import ai_log, articles, district_formats, limitation, llm
 from ..services.format_check import check_pdf
 from ..services.lint import lint
 from ..services.prompts import DRAFT_SYSTEM, TEMPLATES
@@ -30,12 +31,37 @@ professional = require_types("advocate", "firm", "corporate", "student")
 
 @router.get("/drafting/templates")
 def templates(_: User = Depends(professional)):
-    return [{"id": k, "label": v["label"], "sections": v["sections"]} for k, v in TEMPLATES.items()]
+    sc = [{"id": k, "court": "SC", "group": "Supreme Court", "group_hi": "सर्वोच्च न्यायालय", "label": v["label"],
+           "label_hi": v["label"], "languages": ["en"], "sections": v["sections"], "sections_hi": v["sections"],
+           "notes": {"en": [], "hi": []}} for k, v in TEMPLATES.items()]
+    return district_formats.listing() + sc
+
+
+def _own_case(db: Session, user: User, case_id: int | None) -> Case | None:
+    if not case_id:
+        return None
+    c = db.get(Case, case_id)
+    if not c or c.workspace_id != user.workspace_id:
+        raise HTTPException(404, "Matter not found")
+    return c
+
+
+@router.get("/drafting/format/{fid}")
+def blank_format(fid: str, lang: Literal["en", "hi"] = "en", case_id: int | None = None,
+                 user: User = Depends(professional), db: Session = Depends(get_db)):
+    """Standard fill-in format. No AI is used and nothing is charged."""
+    if fid not in district_formats.FORMATS:
+        raise HTTPException(404, "No standard format for this type")
+    c = _own_case(db, user, case_id)
+    text = district_formats.blank(fid, lang, c.court_name if c else None, c.court_place if c else None)
+    return {"text": text, "notes": district_formats.FORMATS[fid]["notes"][lang], "flags": lint(text), "ai_generated": False}
 
 
 class DraftIn(BaseModel):
     template: str
     document_id: int | None = None
+    case_id: int | None = None
+    language: Literal["en", "hi"] = "en"
     facts: str = ""
     statutes: str = ""
     impugned_order: str = ""
@@ -43,9 +69,22 @@ class DraftIn(BaseModel):
 
 @router.post("/drafting/generate")
 def generate(body: DraftIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+    fmt = district_formats.FORMATS.get(body.template)
     tpl = TEMPLATES.get(body.template)
-    if not tpl:
+    if not tpl and not fmt:
         raise HTTPException(400, "Unknown template")
+    case = _own_case(db, user, body.case_id)
+    if fmt:
+        lang = body.language
+        tpl = {"label": fmt["label"][lang], "sections": district_formats.sections(body.template, lang)}
+        system = district_formats.system(body.template, lang)
+        head = district_formats.header(body.template, lang)
+        if case and case.court_name:
+            head += f"\n(Court from the matter: {case.court_name}{', ' + case.court_place if case.court_place else ''})"
+        if case and case.cnr:
+            head += f"\nCNR: {case.cnr}"
+    else:
+        system, head = DRAFT_SYSTEM, ""
 
     material, d = [], None
     if body.document_id:
@@ -68,16 +107,19 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
         raise HTTPException(400, "Provide facts or select an analysed document.")
 
     skeleton = "\n".join(tpl["sections"])
-    text = llm.ask(db, feature="drafting", system=DRAFT_SYSTEM,
-                   user=f"Petition type: {tpl['label']}\n\nSECTION SKELETON:\n{skeleton}\n\n" + "\n\n".join(material),
+    if case and case.title:
+        material.insert(0, f"MATTER: {case.title}" + (f" ({case.case_number})" if case.case_number else ""))
+    text = llm.ask(db, feature="drafting", system=system,
+                   user=f"Petition type: {tpl['label']}\n\n" + (f"COURT LINE AND CAUSE TITLE:\n{head}\n\n" if head else "")
+                        + f"SECTION SKELETON:\n{skeleton}\n\n" + "\n\n".join(material),
                    smart=True, effort="high", max_tokens=16000, workspace_id=user.workspace_id)
     if user.workspace.type == "student":
         text = "TRAINING DRAFT - FOR LEARNING ONLY - NOT FOR FILING\n\n" + text
-    log_id = ai_log.record(db, feature="drafting", output=text, user=user, case_id=d.case_id if d else None,
+    log_id = ai_log.record(db, feature="drafting", output=text, user=user, case_id=(d.case_id if d else None) or (case.id if case else None),
                            document_id=d.id if d else None, prompt=f"{tpl['label']}: {body.facts or ''}"[:4000],
                            sources=[d.filename] if d else [])
     return {"draft": text, "ai_log_id": log_id, "flags": lint(text), "ai_generated": True,
-            "disclaimer": "AI-generated first draft. Non-binding; the Advocate-on-Record must review, verify every fact and authority, and approve before filing."}
+            "disclaimer": "AI-generated first draft. Non-binding; " + ("the advocate in charge" if fmt else "the Advocate-on-Record") + " must review, verify every fact and authority, and approve before filing."}
 
 
 @router.post("/drafting/lint")
@@ -101,7 +143,7 @@ class ReadinessIn(BaseModel):
     citations_checked: bool = False
 
 
-PLACEHOLDER_RE = re.compile(r"\[(?:TO BE FILLED|VERIFY|DATE|NAME)[^\]]*\]", re.I)
+PLACEHOLDER_RE = re.compile(r"\[(?:TO BE FILLED|VERIFY|DATE|NAME|भरें|जाँचें)[^\]]*\]", re.I)
 
 
 def readiness(db: Session, user: User, body: ReadinessIn) -> dict:
@@ -151,6 +193,9 @@ def export_draft(body: ExportIn, user: User = Depends(professional), db: Session
     d = docx.Document()
     d.styles["Normal"].font.name = "Times New Roman"
     d.styles["Normal"].font.size = Pt(14)
+    if re.search(r"[ऀ-ॿ]", body.text):  # Hindi: Devanagari is a complex script in Word
+        from docx.oxml.ns import qn
+        d.styles["Normal"].element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:cs"), "Mangal")
     if not r["ready"]:
         d.sections[0].header.paragraphs[0].text = "DRAFT - NOT FILING-READY (open checks in Nyay Apex)"
     for para in body.text.split("\n"):

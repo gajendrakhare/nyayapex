@@ -51,7 +51,8 @@ QA_SYSTEM = (
 RESEARCH_SYSTEM = (
     "You are a legal research assistant. Use only the judgment excerpts provided, labelled in [square brackets] (case name + citation, or doc:ID, with pages). "
     "Rank the most relevant authorities first. For each: what it held, why it is relevant to the query, "
-    "and the label. Labels naming NCLT or NCLAT are tribunal orders: say so, and rank Supreme Court judgments above them. "
+    "and the label. Labels naming NCLT or NCLAT are tribunal orders and labels naming DHC are Delhi High Court judgments: say so, "
+    "and rank Supreme Court judgments above them. "
     "Never cite a case that is not in the excerpts. End with a one-line caution if the "
     "excerpts are thin. Plain English, short paragraphs. Keep the whole answer under {words} words; "
     "skip authorities that add nothing new."

@@ -13,7 +13,7 @@ RULES = [
     (r"\b(?:fraud(?:ulent)?|mala fide|malicious|corrupt|conspir\w+)\b", "Serious allegation", "Plead with full particulars (O. VI r. 4 CPC standard); unparticularised allegations of fraud/mala fides risk costs and adverse remarks."),
     (r"\b(?:always|never)\b", "Absolute statement", "Check this is literally true; absolutes are easy to rebut."),
     (r"\b(?:clearly|obviously|undoubtedly|patently)\b", "Rhetorical overstatement", "Let the facts carry the point; overstatement weakens credibility before the Bench."),
-    (r"\[(?:TO BE FILLED|VERIFY|DATE|NAME)[^\]]*\]", "Placeholder left in draft", "Fill this before filing."),
+    (r"\[(?:TO BE FILLED|VERIFY|DATE|NAME|भरें|जाँचें)[^\]]*\]", "Placeholder left in draft", "Fill this before filing."),
 ]
 SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]?")
 

@@ -57,6 +57,12 @@ class Case(Base):
     file_location: Mapped[str | None] = mapped_column(String(120))  # where the physical brief is now
     # Individual accounts: court, other party, own role, own advocate, FIR details, questions for the advocate ...
     details: Mapped[dict | None] = mapped_column(JSON)
+    # Which court the matter is in (services/courts.py MATTER_COURTS). NULL on matters made before courts were recorded:
+    # those are Supreme Court matters. Only SC matters are looked up in the SC cause lists.
+    court_level: Mapped[str | None] = mapped_column(String(12))
+    court_name: Mapped[str | None] = mapped_column(String(200))   # "High Court of Allahabad", "Court of ACJM-II"
+    court_place: Mapped[str | None] = mapped_column(String(120))  # district / city
+    cnr: Mapped[str | None] = mapped_column(String(16), index=True)  # eCourts CNR, e.g. UPLK010012342023
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     documents: Mapped[list["Document"]] = relationship(back_populates="case")
@@ -232,6 +238,7 @@ class User(Base):
     # professional = advocate / firm / corporate / student member; client = portal-only access to their matters
     kind: Mapped[str] = mapped_column(String(12), default="professional")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime)  # set by a platform admin: no login, no API access
     # Secret link for the hearings calendar feed (Google / Outlook subscribe); NULL = feed off
     calendar_token: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -659,3 +666,99 @@ class Enquiry(Base):
     status: Mapped[str] = mapped_column(String(10), default="new")  # new | replied | closed
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+# ---------- Advocate directory and consultations ----------
+# Bar Council of India Rules, Rule 36: advocates may publish only factual particulars (name, contact, enrolment, Bar Council,
+# qualifications, areas of practice) - no ratings, testimonials, success claims or paid ranking. Fees go to the advocate directly.
+
+class AdvocateProfile(Base):
+    """An advocate's public page in the directory (published only by a Bar-verified advocate who accepts the Rule 36 declaration)."""
+
+    __tablename__ = "advocate_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
+    slug: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    published: Mapped[bool] = mapped_column(Boolean, default=False)
+    display_name: Mapped[str] = mapped_column(String(120), default="")
+    designation: Mapped[str] = mapped_column(String(80), default="")  # Advocate / Advocate-on-Record / Senior Advocate
+    qualifications: Mapped[str] = mapped_column(String(300), default="")
+    about: Mapped[str] = mapped_column(String(700), default="")  # factual summary of practice
+    practice_areas: Mapped[list | None] = mapped_column(JSON)
+    court_levels: Mapped[list | None] = mapped_column(JSON)  # Supreme Court / High Court / District / Tribunals ...
+    high_courts: Mapped[list | None] = mapped_column(JSON)
+    tribunals: Mapped[list | None] = mapped_column(JSON)
+    languages: Mapped[list | None] = mapped_column(JSON)
+    city: Mapped[str] = mapped_column(String(80), default="")
+    state: Mapped[str] = mapped_column(String(60), default="")
+    chamber_address: Mapped[str] = mapped_column(String(300), default="")
+    public_email: Mapped[str] = mapped_column(String(200), default="")
+    public_phone: Mapped[str] = mapped_column(String(20), default="")
+    accepts_consults: Mapped[bool] = mapped_column(Boolean, default=True)
+    consult_modes: Mapped[list | None] = mapped_column(JSON)  # chat / phone / video / in_person
+    payment_upi: Mapped[str] = mapped_column(String(100), default="")  # fees are paid to the advocate directly
+    payment_link: Mapped[str] = mapped_column(String(300), default="")
+    declaration_at: Mapped[datetime | None] = mapped_column(DateTime)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped["User"] = relationship()
+
+
+class Consultation(Base):
+    """A person asks an advocate for a consultation; it may later become a matter of the advocate (with the client's consent)."""
+
+    __tablename__ = "consultations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    advocate_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    subject: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    court_level: Mapped[str] = mapped_column(String(60), default="")
+    city: Mapped[str] = mapped_column(String(80), default="")
+    preferred_mode: Mapped[str] = mapped_column(String(20), default="chat")
+    preferred_time: Mapped[str] = mapped_column(String(200), default="")
+    other_party: Mapped[str] = mapped_column(String(200), default="")  # for the advocate's conflict check
+    # requested -> accepted -> paid -> completed ; declined / cancelled at any time ; engaged once the matter is handed over
+    status: Mapped[str] = mapped_column(String(20), default="requested", index=True)
+    fee_inr: Mapped[int | None] = mapped_column(Integer)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    meeting_link: Mapped[str] = mapped_column(String(300), default="")
+    advocate_note: Mapped[str] = mapped_column(Text, default="")
+    payment_ref: Mapped[str] = mapped_column(String(100), default="")
+    client_paid_at: Mapped[datetime | None] = mapped_column(DateTime)
+    payment_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    from_case_id: Mapped[int | None] = mapped_column(ForeignKey("cases.id", ondelete="SET NULL"))  # client's own case (individual)
+    handover_proposed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    handover_approved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    matter_id: Mapped[int | None] = mapped_column(ForeignKey("cases.id", ondelete="SET NULL"))  # the advocate's matter
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    advocate: Mapped["User"] = relationship(foreign_keys=[advocate_id])
+    client: Mapped["User"] = relationship(foreign_keys=[client_id])
+
+
+class ConsultMessage(Base):
+    __tablename__ = "consult_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    consultation_id: Mapped[int] = mapped_column(ForeignKey("consultations.id", ondelete="CASCADE"), index=True)
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ConsultShare(Base):
+    """A paper the client shares with the advocate for a consultation (visible in the consultation, not in any matter)."""
+
+    __tablename__ = "consult_shares"
+    __table_args__ = (UniqueConstraint("consultation_id", "document_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    consultation_id: Mapped[int] = mapped_column(ForeignKey("consultations.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    shared_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)

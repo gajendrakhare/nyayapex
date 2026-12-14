@@ -1,10 +1,11 @@
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+import { SocialLinks } from "./Social";
 
 const COLS = [
   { title: "Services", links: [["/features#research", "Legal research"], ["/features#precedent", "Precedent validator"], ["/features#hearings", "Hearings & cause lists"], ["/features#filing", "Drafting & filing"], ["/features#compliance", "Registry compliance"]] },
-  { title: "For you", links: [["/features#chamber", "Advocates & chambers"], ["/features#team", "Corporate legal teams"], ["/features#team", "Law students"], ["/individuals", "Individuals"]] },
+  { title: "For you", links: [["/features#chamber", "Advocates & chambers"], ["/features#team", "Corporate legal teams"], ["/features#team", "Law students"], ["/individuals", "Individuals"], ["/advocates", "Find an advocate"]] },
   { title: "Trust", links: [["/responsible-ai", "Responsible AI"], ["/features#security", "Security"], ["/privacy", "Privacy policy"], ["/terms", "Terms of use"]] },
   { title: "Company", links: [["/about", "About us"], ["/contact", "Contact"], ["/login", "Log in"], ["/login?view=register", "Create account"]] },
 ];
@@ -18,11 +19,13 @@ export function SiteFooter() {
           <div>
             <Logo on="dark" className="h-14" />
             <p className="mt-4 max-w-xs text-sm leading-relaxed">
-              AI-powered legal intelligence for Supreme Court of India practice, and plain-language help for people following their own case.
+              AI-powered legal intelligence for advocates in every court, a directory of verified advocates, and plain-language help for people following their own case.
             </p>
             <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs">
               <ShieldCheck className="h-3.5 w-3.5 text-[#d4af37]" />Private by default · DPDP Act, 2023
             </div>
+            <div className="mt-6 text-xs font-semibold uppercase tracking-[0.14em] text-[#e2c25e]">Follow us</div>
+            <SocialLinks className="mt-3" />
           </div>
           {COLS.map((c) => (
             <div key={c.title}>

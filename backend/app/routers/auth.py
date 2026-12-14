@@ -20,13 +20,16 @@ router = APIRouter(prefix="/api", tags=["auth"])
 
 # Which panel sections each account type sees (frontend hides the rest; routes enforce where it matters)
 FEATURES = {
-    "advocate": ["dashboard", "research", "law", "precedent", "citations", "documents", "drafting", "compliance", "cases", "courtroom", "usage"],
-    "firm": ["dashboard", "research", "law", "precedent", "citations", "documents", "drafting", "compliance", "cases", "courtroom", "usage", "team"],
-    "corporate": ["dashboard", "research", "law", "precedent", "citations", "documents", "drafting", "compliance", "cases", "usage", "team"],
+    "advocate": ["dashboard", "research", "law", "precedent", "citations", "documents", "drafting", "compliance", "cases", "courtroom", "usage",
+                 "consults", "advocate_profile"],
+    "firm": ["dashboard", "research", "law", "precedent", "citations", "documents", "drafting", "compliance", "cases", "courtroom", "usage", "team",
+             "consults", "advocate_profile"],
+    "corporate": ["dashboard", "research", "law", "precedent", "citations", "documents", "drafting", "compliance", "cases", "usage", "team",
+                  "consults"],
     # Students learn on the tools but don't hold live client matters
     "student": ["research", "law", "precedent", "citations", "documents", "drafting", "compliance", "usage"],
     # A person following their own case: plain-language tools only (no drafting/filing, which is an advocate's work)
-    "individual": ["personal", "law"],
+    "individual": ["personal", "law", "consults"],
 }
 ROLE_LABELS = {
     "owner": "Admin", "aor": "Advocate-on-Record", "senior": "Senior Advocate", "junior": "Junior Advocate",
@@ -69,6 +72,16 @@ def _invites_for(db: Session, u: User):
     return db.query(Invite).filter(or_(*conds) if conds else false(), Invite.accepted_at.is_(None))
 
 
+def _features(u: User, ws, db: Session) -> list[str]:
+    if u.kind == "client":
+        return ["portal"]
+    out = list(FEATURES.get(ws.type, [])) if ws else []
+    # an advocate took on this person's case (consultation handover): they follow it in the client portal
+    if db.query(ClientAccess.id).filter(ClientAccess.user_id == u.id, ClientAccess.revoked_at.is_(None)).first():
+        out.append("portal")
+    return out
+
+
 def user_dict(u: User, db: Session) -> dict:
     ws = u.workspace
     out = {
@@ -77,7 +90,7 @@ def user_dict(u: User, db: Session) -> dict:
         "verification": u.verification, "language": u.language, "citation_pref": u.citation_pref,
         "onboarded": u.onboarded, "is_platform_admin": _is_platform_admin(u), "has_password": bool(u.password_hash),
         "workspace": {"id": ws.id, "type": ws.type, "name": ws.name, "details": ws.details or {}} if ws else None,
-        "features": ["portal"] if u.kind == "client" else (FEATURES.get(ws.type, []) if ws else []),
+        "features": _features(u, ws, db),
         "kind": u.kind,
     }
     if not u.onboarded:
@@ -138,6 +151,8 @@ def verify_otp(body: VerifyIn, request: Request, response: Response, db: Session
     if not user:
         user = User(phone=phone)
         db.add(user)
+    if user.suspended_at:
+        raise HTTPException(403, "This account is suspended. Contact Nyay Apex support.")
     user.last_login_at = datetime.utcnow()
     db.commit()
     start_session(response, user)
@@ -219,6 +234,8 @@ def login(body: EmailLoginIn, request: Request, response: Response, db: Session 
         passwords.record_failure(login_id)
         raise HTTPException(401, "Incorrect email/mobile or password.")
     passwords.clear(login_id)
+    if user.suspended_at:
+        raise HTTPException(403, "This account is suspended. Contact Nyay Apex support.")
     user.last_login_at = datetime.utcnow()
     db.commit()
     start_session(response, user)

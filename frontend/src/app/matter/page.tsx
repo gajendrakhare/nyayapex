@@ -15,6 +15,7 @@ import { Provision, type ProvisionData } from "@/components/Provision";
 import { Alert, Badge, Button, Card, Empty, Input, Label, Select, Spinner, StatusBadge, fmtDate } from "@/components/ui";
 import { api, download, inviteContact, upload, type Attachment, type Matter, type MatterDoc, type MatterRef, type MatterTask } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { ECOURTS_URL, courtLine, levelLabel, levelOf } from "@/lib/courts";
 import { useQueryParam } from "@/lib/hooks";
 
 const TABS = [
@@ -73,7 +74,9 @@ export default function MatterPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">{m.case.title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-2">
+            <Badge>{levelLabel(m.case)}</Badge>
             <span>{m.case.case_number || m.case.case_type}</span>{m.case.diary_no && <span>· Diary {m.case.diary_no}</span>}
+            {m.case.cnr && <span className="font-mono">· CNR {m.case.cnr}</span>}
             <Badge>{m.case.stage}</Badge><StatusBadge status={m.case.filing_status} />
           </div>
         </div>
@@ -139,10 +142,15 @@ function Overview({ m, reload }: { m: Matter; reload: () => void }) {
       {msg && <div className="lg:col-span-2"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
       <Card title="Matter details">
         <dl className="grid grid-cols-2 gap-4 text-sm">
-          <div><dt className="text-xs text-muted">Bench</dt><dd className="text-ink">{m.case.bench || "—"}</dd></div>
+          <div className="col-span-2"><dt className="text-xs text-muted">Court</dt><dd className="text-ink">{courtLine(m.case)}</dd></div>
+          <div><dt className="text-xs text-muted">Case type</dt><dd className="text-ink">{m.case.case_type}</dd></div>
+          {m.case.cnr && <div><dt className="text-xs text-muted">CNR</dt><dd className="font-mono text-ink">{m.case.cnr}
+            <a href={ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="ml-2 font-sans text-xs text-brand underline dark:text-accent">eCourts status</a></dd></div>}
+          <div><dt className="text-xs text-muted">{levelOf(m.case) === "DISTRICT" ? "Court room / presiding officer" : "Bench"}</dt><dd className="text-ink">{m.case.bench || "—"}</dd></div>
           <div><dt className="text-xs text-muted">Limitation expiry</dt><dd className="text-ink">{fmtDate(m.case.limitation_expiry)}</dd></div>
           <div><dt className="text-xs text-muted">Priority</dt><dd className="text-ink">{m.case.priority}</dd></div>
-          <div><dt className="text-xs text-muted">Open registry defects</dt><dd className="text-ink">{m.case.defects}</dd></div>
+          {(levelOf(m.case) === "SC" || levelOf(m.case) === "HC" || m.case.defects > 0) &&
+            <div><dt className="text-xs text-muted">Open registry defects</dt><dd className="text-ink">{m.case.defects}</dd></div>}
         </dl>
         <form className="mt-5 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/cases/${m.case.id}`, { method: "PATCH", json: { next_hearing: hearing || null } }), "Hearing date saved. The team and client have been notified."); }}>
           <div className="flex-1"><Label hint="notifies team & client">Next hearing</Label><Input type="date" value={hearing} onChange={(e) => setHearing(e.target.value)} /></div>

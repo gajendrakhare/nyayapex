@@ -8,6 +8,7 @@ import { Logo } from "@/components/Logo";
 import { Alert, Button, Input, Label, Select } from "@/components/ui";
 import { api, contactOf, inviteContact, type AccountType, type Me } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
+import { takeNext } from "@/lib/next";
 
 const TYPES: { id: AccountType; title: string; sub: string; icon: typeof Scale }[] = [
   { id: "advocate", title: "Individual Advocate", sub: "AOR, senior or independent practitioner", icon: Scale },
@@ -98,7 +99,7 @@ export default function OnboardingPage() {
 
   async function finish() {
     const me = await refresh();
-    router.replace(homeFor(me ?? done));
+    router.replace(takeNext() ?? homeFor(me ?? done));
   }
 
   const steps: Step[] = mode === "join" ? ["invite", "details", "consent"]

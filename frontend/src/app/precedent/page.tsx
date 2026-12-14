@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, HelpCircle, Scale, Split, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CitationGraph } from "@/components/CitationGraph";
+import { Citator } from "@/components/Citator";
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useQueryParam } from "@/lib/hooks";
@@ -17,7 +18,14 @@ interface Result {
   treatments: { status: string; document_id: number; page: number; context: string }[];
   risk: string | null;
   note: string;
+  judgment_id: number | null;
 }
+
+/** Whole-judgment signal only: the proposition-level check below says which holding was treated how. */
+const SHOWN: Record<Result["status"], string> = {
+  "Good Law": "Followed in later judgments", "Overruled": "Overruling indicated", "Distinguished": "Distinguished",
+  "Doubtful": "Doubted / referred", "Unverified": "No treatment found",
+};
 
 const META = {
   "Good Law": { icon: CheckCircle2, ink: "text-good-ink", ring: "border-good/50" },
@@ -59,8 +67,8 @@ export default function PrecedentPage() {
 
   return (
     <>
-      <PageHeader title="Precedent Validator" subtitle="Is this judgment still good law? Checks subsequent treatment across your library — zero AI tokens." />
-      {shownDoc && <div className="mb-6"><CitationGraph docId={shownDoc} onOpen={(n) => setGraphDoc(n.id)} /></div>}
+      <PageHeader title="Precedent Validator" subtitle="How later judgments treated this one — checked proposition by proposition, with bench strength and court hierarchy." />
+      {shownDoc && <div className="mb-6 space-y-4"><CitationGraph docId={shownDoc} onOpen={(n) => setGraphDoc(n.id)} />{!res && <Citator docId={shownDoc} />}</div>}
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) check(q); }} className="flex flex-col gap-2 sm:flex-row">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="(2017) 10 SCC 1   ·   AIR 1973 SC 1461   ·   MANU/SC/0445/1973" className="py-2.5 font-mono" />
@@ -76,7 +84,8 @@ export default function PrecedentPage() {
               <div className="flex flex-wrap items-center gap-4">
                 <m.icon className={clsx("h-10 w-10", m.ink)} />
                 <div className="flex-1">
-                  <div className={clsx("text-2xl font-semibold", m.ink)}>{res.status}</div>
+                  <div className={clsx("text-2xl font-semibold", m.ink)}>{SHOWN[res.status]}</div>
+                  <div className="text-xs text-muted">Quick signal for the whole judgment (wording near the citation). A judgment can stand on one point and be overruled on another: use the proposition-level check.</div>
                   <div className="font-mono text-sm text-ink-2">{res.citation?.citation ?? res.query}{res.citation?.case_name ? ` — ${res.citation.case_name}` : ""}</div>
                 </div>
                 <div className="text-right">
@@ -88,13 +97,15 @@ export default function PrecedentPage() {
               {res.risk && <div className="mt-4"><Alert tone={res.status === "Overruled" ? "bad" : "warn"}>{res.risk}</Alert></div>}
             </div>
 
-            <Card title="Subsequent treatment" pad={false}>
+            {res.judgment_id && <Citator docId={res.judgment_id} />}
+
+            <Card title="Wording near the citation (quick scan)" pad={false}>
               {res.treatments.length ? (
                 <ul className="divide-y divide-line">
                   {res.treatments.map((t, i) => (
                     <li key={i} className="px-5 py-4">
                       <div className="mb-1.5 flex items-center gap-2">
-                        <Badge tone={t.status === "Overruled" ? "bad" : t.status === "Doubtful" ? "warn" : t.status === "Good Law" ? "good" : "neutral"}>{t.status}</Badge>
+                        <Badge tone={t.status === "Overruled" ? "bad" : t.status === "Doubtful" ? "warn" : t.status === "Good Law" ? "good" : "neutral"}>{SHOWN[t.status as Result["status"]] ?? t.status}</Badge>
                         <span className="text-xs text-muted">doc:{t.document_id} · p.{t.page}</span>
                       </div>
                       <p className="text-sm text-ink-2">{t.context}</p>

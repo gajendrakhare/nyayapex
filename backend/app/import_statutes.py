@@ -5,11 +5,16 @@ Put the official PDFs in backend/data/statutes/raw/ with these names (any that a
     IPC.pdf, CRPC.pdf, IEA.pdf   - India Code PDFs of the repealed codes (download in a browser from indiacode.nic.in)
     COI.pdf                      - The Constitution of India (legislative.gov.in)
     bprd_handbook.pdf            - BPR&D (MHA) "Handbook on the Bharatiya Nyaya Sanhita, 2023" (IPC<->BNS tables)
+    COW.pdf, IRC.pdf, SSC.pdf, OSHC.pdf, IDA.pdf, EPFA.pdf ... - labour Codes and Acts (codes in statutes.LABOUR_CODES /
+                                   LABOUR_ACTS), India Code PDFs; sources.json beside them records where each came from:
+                                   {"IDA": {"url": "...", "version": "As in India Code, downloaded 01.12.2026"}}
 
-    python -m app.import_statutes
+    python -m app.import_statutes            # everything found in raw/
+    python -m app.import_statutes IDA IRC    # only these acts
 """
 
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -35,6 +40,19 @@ SOURCES = {
     "COI": ("As published by the Legislative Department", "Legislative Department, Ministry of Law and Justice",
             "https://legislative.gov.in/constitution-of-india/"),
 }
+# old labour Act -> the Labour Code that replaced it (sections matched by text, flagged "verify")
+LABOUR_MAP = [(old, info["codes_into"]) for old, info in S.LABOUR_ACTS.items() if info.get("codes_into")]
+
+
+def source_of(code: str) -> tuple[str, str, str]:
+    """(version, source name, url) - fixed for the criminal codes, from raw/sources.json for labour law."""
+    if code in SOURCES:
+        return SOURCES[code]
+    meta = json.loads((RAW / "sources.json").read_text(encoding="utf-8")).get(code, {}) if (RAW / "sources.json").exists() else {}
+    return (meta.get("version") or "As in India Code", meta.get("source_name") or "India Code (Legislative Department)",
+            meta.get("url") or "https://www.indiacode.nic.in/")
+
+
 BPRD_SOURCE = "BPR&D (Ministry of Home Affairs), Handbook on the Bharatiya Nyaya Sanhita, 2023 - correspondence table, p. {page}"
 
 
@@ -67,15 +85,18 @@ def clean_section(code: str, number: str, title: str, text_: str) -> tuple[str, 
 
 def import_act(db, code: str, path: Path) -> int:
     data = path.read_bytes()
-    sections = S.parse_act_pdf(data)
+    if code == "CPCO":  # the Orders and Rules in the First Schedule of CPC.pdf
+        sections = S.parse_cpc_orders(data)
+    else:  # Gazette layout for the 2023 criminal codes; India Code layout for everything else
+        sections = S.parse_act_pdf(data, smart=code not in ("BNS", "BNSS", "BSA", "COI"))
     if len(sections) < 10:
         print(f"  {code}: only {len(sections)} sections recognised - layout not supported yet, skipped")
         return 0
-    version, source_name, url = SOURCES[code]
+    version, source_name, url = source_of(code)
     st = db.query(Statute).filter(Statute.code == code).first() or Statute(code=code)
-    st.title, st.act_no = S.CATALOGUE[code]["title"], S.CATALOGUE[code]["act"]
+    st.title, st.act_no = S.CATALOGUE[code]["title"], S.CATALOGUE[code]["act"].split(" · ")[0][:40]
     st.version, st.source_name, st.source_url = version, source_name, url
-    st.sha256, st.sections_count = hashlib.sha256(data).hexdigest(), len(sections)
+    st.sha256, st.sections_count = hashlib.sha256(data).hexdigest(), len({s.number for s in sections})
     db.add(st)
     db.flush()
     db.query(StatuteSection).filter(StatuteSection.statute_id == st.id).delete()
@@ -85,7 +106,8 @@ def import_act(db, code: str, path: Path) -> int:
             continue
         seen.add(s.number)
         title, body = clean_section(code, s.number, s.title, s.text)
-        db.add(StatuteSection(statute_id=st.id, number=s.number, sort_key=S.sort_key(s.number), title=title[:400],
+        db.add(StatuteSection(statute_id=st.id, number=s.number, sort_key=getattr(s, "sort", None) or S.sort_key(s.number),
+                              title=title[:400],
                               text=body, chapter=s.chapter, chapter_title=s.chapter_title[:300], page=s.page))
     db.commit()
     untitled = sum(1 for s in sections if not clean_section(code, s.number, s.title, '')[0])
@@ -130,22 +152,27 @@ def auto_map(db, old_code: str, new_code: str) -> None:
     print(f"  {old_code}->{new_code}: {len(matches)} pairs matched by text (marked 'verify')")
 
 
-def main() -> None:
+def main(only: list[str] | None = None) -> None:
     prepare_database()
     db = SessionLocal()
     print(f"Reading {RAW}")
-    for code in ("BNS", "BNSS", "BSA", "IPC", "CRPC", "IEA", "COI"):
-        f = RAW / f"{code}.pdf"
+    only = [c.upper() for c in only or []]
+    for code in [c for c in S.CATALOGUE if not only or c in only]:
+        f = RAW / f"{S.CATALOGUE[code].get('source_of', code)}.pdf"
         if f.exists():
             import_act(db, code, f)
-        else:
+        elif not only:
             print(f"  {code}: {f.name} not found - skipped")
-    if (RAW / "bprd_handbook.pdf").exists():
-        import_bns_map(db, RAW / "bprd_handbook.pdf")
-    auto_map(db, "CRPC", "BNSS")
-    auto_map(db, "IEA", "BSA")
+    if not only:
+        if (RAW / "bprd_handbook.pdf").exists():
+            import_bns_map(db, RAW / "bprd_handbook.pdf")
+        auto_map(db, "CRPC", "BNSS")
+        auto_map(db, "IEA", "BSA")
+    for old, new in LABOUR_MAP:
+        if not only or old in only or new in only:
+            auto_map(db, old, new)
     db.close()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

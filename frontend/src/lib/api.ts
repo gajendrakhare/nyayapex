@@ -116,6 +116,10 @@ export interface Case {
   stage_since?: string | null;
   days_left?: number;
   details?: CaseDetails | null;
+  court_level?: string | null;
+  court_name?: string | null;
+  court_place?: string | null;
+  cnr?: string | null;
 }
 
 /** What an individual (non-advocate) records about their own case. */

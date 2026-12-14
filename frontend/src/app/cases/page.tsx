@@ -6,18 +6,26 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, type Case } from "@/lib/api";
+import {
+  ALL_STAGES, CASE_TYPES, COURT_LEVELS, ECOURTS_URL, HINTS, STAGES, courtLine, levelLabel, levelOf, type CourtLevel, DISTRICT_PLACES } from "@/lib/courts";
 
-const STAGES = ["Drafting", "Filed", "Defects", "Listed", "Admission", "Notice", "Final hearing", "Reserved", "Disposed"];
-const TYPES = ["SLP (C)", "SLP (Crl)", "W.P. (C)", "W.P. (Crl)", "C.A.", "Crl.A.", "R.P.", "Curative", "Transfer Pet.", "Contempt"];
 const PRIORITIES = ["Urgent", "High", "Normal", "Low"];
+const LAST_LEVEL = "nyay.lastCourtLevel";
 
 type Draft = Omit<Case, "id" | "days_left" | "file_location" | "stage_since">;
-const EMPTY: Draft = { title: "", diary_no: "", case_number: "", case_type: "SLP (C)", bench: "", stage: "Drafting", priority: "Normal",
-  next_hearing: null, limitation_expiry: null, filing_status: "NOT READY", defects: 0 };
+const emptyFor = (level: CourtLevel): Draft => ({ title: "", diary_no: "", case_number: "", case_type: CASE_TYPES[level][0], bench: "",
+  stage: "Drafting", priority: "Normal", next_hearing: null, limitation_expiry: null, filing_status: "NOT READY", defects: 0,
+  court_level: level, court_name: level === "SC" ? "Supreme Court of India" : "", court_place: "", cnr: "" });
+
+function lastLevel(): CourtLevel {
+  try { const v = localStorage.getItem(LAST_LEVEL); if (v && COURT_LEVELS.some((l) => l.key === v)) return v as CourtLevel; } catch { /* private mode */ }
+  return "DISTRICT";
+}
 
 export default function CasesPage() {
   const [cases, setCases] = useState<Case[]>([]);
   const [stage, setStage] = useState("");
+  const [court, setCourt] = useState<"" | CourtLevel>("");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Case | Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,23 +37,32 @@ export default function CasesPage() {
   useEffect(() => { load(); }, [load]);
 
   const shown = useMemo(() => cases.filter((c) =>
-    (!stage || c.stage === stage) &&
-    (!q || `${c.title} ${c.diary_no ?? ""} ${c.case_number ?? ""} ${c.bench ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [cases, stage, q]);
+    (!stage || c.stage === stage) && (!court || levelOf(c) === court) &&
+    (!q || `${c.title} ${c.diary_no ?? ""} ${c.case_number ?? ""} ${c.bench ?? ""} ${c.court_name ?? ""} ${c.court_place ?? ""} ${c.cnr ?? ""}`
+      .toLowerCase().includes(q.toLowerCase()))), [cases, stage, court, q]);
+  const levels = COURT_LEVELS.filter((l) => cases.some((c) => levelOf(c) === l.key));
+  const stages = ALL_STAGES.filter((s) => cases.some((c) => c.stage === s));
 
   // Only evaluated once matters have loaded on the client (never during prerender)
   const today = shown.length ? new Date().toISOString().slice(0, 10) : "";
 
   return (
     <>
-      <PageHeader title="Cases & Hearings" subtitle="Every matter, its bench, next date and limitation — shared across Senior, Junior and Clerk."
-        actions={<Button onClick={() => setEditing({ ...EMPTY })}><Plus className="h-4 w-4" />New matter</Button>} />
+      <PageHeader title="Cases & Hearings" subtitle="Every matter in every court — district, High Court, tribunal, Supreme Court — with its next date and limitation, shared across the chamber."
+        actions={<Button onClick={() => setEditing(emptyFor(lastLevel()))}><Plus className="h-4 w-4" />New matter</Button>} />
       {error && <div className="mb-4"><Alert tone="bad">{error}</Alert></div>}
 
       <Card pad={false}>
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, diary no., bench…" className="sm:max-w-xs" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, number, CNR, court…" className="sm:max-w-xs" />
+          {levels.length > 1 && (
+            <Select value={court} onChange={(e) => setCourt(e.target.value as "" | CourtLevel)} className="sm:w-44" aria-label="Court">
+              <option value="">All courts</option>
+              {levels.map((l) => <option key={l.key} value={l.key}>{l.label} ({cases.filter((c) => levelOf(c) === l.key).length})</option>)}
+            </Select>
+          )}
           <div className="flex flex-wrap gap-1.5">
-            {["", ...STAGES].map((s) => (
+            {["", ...stages].map((s) => (
               <button key={s || "all"} onClick={() => setStage(s)}
                 className={clsx("rounded-full border px-3 py-1 text-xs transition",
                   stage === s ? "border-brand bg-brand text-brand-ink" : "border-line text-ink-2 hover:border-brand/40")}>
@@ -84,7 +101,10 @@ export default function CasesPage() {
                         <Link href={`/matter?id=${c.id}`} className="hover:text-brand hover:underline dark:hover:text-accent">{c.title}</Link>
                         {(c.priority === "Urgent" || c.priority === "High") && <Badge tone={c.priority === "Urgent" ? "bad" : "warn"}>{c.priority}</Badge>}
                       </div>
-                      <div className="text-xs text-muted">{c.case_number || c.case_type}{c.diary_no ? ` · Diary ${c.diary_no}` : ""}</div>
+                      <div className="text-xs text-muted">
+                        <span className="mr-1.5 rounded bg-surface-2 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-ink-2">{levelLabel(c)}</span>
+                        {c.case_number || c.case_type}{c.diary_no ? ` · Diary ${c.diary_no}` : ""}{levelOf(c) !== "SC" ? ` · ${courtLine(c)}` : ""}
+                      </div>
                     </td>
                     <td className="px-3 py-3"><Badge>{c.stage}</Badge></td>
                     <td className="hidden px-3 py-3 text-ink-2 lg:table-cell">{c.bench || "—"}</td>
@@ -114,7 +134,17 @@ export default function CasesPage() {
 }
 
 function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState<Draft>({ ...EMPTY, ...value });
+  const [f, setF] = useState<Draft>({ ...emptyFor(levelOf(value)), ...value, court_level: levelOf(value) });
+  const level = levelOf(f);
+  const hint = HINTS[level];
+  const types = CASE_TYPES[level].includes(f.case_type) ? CASE_TYPES[level] : [f.case_type, ...CASE_TYPES[level]];
+  const stageList = STAGES[level].includes(f.stage) ? STAGES[level] : [f.stage, ...STAGES[level]];
+  const setLevel = (l: CourtLevel) => {
+    if (l === level) return;
+    setF({ ...f, court_level: l, case_type: CASE_TYPES[l][0], stage: STAGES[l].includes(f.stage) ? f.stage : "Drafting",
+      court_name: l === "SC" ? "Supreme Court of India" : "", diary_no: l === "SC" ? f.diary_no : "", cnr: HINTS[l].cnr ? f.cnr : "",
+      court_place: HINTS[l].place ? f.court_place : "" });
+  };
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const id = "id" in value ? value.id : null;
@@ -124,7 +154,10 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
   async function save() {
     setSaving(true); setError(null);
     try {
-      await api(id ? `/api/cases/${id}` : "/api/cases", { method: id ? "PATCH" : "POST", json: { ...f, defects: Number(f.defects) } });
+      await api(id ? `/api/cases/${id}` : "/api/cases", { method: id ? "PATCH" : "POST", json: {
+        ...f, defects: Number(f.defects), diary_no: level === "SC" ? f.diary_no || null : null, cnr: hint.cnr ? f.cnr || null : null,
+        court_name: f.court_name || null, court_place: hint.place ? f.court_place || null : null } });
+      try { localStorage.setItem(LAST_LEVEL, level); } catch { /* private mode */ }
       onSaved();
     } catch (e) { setError((e as Error).message); setSaving(false); }
   }
@@ -138,20 +171,48 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
           <button onClick={onClose} className="rounded p-1 text-ink-2 hover:bg-surface-2"><X className="h-5 w-5" /></button>
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
+          <div>
+            <Label>Court</Label>
+            <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Court">
+              {COURT_LEVELS.map((l) => (
+                <button key={l.key} type="button" role="radio" aria-checked={level === l.key} onClick={() => setLevel(l.key)}
+                  className={clsx("rounded-full border px-3 py-1 text-xs transition",
+                    level === l.key ? "border-brand bg-brand text-brand-ink" : "border-line text-ink-2 hover:border-brand/40")}>{l.label}</button>
+              ))}
+            </div>
+          </div>
           <div><Label>Title</Label><Input value={f.title} onChange={set("title")} placeholder="State of X v. Y" /></div>
+          {level !== "SC" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className={hint.place ? "" : "col-span-2"}>
+                <Label>{level === "DISTRICT" ? "Court" : level === "HC" ? "High Court" : "Forum"}</Label>
+                <Input value={f.court_name ?? ""} onChange={set("court_name")} placeholder={hint.court} list={`courts-${level}`} />
+                {hint.courtList.length > 0 && <datalist id={`courts-${level}`}>{hint.courtList.map((c) => <option key={c} value={c} />)}</datalist>}
+              </div>
+              {hint.place && <div><Label hint={level === "HC" ? "seat / bench" : undefined}>{level === "HC" ? "Bench" : "District / city"}</Label>
+                <Input value={f.court_place ?? ""} onChange={set("court_place")} placeholder="Lucknow" list="district-places" />
+                <datalist id="district-places">{DISTRICT_PLACES.map((p) => <option key={p} value={p} />)}</datalist></div>}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Type</Label><Select value={f.case_type} onChange={set("case_type")}>{TYPES.map((t) => <option key={t}>{t}</option>)}</Select></div>
-            <div><Label hint="with year">Diary no.</Label><Input value={f.diary_no ?? ""} onChange={set("diary_no")} placeholder="34272/2026" /></div>
-            <div className="col-span-2"><Label hint="tracks the cause lists">Case number</Label><Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder="SLP(C) No. 30665/2026" className="font-mono" /></div>
-            <div><Label>Stage</Label><Select value={f.stage} onChange={set("stage")}>{STAGES.map((t) => <option key={t}>{t}</option>)}</Select></div>
+            <div><Label>Type</Label><Select value={f.case_type} onChange={set("case_type")}>{types.map((t) => <option key={t}>{t}</option>)}</Select></div>
+            {level === "SC"
+              ? <div><Label hint="with year">Diary no.</Label><Input value={f.diary_no ?? ""} onChange={set("diary_no")} placeholder="34272/2026" /></div>
+              : hint.cnr
+                ? <div><Label hint="16 characters">CNR</Label><Input value={f.cnr ?? ""} onChange={set("cnr")} placeholder="UPLK010012342023" className="font-mono uppercase" maxLength={20} /></div>
+                : <div />}
+            <div className="col-span-2"><Label hint={level === "SC" ? "tracks the cause lists" : undefined}>Case number</Label>
+              <Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder={hint.number} className="font-mono" /></div>
+            <div><Label>Stage</Label><Select value={f.stage} onChange={set("stage")}>{stageList.map((t) => <option key={t}>{t}</option>)}</Select></div>
             <div><Label>Priority</Label><Select value={f.priority} onChange={set("priority")}>{PRIORITIES.map((t) => <option key={t}>{t}</option>)}</Select></div>
           </div>
-          <div><Label>Bench</Label><Input value={f.bench ?? ""} onChange={set("bench")} placeholder="Court No. 3 — Hon'ble …" /></div>
+          {hint.cnr && <p className="text-xs text-muted">The CNR is printed on every eCourts order and case-status page. Check the case status yourself on <a href={ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="text-brand underline dark:text-accent">eCourts</a>; Nyay Apex does not read it automatically.</p>}
+          <div><Label>{level === "DISTRICT" ? "Court room / presiding officer" : "Bench"}</Label><Input value={f.bench ?? ""} onChange={set("bench")} placeholder={hint.bench} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label>Next hearing</Label><Input type="date" value={f.next_hearing ?? ""} onChange={set("next_hearing")} /></div>
             <div><Label>Limitation expiry</Label><Input type="date" value={f.limitation_expiry ?? ""} onChange={set("limitation_expiry")} /></div>
             <div><Label>Filing status</Label><Select value={f.filing_status} onChange={set("filing_status")}>{["READY", "AT RISK", "NOT READY"].map((t) => <option key={t}>{t}</option>)}</Select></div>
-            <div><Label>Open defects</Label><Input type="number" min={0} value={f.defects} onChange={set("defects")} /></div>
+            <div><Label>{level === "SC" || level === "HC" ? "Open registry defects" : "Open defects"}</Label><Input type="number" min={0} value={f.defects} onChange={set("defects")} /></div>
           </div>
           {error && <Alert tone="bad">{error}</Alert>}
         </div>
@@ -191,7 +252,7 @@ function BulkForm({ ids, onClose, onSaved }: { ids: number[]; onClose: () => voi
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           <p className="text-sm text-ink-2">Only the fields you fill are changed. A new hearing date notifies each matter&apos;s team and client.</p>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Stage</Label><Select value={f.stage} onChange={(e) => setF({ ...f, stage: e.target.value })}><option value="">No change</option>{STAGES.map((t) => <option key={t}>{t}</option>)}</Select></div>
+            <div><Label>Stage</Label><Select value={f.stage} onChange={(e) => setF({ ...f, stage: e.target.value })}><option value="">No change</option>{ALL_STAGES.map((t) => <option key={t}>{t}</option>)}</Select></div>
             <div><Label>Priority</Label><Select value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}><option value="">No change</option>{PRIORITIES.map((t) => <option key={t}>{t}</option>)}</Select></div>
             <div><Label>Next hearing</Label><Input type="date" value={f.next_hearing} disabled={f.clear_hearing} onChange={(e) => setF({ ...f, next_hearing: e.target.value })} /></div>
             <div><Label>Filing status</Label><Select value={f.filing_status} onChange={(e) => setF({ ...f, filing_status: e.target.value })}><option value="">No change</option>{["READY", "AT RISK", "NOT READY"].map((t) => <option key={t}>{t}</option>)}</Select></div>

@@ -1,14 +1,25 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Circle, Download, FileDown, Landmark, PenLine, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, ClipboardList, Download, FileDown, FileText, Landmark, PenLine, RefreshCw, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DraftCitations } from "@/components/DraftCitations";
 import { ReportAI } from "@/components/ReportAI";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
-import { api, postDownload, type Doc, type LintFlag } from "@/lib/api";
+import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
+import { levelOf } from "@/lib/courts";
 
-interface Template { id: string; label: string; sections: string[] }
+type Forum = "DISTRICT" | "HC" | "SC";
+type Lang = "en" | "hi";
+interface Template {
+  id: string; court: Forum; group: string; group_hi: string; label: string; label_hi: string;
+  languages: Lang[]; sections: string[]; sections_hi: string[]; notes: Record<Lang, string[]>;
+}
+const FORUMS: { key: Forum; label: string }[] = [
+  { key: "DISTRICT", label: "District / Tribunal" }, { key: "HC", label: "High Court" }, { key: "SC", label: "Supreme Court" },
+];
+const forumOf = (level: string | null | undefined): Forum => (level === "SC" ? "SC" : level === "HC" ? "HC" : "DISTRICT");
+const BLANK_NOTE = "Standard format - no AI used, no charge. Fill every [TO BE FILLED] / [भरें] placeholder; the advocate in charge must verify and approve before filing.";
 interface DraftRes { draft: string; flags: LintFlag[]; disclaimer: string; ai_log_id?: number | null }
 interface Readiness { ready: boolean; checks: { key: string; ok: boolean; label: string; detail: string }[]; flags: number; citations: { total: number; unknown: number } }
 interface ArticleHint { article: string; title: string; because: string[]; already_cited: boolean }
@@ -17,7 +28,12 @@ const flagKey = (f: LintFlag) => `${f.line}:${f.match}`;
 export default function DraftingPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
-  const [form, setForm] = useState({ template: "slp_civil", document_id: "", impugned_order: "", facts: "", statutes: "" });
+  const [cases, setCases] = useState<Case[]>([]);
+  const [forum, setForum] = useState<Forum>("DISTRICT");
+  const [lang, setLang] = useState<Lang>("en");
+  const [aiUsed, setAiUsed] = useState(false);
+  const [blanking, setBlanking] = useState(false);
+  const [form, setForm] = useState({ template: "", case_id: "", document_id: "", impugned_order: "", facts: "", statutes: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -32,11 +48,49 @@ export default function DraftingPage() {
   const [hints, setHints] = useState<ArticleHint[] | null>(null);
 
   useEffect(() => {
-    api<Template[]>("/api/drafting/templates").then(setTemplates).catch((e) => setError(e.message));
+    const f = forumOf(typeof window !== "undefined" ? localStorage.getItem("nyay.lastCourtLevel") || "DISTRICT" : "DISTRICT");
+    setForum(f);
+    api<Template[]>("/api/drafting/templates").then((t) => {
+      setTemplates(t);
+      setForm((x) => ({ ...x, template: x.template || t.find((y) => y.court === f)?.id || t[0]?.id || "" }));
+    }).catch((e) => setError(e.message));
+    api<Case[]>("/api/cases").then(setCases).catch(() => {});
     api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
   }, []);
 
   const tpl = templates.find((t) => t.id === form.template);
+  const shown = templates.filter((t) => t.court === forum);
+  const groups = [...new Set(shown.map((t) => t.group))];
+  const hindi = lang === "hi" && !!tpl?.languages.includes("hi");
+  const tplLabel = tpl ? (hindi ? tpl.label_hi : tpl.label) : "Draft";
+
+  function pickForum(f: Forum) {
+    setForum(f);
+    if (tpl?.court !== f) setForm((x) => ({ ...x, template: templates.find((t) => t.court === f)?.id ?? "" }));
+  }
+
+  function pickCase(id: string) {
+    setForm((x) => ({ ...x, case_id: id }));
+    const c = cases.find((x) => String(x.id) === id);
+    if (c) pickForum(forumOf(levelOf(c)));
+  }
+
+  function loadText(text: string, f: LintFlag[], note: string, ai: boolean, log: number | null) {
+    setDraft(text); setFlags(f); setDisclaimer(note); setAiUsed(ai); setLogId(log);
+    setKept(new Set()); setReviewed(false); setCitesChecked(false); setReady(null); setHints(null);
+  }
+
+  async function blankFormat() {
+    if (draft && !confirm("Replace the text in the editor with the standard format?")) return;
+    setBlanking(true); setError(null);
+    try {
+      const q = new URLSearchParams({ lang: hindi ? "hi" : "en" });
+      if (form.case_id) q.set("case_id", form.case_id);
+      const r = await api<{ text: string; flags: LintFlag[] }>(`/api/drafting/format/${form.template}?${q}`);
+      loadText(r.text, r.flags, BLANK_NOTE, false, null);
+    } catch (e) { setError((e as Error).message); }
+    setBlanking(false);
+  }
 
   const [logId, setLogId] = useState<number | null>(null);
 
@@ -45,10 +99,10 @@ export default function DraftingPage() {
     try {
       const r = await api<DraftRes>("/api/drafting/generate", {
         method: "POST",
-        json: { ...form, document_id: form.document_id ? Number(form.document_id) : null },
+        json: { ...form, language: hindi ? "hi" : "en", document_id: form.document_id ? Number(form.document_id) : null,
+                case_id: form.case_id ? Number(form.case_id) : null },
       });
-      setDraft(r.draft); setFlags(r.flags); setDisclaimer(r.disclaimer); setLogId(r.ai_log_id ?? null);
-      setKept(new Set()); setReviewed(false); setCitesChecked(false); setReady(null); setHints(null);
+      loadText(r.draft, r.flags, r.disclaimer, true, r.ai_log_id ?? null);
     } catch (e) { setError((e as Error).message); }
     setLoading(false);
   }
@@ -70,7 +124,7 @@ export default function DraftingPage() {
   async function exportWord() {
     setError(null);
     try {
-      const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tpl?.label ?? "Draft", ai_log_id: logId }, `${tpl?.label ?? "Draft"}.docx`);
+      const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tplLabel, ai_log_id: logId }, `${tplLabel}.docx`);
       if (r && !r.ready) checkReady();
     } catch (e) { setError((e as Error).message); }
   }
@@ -82,18 +136,57 @@ export default function DraftingPage() {
 
   return (
     <>
-      <PageHeader title="Drafting Assistant" subtitle="Supreme Court–format first drafts from your record. Every draft is editable and non-binding." />
+      <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />
 
       <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
         <div className="space-y-6">
           <Card title="Draft inputs">
             <div className="space-y-3">
+              {cases.length > 0 && (
+                <div>
+                  <Label hint="optional">Matter</Label>
+                  <Select value={form.case_id} onChange={(e) => pickCase(e.target.value)}>
+                    <option value="">— none —</option>
+                    {cases.map((c) => <option key={c.id} value={c.id}>{c.title}{c.court_name ? ` · ${c.court_name}` : ""}</option>)}
+                  </Select>
+                  <p className="mt-1 text-xs text-muted">Fills the court name and place in the format.</p>
+                </div>
+              )}
               <div>
-                <Label>Petition type</Label>
+                <Label>Court</Label>
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-line p-1">
+                  {FORUMS.map((f) => (
+                    <button key={f.key} type="button" onClick={() => pickForum(f.key)}
+                      className={`rounded-md px-2 py-1.5 text-xs font-medium ${forum === f.key ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2"}`}>{f.label}</button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Label>Document type</Label>
                 <Select value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })}>
-                  {templates.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  {groups.map((g) => (
+                    <optgroup key={g} label={g}>
+                      {shown.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                    </optgroup>
+                  ))}
                 </Select>
               </div>
+              {tpl?.languages.includes("hi") && (
+                <div>
+                  <Label>Language</Label>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg border border-line p-1">
+                    {([["en", "English"], ["hi", "हिंदी"]] as const).map(([k, l]) => (
+                      <button key={k} type="button" onClick={() => setLang(k)}
+                        className={`rounded-md px-2 py-1.5 text-xs font-medium ${lang === k ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2"}`}>{l}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {tpl && tpl.court !== "SC" && (
+                <Button variant="secondary" className="w-full" onClick={blankFormat} loading={blanking}>
+                  <FileText className="h-4 w-4" />Standard format (free, no AI)
+                </Button>
+              )}
               <div>
                 <Label hint="recommended">Analysed record</Label>
                 <Select value={form.document_id} onChange={(e) => setForm({ ...form, document_id: e.target.value })}>
@@ -102,17 +195,23 @@ export default function DraftingPage() {
                 </Select>
                 <p className="mt-1 text-xs text-muted">Only the extracted chronology &amp; issues are sent — not the whole record.</p>
               </div>
-              <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the High Court of … in …" /></div>
+              {forum !== "DISTRICT" && <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the … in …" /></div>}
               <div><Label>Additional facts</Label><Textarea value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} className="min-h-28" /></div>
               <div><Label hint="if known">Statutes</Label><Input value={form.statutes} onChange={(e) => setForm({ ...form, statutes: e.target.value })} placeholder="e.g. Land Acquisition Act, 1894 – s. 4, 6" /></div>
               {error && <Alert tone="bad">{error}</Alert>}
-              <Button className="w-full" onClick={generate} loading={loading}><PenLine className="h-4 w-4" />Generate first draft</Button>
+              <Button className="w-full" onClick={generate} loading={loading}><PenLine className="h-4 w-4" />Generate AI first draft</Button>
               {loading && <p className="text-center text-xs text-muted">Drafting with the smart model — this can take a minute.</p>}
             </div>
           </Card>
           {tpl && (
             <Card title="Structure">
-              <ol className="space-y-1.5 text-xs text-ink-2">{tpl.sections.map((s, i) => <li key={i} className="flex gap-2"><span className="text-muted">{i + 1}.</span>{s}</li>)}</ol>
+              <ol className="space-y-1.5 text-xs text-ink-2">{(hindi ? tpl.sections_hi : tpl.sections).map((s, i) => <li key={i} className="flex gap-2"><span className="text-muted">{i + 1}.</span>{s}</li>)}</ol>
+            </Card>
+          )}
+          {tpl && tpl.notes[hindi ? "hi" : "en"].length > 0 && (
+            <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? "दाखिल करने से पहले जाँचें" : "Check before filing"}</span>}>
+              <ul className="list-disc space-y-1.5 pl-4 text-xs text-ink-2">{tpl.notes[hindi ? "hi" : "en"].map((n, i) => <li key={i}>{n}</li>)}</ul>
+              <p className="mt-3 text-[11px] text-muted">Practice checklist, not legal advice. Verify each point against the current statute and your court&apos;s rules.</p>
             </Card>
           )}
         </div>
@@ -120,16 +219,16 @@ export default function DraftingPage() {
         <div className="space-y-6">
           {draft ? (
             <>
-              <Card title={<span className="flex items-center gap-2">Draft <AiLabel /></span>}
+              <Card title={<span className="flex items-center gap-2">Draft {aiUsed ? <AiLabel /> : <Badge>Standard format</Badge>}</span>}
                 actions={<div className="flex gap-1">
                   <Button variant="ghost" onClick={recheck} title="Re-check risks"><RefreshCw className="h-4 w-4" /></Button>
                   <Button variant="ghost" onClick={exportWord} title="Download as Word (marked DRAFT until every readiness check passes)"><Download className="h-4 w-4" /></Button>
                 </div>}>
-                <Alert tone="warn">{disclaimer}</Alert>
+                <Alert tone={aiUsed ? "warn" : "info"}>{disclaimer}</Alert>
                 <textarea ref={editor} value={draft} onChange={(e) => { setDraft(e.target.value); setReady(null); }}
                   className="prose-draft mt-4 h-[36rem] w-full resize-y rounded-lg border border-line bg-surface p-5 text-ink focus:border-brand focus:outline-none" />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <ReportAI feature="drafting" excerpt={draft.slice(0, 4000)} logId={logId} />
+                  {aiUsed ? <ReportAI feature="drafting" excerpt={draft.slice(0, 4000)} logId={logId} /> : <span />}
                   <Link href="/compliance" className="inline-flex items-center gap-2 text-sm font-medium text-brand dark:text-accent"><ShieldCheck className="h-4 w-4" />Run registry compliance before filing</Link>
                 </div>
               </Card>
@@ -197,7 +296,7 @@ export default function DraftingPage() {
               </Card>
             </>
           ) : (
-            <Card><Empty icon={PenLine} title="No draft yet">Pick a petition type, select an analysed record or type the facts, then generate.</Empty></Card>
+            <Card><Empty icon={PenLine} title="No draft yet">Pick the court and document type. Load the free standard format to fill in yourself, or give the facts and generate an AI first draft.</Empty></Card>
           )}
         </div>
       </div>

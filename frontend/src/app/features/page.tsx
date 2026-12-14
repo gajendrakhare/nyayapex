@@ -80,7 +80,7 @@ const VISUAL: Record<string, React.ReactNode> = {
 export default function FeaturesPage() {
   return (
     <Site>
-      <PageHero eyebrow="Services" title="One workspace for Supreme Court practice" aside={<ScalesArt className="mx-auto h-72 w-72" />}>
+      <PageHero eyebrow="Services" title="One workspace for legal practice, in every court" aside={<ScalesArt className="mx-auto h-72 w-72" />}>
         Research, drafting, filing, hearings and the chamber&apos;s day-to-day, plus plain-language help for individuals. Each tool keeps
         people in charge of what is relied on and filed.
       </PageHero>

@@ -27,7 +27,7 @@ from sqlalchemy import text
 from .. import citegraph
 from ..db import IS_PG
 from ..models import CitationEdge, Document, SavedCitation, UsageLog, User
-from ..services import access, ai_log, citation_intel, legal_hindi, llm, tribunal
+from ..services import access, ai_log, citation_intel, citator, legal_hindi, llm, ratelimit, tribunal
 from ..services.citations import TREATMENT_WORDS, find_citations, normalize
 from ..services.prompts import CITIZEN_RESEARCH_SYSTEM, COURTROOM_SYSTEM, RESEARCH_SYSTEM
 from ..services.retrieval import SearchFilters, passages_citing, provision_variants, search
@@ -107,7 +107,7 @@ class ResearchQuery(BaseModel):
     sort: Literal["relevance", "newest", "oldest"] = "relevance"
     limit: int | None = Field(None, ge=1, le=30)
     lang: Literal["en", "hi"] = "en"  # answer language (plain-language answers for individual accounts)
-    forum: Literal["", "SC", "NCLAT", "NCLT"] = ""  # only judgments of this court / tribunal
+    forum: Literal["", "SC", "DHC", "NCLAT", "NCLT"] = ""  # only judgments of this court / tribunal
 
 
 LANG_NAME = {"en": "English", "hi": "Hindi (Devanagari script; keep section numbers, case names and citations as written)"}
@@ -295,6 +295,23 @@ def research_validity(body: ValidityIn, user: User = Depends(member), db: Sessio
     return out
 
 
+@router.get("/research/judgments/{doc_id}/citator")
+def judgment_citator(doc_id: int, user: User = Depends(member), db: Session = Depends(get_db)):
+    """Proposition-level citator: each holding of a library judgment and how later library judgments treated it,
+    with checked quotes, page and paragraph; overruling judged by court and bench strength (services/citator.py)."""
+    d = db.get(Document, doc_id)
+    if not d or d.kind != "judgment" or d.workspace_id is not None:
+        raise HTTPException(404, "Judgment not found in the library.")
+    ratelimit.hit(f"citator:{user.id}", 40, 86400, "Daily limit for detailed citator reports reached. Try again tomorrow.")
+    rep = citator.report(db, d)
+    summary = "; ".join(f"P{p['n']}: {p['status']}" for p in rep["propositions"]) or "no propositions"
+    rep["ai_log_id"] = ai_log.record(db, feature="citator", output=summary, user=user, document_id=d.id,
+                                     prompt=f"citator {rep['judgment']['title']}",
+                                     sources=[f"{e['by']['title']}, {e['by']['citation'] or ''} p.{e['page']}"
+                                              for p in rep["propositions"] for e in p["treatments"]][:60])
+    return rep
+
+
 class PrecedentQuery(BaseModel):
     query: str
 
@@ -334,12 +351,17 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
     strength = "Frequently cited" if n >= 5 else "Moderately cited" if n >= 2 else "Rarely cited" if n == 1 else "Not in library"
     risk = None
     if status == "Overruled":
-        risk = "HIGH RISK: subsequent treatment in your library indicates this authority was overruled. Do not rely on it without checking the overruling judgment."
+        risk = ("Wording in a later judgment in your library suggests this authority was overruled - possibly only on one "
+                "point. Open the proposition-level check and read the later judgment before relying on it.")
     elif status == "Doubtful":
         risk = "CAUTION: this authority has been doubted or referred to a larger Bench."
     elif status == "Unverified":
         risk = "Status could not be verified from your library. Check SCC Online / the SC website before relying on it."
+    info = citation_intel.quick(db, target, user.workspace_id) or {}
+    judgment_id = (info.get("judgment") or {}).get("id") or next(
+        (d.id for d in db.query(Document).filter(Document.id.in_(own), Document.kind == "judgment", Document.workspace_id.is_(None))), None)
     return {"query": body.query, "citation": norm, "status": status, "strength": strength, "citing_documents": n,
+            "judgment_id": judgment_id,
             "treatments": treatments[:20], "risk": risk,
             "note": "Derived from the Nyay Apex library (public SC judgments + your documents). Treatment is detected "
                     "from wording near the citation - confirm by reading the citing judgment."}

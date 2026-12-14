@@ -39,7 +39,7 @@ function Guarded({ children }: { children: ReactNode }) {
   const allowed = !feature || (feature === "platform_admin" ? !!user?.is_platform_admin : !!user?.features.includes(feature));
 
   let target: string | null = null;
-  if (!loading && !isSite) {
+  if (!loading && !isSite && !pathname.startsWith("/control")) {
     if (!user && !isPublic) target = "/login";
     else if (user && !user.onboarded && pathname !== "/onboarding") target = "/onboarding";
     // Alerts link to /matter?id=…; an individual's own case page is /my-cases/case?id=…
@@ -50,6 +50,7 @@ function Guarded({ children }: { children: ReactNode }) {
   useEffect(() => { if (target && target !== pathname) router.replace(target); }, [target, pathname, router]);
 
   if (isSite) return <>{children}</>;
+  if (pathname.startsWith("/control")) return <>{children}</>; // admin control panel: its own login and layout
   if (BARE_PATHS.includes(pathname)) return loading || (target && target !== pathname) ? <FullScreenSpinner /> : <>{children}</>;
   if (loading || !user || target) return <FullScreenSpinner />;
   return <Shell>{children}</Shell>;

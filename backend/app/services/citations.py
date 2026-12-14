@@ -19,6 +19,8 @@ PATTERNS: list[tuple[str, re.Pattern, str]] = [
     ("SCR", re.compile(r"[\[(]\s*((?:19|20)\d{2})\s*[\])]\s*(Supp\.?\s*|\d{1,2}\s+)?S\.?\s*C\.?\s*R\.?\s+(\d{1,4})", re.I), "[{0}] {1}SCR {2}"),
     # 2024 INSC 123 (Supreme Court neutral citation)
     ("INSC", re.compile(r"\b((?:19|20)\d{2})\s+INSC\s+(\d{1,5})\b", re.I), "{0} INSC {1}"),
+    # 2024:DHC:1234 (Delhi High Court neutral citation)
+    ("DHC", re.compile(r"\b((?:19|20)\d{2})\s*:\s*DHC\s*:\s*(\d{1,6})\b", re.I), "{0}:DHC:{1}"),
 ]
 
 CASE_NAME_RE = re.compile(

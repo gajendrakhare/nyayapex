@@ -47,8 +47,9 @@ def matter(case_id: int, user: User = Depends(member), db: Session = Depends(get
     clients = db.query(ClientAccess).filter(ClientAccess.case_id == case.id, ClientAccess.revoked_at.is_(None)).all()
     can_manage = access.can_manage(db, user, case)
     out = {
-        "case": {k: getattr(case, k) for k in ("id", "title", "diary_no", "case_type", "bench", "stage", "priority",
-                                                "next_hearing", "limitation_expiry", "filing_status", "defects")},
+        "case": {k: getattr(case, k) for k in ("id", "title", "diary_no", "case_number", "case_type", "bench", "stage",
+                                                "priority", "next_hearing", "limitation_expiry", "filing_status", "defects",
+                                                "court_level", "court_name", "court_place", "cnr")},
         "can_manage": can_manage,
         "team": [{**person(m.user), "matter_role": m.role} for m in team if m.user],
         "clients": [{"id": c.id, "name": c.name, "phone": c.phone, "email": c.email,

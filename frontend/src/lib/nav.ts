@@ -1,6 +1,6 @@
 import {
   BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Building2, FolderOpen, FileQuestionMark, FileSearch, FileText, Gavel, HandHeart, House,
-  Languages, LayoutDashboard, Library, MessageCircleQuestionMark, PenLine, Scale, ScrollText, ShieldCheck, Users,
+  Landmark, Languages, LayoutDashboard, Library, MessageCircleQuestionMark, MessagesSquare, PenLine, Scale, ScrollText, ShieldCheck, UserRoundSearch, Users,
 } from "lucide-react";
 import type { Me } from "./api";
 
@@ -15,6 +15,14 @@ export const NAV: { group: string; items: Item[] }[] = [
       { href: "/my-cases", label: "My cases", icon: Briefcase, feature: "personal" },
       { href: "/understand", label: "Understand a document", icon: FileQuestionMark, feature: "personal" },
       { href: "/ask", label: "Ask about the law", icon: MessageCircleQuestionMark, feature: "personal" },
+      { href: "/advocates", label: "Find an advocate", icon: UserRoundSearch, feature: "personal" },
+    ],
+  },
+  {
+    group: "Consultations",
+    items: [
+      { href: "/consults", label: "Consultations", icon: MessagesSquare, feature: "consults" },
+      { href: "/public-profile", label: "My public profile", icon: BadgeCheck, feature: "advocate_profile" },
     ],
   },
   {
@@ -54,6 +62,7 @@ export const NAV: { group: string; items: Item[] }[] = [
     items: [
       { href: "/cases", label: "Cases & Hearings", icon: Briefcase, feature: "cases" },
       { href: "/chamber", label: "Chamber", icon: Building2, feature: "cases" },
+      { href: "/district-guide", label: "District Courts Guide", icon: Landmark, feature: "cases" },
       { href: "/courtroom", label: "Courtroom Assistant", icon: Gavel, feature: "courtroom" },
     ],
   },
@@ -90,7 +99,7 @@ export function featureForPath(pathname: string): string | undefined {
 
 export const PUBLIC_PATHS = ["/login"];
 /** The public website: open to everyone, logged in or not, rendered without the app's sidebar. */
-export const SITE_PATHS = ["/", "/features", "/individuals", "/about", "/contact", "/responsible-ai", "/privacy", "/terms"];
+export const SITE_PATHS = ["/", "/features", "/individuals", "/advocates", "/advocate", "/about", "/contact", "/responsible-ai", "/privacy", "/terms"];
 export const BARE_PATHS = ["/login", "/onboarding"]; // rendered without sidebar/topbar
 
-export const BRAND = { name: "Nyay Apex", tagline: "Supreme Court practice suite", icon: BookOpenCheck };
+export const BRAND = { name: "Nyay Apex", tagline: "Legal practice suite for every court", icon: BookOpenCheck };

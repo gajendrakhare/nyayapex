@@ -21,8 +21,11 @@ ALLOWED = {".pdf", ".docx", ".jpg", ".jpeg", ".png"}
 MAX_MB = 50
 
 
-def client_user(user: User = Depends(current_user)) -> User:
-    if user.kind != "client" or not user.onboarded:
+def client_user(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
+    """Invited clients, and people with their own account whose case an advocate took on (consultation handover)."""
+    if not user.onboarded:
+        raise HTTPException(403, "Client portal only.")
+    if user.kind != "client" and not db.query(ClientAccess.id).filter(ClientAccess.user_id == user.id, ClientAccess.revoked_at.is_(None)).first():
         raise HTTPException(403, "Client portal only.")
     return user
 

@@ -10,6 +10,7 @@ import { Alert, Button, Input, Label } from "@/components/ui";
 import { api, type Me } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
 import { useQueryParam } from "@/lib/hooks";
+import { rememberNext, takeNext } from "@/lib/next";
 
 type Session = { user: Me };
 type Done = (r: Session) => void;
@@ -30,9 +31,13 @@ export default function LoginPage() {
   const [picked, setView] = useState<"login" | "register" | null>(null);
   const view = picked ?? (asked === "register" ? "register" : "login");
 
+  const askedNext = useQueryParam("next");
+  useEffect(() => { rememberNext(askedNext); }, [askedNext]);
+
   const done: Done = (r) => {
     signIn(r.user);
-    router.replace(homeFor(r.user));
+    const next = r.user.onboarded ? takeNext() : null;
+    router.replace(next ?? homeFor(r.user));
   };
 
   return (

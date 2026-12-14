@@ -26,3 +26,6 @@ docs/copyright/
 docs/copyright.rar
 docs/*.pdf
 docs/*.docx
+
+# scanned state Acts (OCR-unusable, not imported)
+backend/data/statutes/state/

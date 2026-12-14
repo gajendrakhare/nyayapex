@@ -33,6 +33,7 @@ ATTRIBUTION = ("Supreme Court of India judgments (e-SCR) via the Indian Supreme 
 ALLOWED_HOSTS = {
     "scr.sci.gov.in", "digiscr.sci.gov.in", "api.sci.gov.in", "main.sci.gov.in", "www.sci.gov.in", "sci.gov.in",
     "indian-supreme-court-judgments.s3.ap-south-1.amazonaws.com",
+    "indian-high-court-judgments.s3.ap-south-1.amazonaws.com",
 }
 MAX_PDF_BYTES = 60 * 1024 * 1024
 UA = {"User-Agent": "NyayApex/0.1 (legal research; contact: admin)"}

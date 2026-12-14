@@ -10,7 +10,7 @@ from ..auth import member, require_types
 from ..config import settings
 from ..db import get_db
 from ..models import Case, CauseListMatch, Document, MatterMember, Task, UsageLog, User
-from ..services import access, causelist, notify
+from ..services import access, causelist, courts, notify
 
 # Students practise on the tools but don't hold live client matters
 matter_user = require_types("advocate", "firm", "corporate", "individual")
@@ -31,6 +31,10 @@ class CaseIn(BaseModel):
     defects: int = 0
     case_number: str | None = None
     details: dict | None = None
+    court_level: str | None = None
+    court_name: str | None = None
+    court_place: str | None = None
+    cnr: str | None = None
 
 
 class CasePatch(BaseModel):
@@ -46,10 +50,32 @@ class CasePatch(BaseModel):
     defects: int | None = None
     case_number: str | None = None
     details: dict | None = None
+    court_level: str | None = None
+    court_name: str | None = None
+    court_place: str | None = None
+    cnr: str | None = None
 
 
 CASE_FIELDS = ("id", "title", "diary_no", "case_number", "case_type", "bench", "stage", "priority", "next_hearing",
-               "limitation_expiry", "filing_status", "defects", "file_location", "stage_since", "details", "created_at")
+               "limitation_expiry", "filing_status", "defects", "file_location", "stage_since", "details", "created_at",
+               "court_level", "court_name", "court_place", "cnr")
+
+
+def _clean_court(changes: dict) -> dict:
+    """Validate the court fields of a create/patch body (only the keys present)."""
+    if "court_level" in changes and changes["court_level"] not in (None, *courts.MATTER_COURTS):
+        raise HTTPException(400, "Unknown court level.")
+    for k, n in (("court_name", 200), ("court_place", 120)):
+        if k in changes and changes[k] is not None:
+            changes[k] = changes[k].strip()[:n] or None
+    if "cnr" in changes:
+        try:
+            changes["cnr"] = courts.clean_cnr(changes["cnr"])
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    if changes.get("court_level") not in (None, "SC") and "diary_no" in changes:
+        changes["diary_no"] = None  # a diary number belongs to the Supreme Court registry
+    return changes
 
 
 def case_dict(c: Case) -> dict:
@@ -112,7 +138,7 @@ def _clean_details(d: dict | None) -> dict | None:
 @router.post("/cases")
 def create_case(body: CaseIn, user: User = Depends(matter_user), db: Session = Depends(get_db)):
     body.details = _clean_details(body.details)
-    c = Case(**body.model_dump(), workspace_id=user.workspace_id, stage_since=datetime.utcnow())
+    c = Case(**_clean_court(body.model_dump()), workspace_id=user.workspace_id, stage_since=datetime.utcnow())
     db.add(c)
     db.flush()
     causelist.rematch_case(db, c)
@@ -125,7 +151,7 @@ def create_case(body: CaseIn, user: User = Depends(matter_user), db: Session = D
 @router.patch("/cases/{case_id}")
 def update_case(case_id: int, body: CasePatch, user: User = Depends(matter_user), db: Session = Depends(get_db)):
     c = access.case_for(db, user, case_id)
-    changes = body.model_dump(exclude_unset=True)
+    changes = _clean_court(body.model_dump(exclude_unset=True))
     if "details" in changes:
         changes["details"] = _clean_details(changes["details"])
     apply_changes(db, user, c, changes)

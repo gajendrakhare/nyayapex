@@ -25,8 +25,18 @@ interface JudgmentHit {
 
 export const CODE_LABEL: Record<string, string> = {
   BNS: "BNS", BNSS: "BNSS", BSA: "BSA", IPC: "IPC", CRPC: "CrPC", IEA: "Evidence Act", COI: "Constitution",
+  CPC: "CPC", CPCO: "CPC", LIM: "Limitation Act", ICA: "Contract Act", TPA: "TPA", SRA: "Specific Relief Act",
+  EASA: "Easements Act", REGA: "Registration Act", STA: "Stamp Act", CFA: "Court-fees Act", SVA: "Suits Valuation Act",
+  SOGA: "Sale of Goods Act", IPA: "Partnership Act", ARBA: "Arbitration Act", COMCA: "Commercial Courts Act",
+  CPA: "Consumer Protection Act", MVA: "MV Act", GCA: "General Clauses Act", NIA: "NI Act", PWDVA: "DV Act", HMA: "HMA",
+  SMA: "Special Marriage Act", HSA: "Hindu Succession Act", HAMA: "HAMA", HMGA: "HMGA", GWA: "Guardians and Wards Act",
+  ISUA: "Succession Act", FCTA: "Family Courts Act", DPA: "Dowry Prohibition Act", MWPSC: "Senior Citizens Act",
+  POCSO: "POCSO", NDPS: "NDPS Act", JJA: "JJ Act", POBA: "Probation of Offenders Act",
 };
-export const provisionName = (code: string, number: string) => (code === "COI" ? `Article ${number}` : `${CODE_LABEL[code] ?? code} s. ${number}`);
+/** "O39R2A" (CPC First Schedule) -> "Order 39 Rule 2A" */
+export const orderRule = (n: string) => n.replace(/^O(\d+[A-Z]?)R(.+)$/, "Order $1 Rule $2");
+export const provisionName = (code: string, number: string) =>
+  code === "COI" ? `Article ${number}` : code === "CPCO" ? `CPC ${orderRule(number)}` : `${CODE_LABEL[code] ?? code} s. ${number}`;
 export const lawHref = (code: string, number?: string | null) => `/law?code=${code}${number ? `&s=${encodeURIComponent(number)}` : ""}`;
 
 /** One statutory provision, verbatim, with its old/new counterpart and the judgments that discuss it. */
@@ -57,7 +67,7 @@ export function Provision({ p, compact = false }: { p: ProvisionData; compact?: 
             {p.title && <span className="text-sm text-ink">{p.title}</span>}
             {p.count ? <Badge>{p.count}× in papers</Badge> : null}
           </div>
-          <div className="mt-0.5 text-xs text-muted">{p.statute}{p.chapter_title ? ` · Chapter ${p.chapter} ${p.chapter_title}` : ""}</div>
+          <div className="mt-0.5 text-xs text-muted">{p.statute}{p.chapter_title ? ` · ${p.code === "CPCO" ? "Order" : "Chapter"} ${p.chapter} ${p.chapter_title}` : ""}</div>
         </button>
         <div className="flex shrink-0 items-center gap-1">
           {p.text && <Button variant="ghost" onClick={copy} title="Copy text">{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</Button>}

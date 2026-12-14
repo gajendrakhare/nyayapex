@@ -40,7 +40,7 @@ KEYWORD_POOL = 300  # passages ranked per keyword tier, before judging how often
 MAX_NAME_MATCHES = 25  # more titles than this contain the words: not one named case
 NOT_IN_NAMES = {"vs", "versus", "anr", "ors", "etc", "others", "another"}
 AUTHORITY_MIN_CITED = 10  # judgments cited this often form their own candidate list (landmarks on the query's words)
-TRIBUNAL_WEIGHT = 0.8  # a tribunal order on the same point ranks below a Supreme Court judgment (it does not bind)
+TRIBUNAL_WEIGHT = 0.8  # a High Court judgment or tribunal order on the same point ranks below a Supreme Court judgment
 AUTHORITY_WEIGHT = 0.5  # a judgment cited by n others in the library scores x (1 + w * log10(1 + n)) (app.citegraph)
 PHRASE_RE = re.compile(r'"([^"]{2,200})"')
 STATUTE_WORDS = {  # how each Act is named in judgments (to_tsquery syntax)
@@ -56,7 +56,7 @@ class SearchFilters:
     judge: str = ""
     party: str = ""
     provision: str = ""  # "302 IPC", "Section 482 BNSS", "Article 21"
-    forum: str = ""  # "SC", "NCLAT", "NCLT" (library judgments only); "" = all
+    forum: str = ""  # "SC", "DHC", "NCLAT", "NCLT" (library judgments only); "" = all
 
     def active(self) -> bool:
         return bool(self.year_from or self.year_to or self.judge.strip() or self.party.strip() or self.provision.strip() or self.forum)
@@ -332,11 +332,13 @@ CITE_RES = [
     re.compile(r"\[(?:19|20)\d{2}\]\s*(?:\d+|Supp\.?\s*\d*)\s*S\.?\s*C\.?\s*R\.?\s*\d+", re.I),
     re.compile(r"\((?:19|20)\d{2}\)\s*\d+\s*S\.?\s*C\.?\s*C\.?\s*\d+", re.I),
     re.compile(r"\bAIR\s*(?:19|20)\d{2}\s*SC\s*\d+\b", re.I),
+    tribunal.DHC_NEUTRAL_RE,  # 2024:DHC:1234
 ]
 
 
 def _citations_in(query: str) -> list[str]:
-    return [m.group(0) for rx in CITE_RES for m in rx.finditer(query)] + tribunal.find_case_numbers(query)
+    return ([m.group(0) for rx in CITE_RES for m in rx.finditer(query)] + tribunal.find_case_numbers(query)
+            + [m.group(0) for m in tribunal.HC_CASE_RE.finditer(query)])
 
 
 def _exact_citation(db: Session, query: str, workspace_id: int, document_ids: list[int] | None) -> list[int]:
