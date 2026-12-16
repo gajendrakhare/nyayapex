@@ -65,6 +65,9 @@ def _clean_court(changes: dict) -> dict:
     """Validate the court fields of a create/patch body (only the keys present)."""
     if "court_level" in changes and changes["court_level"] not in (None, *courts.MATTER_COURTS):
         raise HTTPException(400, "Unknown court level.")
+    for k, n in (("case_type", 40), ("stage", 40)):  # typed as on eCourts, so keep them within the columns
+        if isinstance(changes.get(k), str):
+            changes[k] = changes[k].strip()[:n] or ("Other" if k == "case_type" else "Drafting")
     for k, n in (("court_name", 200), ("court_place", 120)):
         if k in changes and changes[k] is not None:
             changes[k] = changes[k].strip()[:n] or None

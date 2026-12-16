@@ -1,3 +1,4 @@
+import type { EcourtsFields } from "./courts";
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {
@@ -122,8 +123,8 @@ export interface Case {
   cnr?: string | null;
 }
 
-/** What an individual (non-advocate) records about their own case. */
-export interface CaseDetails {
+/** What an individual (non-advocate) records about their own case, and the eCourts case-status fields of an advocate's matter. */
+export interface CaseDetails extends EcourtsFields {
   court?: string; city?: string; my_role?: string; other_party?: string; case_kind?: string;
   fir_no?: string; police_station?: string; filed_on?: string; summary?: string;
   advocate_name?: string; advocate_phone?: string; advocate_email?: string;

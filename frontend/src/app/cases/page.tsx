@@ -1,13 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import { Briefcase, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Briefcase, ClipboardPaste, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
-import { api, type Case } from "@/lib/api";
+import { api, type Case, type CaseDetails } from "@/lib/api";
 import {
-  ALL_STAGES, CASE_TYPES, COURT_LEVELS, ECOURTS_URL, HINTS, STAGES, courtLine, levelLabel, levelOf, type CourtLevel, DISTRICT_PLACES } from "@/lib/courts";
+  ALL_STAGES, CASE_STATUSES, CASE_TYPES, CLIENT_SIDES, COURT_LEVELS, DISPOSAL_NATURES, ECOURTS_STAGES, ECOURTS_URL, HINTS, STAGES,
+  courtLine, levelLabel, levelOf, parseEcourts, readCnr, type CourtLevel, DISTRICT_PLACES } from "@/lib/courts";
 
 const PRIORITIES = ["Urgent", "High", "Normal", "Low"];
 const LAST_LEVEL = "nyay.lastCourtLevel";
@@ -38,7 +39,7 @@ export default function CasesPage() {
 
   const shown = useMemo(() => cases.filter((c) =>
     (!stage || c.stage === stage) && (!court || levelOf(c) === court) &&
-    (!q || `${c.title} ${c.diary_no ?? ""} ${c.case_number ?? ""} ${c.bench ?? ""} ${c.court_name ?? ""} ${c.court_place ?? ""} ${c.cnr ?? ""}`
+    (!q || `${c.title} ${c.diary_no ?? ""} ${c.case_number ?? ""} ${c.bench ?? ""} ${c.court_name ?? ""} ${c.court_place ?? ""} ${c.cnr ?? ""} ${c.details?.petitioner ?? ""} ${c.details?.respondent ?? ""} ${c.details?.fir_no ?? ""}`
       .toLowerCase().includes(q.toLowerCase()))), [cases, stage, court, q]);
   const levels = COURT_LEVELS.filter((l) => cases.some((c) => levelOf(c) === l.key));
   const stages = ALL_STAGES.filter((s) => cases.some((c) => c.stage === s));
@@ -54,7 +55,7 @@ export default function CasesPage() {
 
       <Card pad={false}>
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, number, CNR, court…" className="sm:max-w-xs" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, number, CNR, party, FIR…" className="sm:max-w-xs" />
           {levels.length > 1 && (
             <Select value={court} onChange={(e) => setCourt(e.target.value as "" | CourtLevel)} className="sm:w-44" aria-label="Court">
               <option value="">All courts</option>
@@ -89,7 +90,7 @@ export default function CasesPage() {
                     onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((c) => c.id)) : new Set())} /></th>
                   <th className="px-3 py-2.5 font-medium">Matter</th><th className="px-3 py-2.5 font-medium">Stage</th>
                   <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Bench</th><th className="px-3 py-2.5 font-medium">Next hearing</th>
-                  <th className="hidden px-3 py-2.5 font-medium md:table-cell">Limitation</th><th className="px-3 py-2.5 font-medium">Filing</th><th className="w-20" />
+                  <th className="hidden px-3 py-2.5 font-medium md:table-cell">Limitation</th><th className="px-3 py-2.5 font-medium">Status</th><th className="w-20" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -111,7 +112,9 @@ export default function CasesPage() {
                     <td className="whitespace-nowrap px-3 py-3 tabular-nums text-ink">{fmtDate(c.next_hearing)}</td>
                     <td className={clsx("hidden whitespace-nowrap px-3 py-3 tabular-nums md:table-cell",
                       c.limitation_expiry && c.limitation_expiry < today ? "text-bad-ink" : "text-ink-2")}>{fmtDate(c.limitation_expiry)}</td>
-                    <td className="px-3 py-3"><StatusBadge status={c.filing_status} /></td>
+                    <td className="px-3 py-3">{levelOf(c) === "DISTRICT"
+                      ? <Badge tone={c.details?.case_status === "Disposed" ? "neutral" : "accent"}>{c.details?.case_status || "Pending"}</Badge>
+                      : <StatusBadge status={c.filing_status} />}</td>
                     <td className="px-3 py-3">
                       <div className="flex justify-end">
                         <Button variant="ghost" onClick={() => setEditing(c)} title="Edit"><Pencil className="h-4 w-4" /></Button>
@@ -137,7 +140,9 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
   const [f, setF] = useState<Draft>({ ...emptyFor(levelOf(value)), ...value, court_level: levelOf(value) });
   const level = levelOf(f);
   const hint = HINTS[level];
-  const types = CASE_TYPES[level].includes(f.case_type) ? CASE_TYPES[level] : [f.case_type, ...CASE_TYPES[level]];
+  // District courts and High Courts are on eCourts: the form follows its case-status page
+  const ecourts = level === "DISTRICT" || level === "HC";
+  const d: CaseDetails = f.details ?? {};
   const stageList = STAGES[level].includes(f.stage) ? STAGES[level] : [f.stage, ...STAGES[level]];
   const setLevel = (l: CourtLevel) => {
     if (l === level) return;
@@ -147,21 +152,49 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
   };
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [paste, setPaste] = useState<string | null>(null);
+  const [filled, setFilled] = useState<string | null>(null);
   const id = "id" in value ? value.id : null;
   const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setF({ ...f, [k]: e.target.value === "" && (k === "next_hearing" || k === "limitation_expiry") ? null : e.target.value });
+  const setD = (k: keyof CaseDetails) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const v = e.target.value;
+    // a disposed case is also disposed in the chamber's own stages
+    setF({ ...f, details: { ...d, [k]: v }, ...(k === "case_status" && v === "Disposed" && STAGES[level].includes("Disposed") ? { stage: "Disposed" } : {}) });
+  };
+  const cnr = readCnr(f.cnr);
+  const criminal = /crim|bail|fir|138|ndps|pocso|sessions|magistrate|complaint/i.test(`${f.case_type} ${f.court_name ?? ""}`) ||
+    !!(d.fir_no || d.police_station || d.acts_sections);
+
+  /** Fill the form from the text of an eCourts case-status page the advocate copied. Nothing is fetched from eCourts. */
+  function fillFromPaste() {
+    const p = parseEcourts(paste ?? "");
+    const n = Object.keys(p).length;
+    if (!n) { setFilled("Nothing recognised. Copy the whole case-status page (Ctrl+A, Ctrl+C) and paste it here."); return; }
+    const { case_type, registration_no, cnr: pc, next_hearing, bench, stage, ...rest } = p;
+    const title = f.title.trim() || (rest.petitioner && rest.respondent ? `${rest.petitioner} v. ${rest.respondent}` : f.title);
+    setF({ ...f, title: title.slice(0, 300), case_type: (case_type ?? f.case_type).slice(0, 40), case_number: registration_no ?? f.case_number,
+      cnr: pc ?? f.cnr, next_hearing: next_hearing ?? f.next_hearing, bench: bench ?? f.bench,
+      ...(rest.case_status === "Disposed" && STAGES[level].includes("Disposed") ? { stage: "Disposed" } : {}),
+      details: { ...d, ...rest, ...(stage ? { ecourts_stage: stage } : {}), ...(case_type ? { ecourts_case_type: case_type } : {}) } });
+    setPaste(null);
+    setFilled(`${n} fields filled from the eCourts page. Check them before saving.`);
+  }
 
   async function save() {
     setSaving(true); setError(null);
+    const details = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== "" && v !== undefined));
     try {
       await api(id ? `/api/cases/${id}` : "/api/cases", { method: id ? "PATCH" : "POST", json: {
         ...f, defects: Number(f.defects), diary_no: level === "SC" ? f.diary_no || null : null, cnr: hint.cnr ? f.cnr || null : null,
-        court_name: f.court_name || null, court_place: hint.place ? f.court_place || null : null } });
+        court_name: f.court_name || null, court_place: hint.place ? f.court_place || null : null,
+        details: Object.keys(details).length ? details : null } });
       try { localStorage.setItem(LAST_LEVEL, level); } catch { /* private mode */ }
       onSaved();
     } catch (e) { setError((e as Error).message); setSaving(false); }
   }
 
+  const sub = "pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted";
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
@@ -181,6 +214,25 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
               ))}
             </div>
           </div>
+
+          {ecourts && (paste === null
+            ? <button type="button" onClick={() => { setPaste(""); setFilled(null); }}
+                className="flex w-full items-center gap-2 rounded-lg border border-dashed border-brand/40 px-3 py-2 text-left text-xs text-ink-2 hover:bg-surface-2">
+                <ClipboardPaste className="h-4 w-4 shrink-0 text-brand dark:text-accent" />
+                <span><span className="font-medium text-ink">Paste the eCourts case status</span> to fill this form: open the case on eCourts, select the page (Ctrl+A), copy and paste it here.</span>
+              </button>
+            : <div className="space-y-2 rounded-lg border border-line p-3">
+                <Label>eCourts case-status page</Label>
+                <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={6} autoFocus
+                  placeholder={"Case Type : Misc. Civil Cases\nFiling Number : 2874/2026   Filing Date: 14-10-2026\nRegistration Number : 234/2026 …"}
+                  className="w-full rounded-md border border-line bg-surface px-2 py-1.5 font-mono text-xs text-ink" />
+                <div className="flex justify-end gap-2">
+                  <Button variant="ghost" onClick={() => setPaste(null)}>Cancel</Button>
+                  <Button variant="secondary" onClick={fillFromPaste} disabled={!paste.trim()}>Fill form</Button>
+                </div>
+              </div>)}
+          {filled && <Alert tone={filled.startsWith("Nothing") ? "warn" : "good"}>{filled}</Alert>}
+
           <div><Label>Title</Label><Input value={f.title} onChange={set("title")} placeholder="State of X v. Y" /></div>
           {level !== "SC" && (
             <div className="grid grid-cols-2 gap-3">
@@ -194,31 +246,92 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
                 <datalist id="district-places">{DISTRICT_PLACES.map((p) => <option key={p} value={p} />)}</datalist></div>}
             </div>
           )}
+
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Type</Label><Select value={f.case_type} onChange={set("case_type")}>{types.map((t) => <option key={t}>{t}</option>)}</Select></div>
+            <div className={level === "SC" || hint.cnr ? "" : "col-span-2"}>
+              <Label hint={ecourts ? "as on eCourts" : undefined}>Case type</Label>
+              <Input value={f.case_type} onChange={set("case_type")} list={`types-${level}`} maxLength={40} placeholder={CASE_TYPES[level][0]} />
+              <datalist id={`types-${level}`}>{CASE_TYPES[level].map((t) => <option key={t} value={t} />)}</datalist>
+            </div>
             {level === "SC"
               ? <div><Label hint="with year">Diary no.</Label><Input value={f.diary_no ?? ""} onChange={set("diary_no")} placeholder="34272/2026" /></div>
-              : hint.cnr
-                ? <div><Label hint="16 characters">CNR</Label><Input value={f.cnr ?? ""} onChange={set("cnr")} placeholder="UPLK010012342023" className="font-mono uppercase" maxLength={20} /></div>
-                : <div />}
-            <div className="col-span-2"><Label hint={level === "SC" ? "tracks the cause lists" : undefined}>Case number</Label>
+              : hint.cnr && <div><Label hint="16 characters">CNR number</Label><Input value={f.cnr ?? ""} onChange={set("cnr")} placeholder="UPJS010067862026" className="font-mono uppercase" maxLength={20} /></div>}
+          </div>
+          {cnr && <p className="-mt-1 text-xs text-ink-2">CNR: {cnr.state} · establishment {cnr.establishment} · case {cnr.serial} of {cnr.year}</p>}
+
+          {ecourts ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Filing no.</Label><Input value={d.filing_no ?? ""} onChange={setD("filing_no")} placeholder="2874/2026" className="font-mono" /></div>
+              <div><Label>Filing date</Label><Input type="date" value={d.filing_date ?? ""} onChange={setD("filing_date")} /></div>
+              <div><Label>Registration no.</Label><Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder="234/2026" className="font-mono" /></div>
+              <div><Label>Registration date</Label><Input type="date" value={d.registration_date ?? ""} onChange={setD("registration_date")} /></div>
+              <div><Label>First hearing date</Label><Input type="date" value={d.first_hearing ?? ""} onChange={setD("first_hearing")} /></div>
+              <div><Label>Next hearing date</Label><Input type="date" value={f.next_hearing ?? ""} onChange={set("next_hearing")} /></div>
+            </div>
+          ) : (
+            <div><Label hint={level === "SC" ? "tracks the cause lists" : undefined}>Case number</Label>
               <Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder={hint.number} className="font-mono" /></div>
-            <div><Label>Stage</Label><Select value={f.stage} onChange={set("stage")}>{stageList.map((t) => <option key={t}>{t}</option>)}</Select></div>
-            <div><Label>Priority</Label><Select value={f.priority} onChange={set("priority")}>{PRIORITIES.map((t) => <option key={t}>{t}</option>)}</Select></div>
-          </div>
-          {hint.cnr && <p className="text-xs text-muted">The CNR is printed on every eCourts order and case-status page. Check the case status yourself on <a href={ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="text-brand underline dark:text-accent">eCourts</a>; Nyay Apex does not read it automatically.</p>}
-          <div><Label>{level === "DISTRICT" ? "Court room / presiding officer" : "Bench"}</Label><Input value={f.bench ?? ""} onChange={set("bench")} placeholder={hint.bench} /></div>
+          )}
+
+          <div><Label>{ecourts ? "Court number and judge" : "Bench"}</Label><Input value={f.bench ?? ""} onChange={set("bench")} placeholder={level === "DISTRICT" ? "1-District and Sessions Judge" : hint.bench} /></div>
+
+          {ecourts && (
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Case status</Label><Select value={d.case_status || "Pending"} onChange={setD("case_status")}>{CASE_STATUSES.map((t) => <option key={t}>{t}</option>)}</Select></div>
+              <div><Label hint="as on eCourts">Stage of case</Label>
+                <Input value={d.ecourts_stage ?? ""} onChange={setD("ecourts_stage")} list="ecourts-stages" placeholder="Steps" />
+                <datalist id="ecourts-stages">{ECOURTS_STAGES.map((t) => <option key={t} value={t} />)}</datalist></div>
+              {d.case_status === "Disposed" && <>
+                <div><Label>Decision date</Label><Input type="date" value={d.decision_date ?? ""} onChange={setD("decision_date")} /></div>
+                <div><Label>Nature of disposal</Label>
+                  <Input value={d.disposal_nature ?? ""} onChange={setD("disposal_nature")} list="disposal-natures" placeholder="Dismissed" />
+                  <datalist id="disposal-natures">{DISPOSAL_NATURES.map((t) => <option key={t} value={t} />)}</datalist></div>
+              </>}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Next hearing</Label><Input type="date" value={f.next_hearing ?? ""} onChange={set("next_hearing")} /></div>
+            <div><Label hint={ecourts ? "chamber's own" : undefined}>Working stage</Label><Select value={f.stage} onChange={set("stage")}>{stageList.map((t) => <option key={t}>{t}</option>)}</Select></div>
+            <div><Label>Priority</Label><Select value={f.priority} onChange={set("priority")}>{PRIORITIES.map((t) => <option key={t}>{t}</option>)}</Select></div>
+            {!ecourts && <div><Label>Next hearing</Label><Input type="date" value={f.next_hearing ?? ""} onChange={set("next_hearing")} /></div>}
             <div><Label>Limitation expiry</Label><Input type="date" value={f.limitation_expiry ?? ""} onChange={set("limitation_expiry")} /></div>
-            <div><Label>Filing status</Label><Select value={f.filing_status} onChange={set("filing_status")}>{["READY", "AT RISK", "NOT READY"].map((t) => <option key={t}>{t}</option>)}</Select></div>
-            <div><Label>{level === "SC" || level === "HC" ? "Open registry defects" : "Open defects"}</Label><Input type="number" min={0} value={f.defects} onChange={set("defects")} /></div>
           </div>
+
+          {ecourts && <>
+            <p className={sub}>Parties</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Petitioner / plaintiff</Label><Input value={d.petitioner ?? ""} onChange={setD("petitioner")} /></div>
+              <div><Label>Their advocate</Label><Input value={d.petitioner_advocate ?? ""} onChange={setD("petitioner_advocate")} /></div>
+              <div><Label>Respondent / defendant</Label><Input value={d.respondent ?? ""} onChange={setD("respondent")} /></div>
+              <div><Label>Their advocate</Label><Input value={d.respondent_advocate ?? ""} onChange={setD("respondent_advocate")} /></div>
+              <div className="col-span-2"><Label>Our client is</Label>
+                <Select value={d.client_side ?? ""} onChange={setD("client_side")}><option value="">—</option>{CLIENT_SIDES.map((t) => <option key={t}>{t}</option>)}</Select></div>
+            </div>
+
+            <details open={criminal} className="rounded-lg border border-line px-3 py-2">
+              <summary className="cursor-pointer text-xs font-medium text-ink-2">Criminal case: FIR, police station, Acts and sections</summary>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div><Label>FIR no.</Label><Input value={d.fir_no ?? ""} onChange={setD("fir_no")} placeholder="123" className="font-mono" /></div>
+                <div><Label>FIR year</Label><Input value={d.fir_year ?? ""} onChange={setD("fir_year")} placeholder="2026" inputMode="numeric" maxLength={4} /></div>
+                <div className="col-span-2"><Label>Police station</Label><Input value={d.police_station ?? ""} onChange={setD("police_station")} /></div>
+                <div className="col-span-2"><Label>Acts and sections</Label><Input value={d.acts_sections ?? ""} onChange={setD("acts_sections")} placeholder="BNS 318(4), 61(2)" /></div>
+              </div>
+            </details>
+          </>}
+
+          {/* Registry filing status and defects belong to the Supreme Court / High Court registry */}
+          {level !== "DISTRICT" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Filing status</Label><Select value={f.filing_status} onChange={set("filing_status")}>{["READY", "AT RISK", "NOT READY"].map((t) => <option key={t}>{t}</option>)}</Select></div>
+              <div><Label>{level === "SC" || level === "HC" ? "Open registry defects" : "Open defects"}</Label><Input type="number" min={0} value={f.defects} onChange={set("defects")} /></div>
+            </div>
+          )}
+          {hint.cnr && <p className="text-xs text-muted">The CNR is printed on every eCourts order and case-status page. eCourts asks for a CAPTCHA, so Nyay Apex does not read it automatically: check it on <a href={ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="text-brand underline dark:text-accent">eCourts</a> and paste the page above.</p>}
           {error && <Alert tone="bad">{error}</Alert>}
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} loading={saving} disabled={!f.title.trim()}>Save</Button>
+          <Button onClick={save} loading={saving} disabled={!f.title.trim() || !f.case_type.trim()}>Save</Button>
         </div>
       </div>
     </div>
