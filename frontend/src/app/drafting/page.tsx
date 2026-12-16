@@ -58,7 +58,8 @@ export default function DraftingPage() {
     api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
   }, []);
 
-  const tpl = templates.find((t) => t.id === form.template);
+  // a format can be listed for more than one forum (caveat, condonation of delay, appeals): prefer the current forum's entry
+  const tpl = templates.find((t) => t.id === form.template && t.court === forum) ?? templates.find((t) => t.id === form.template);
   const shown = templates.filter((t) => t.court === forum);
   const groups = [...new Set(shown.map((t) => t.group))];
   const hindi = lang === "hi" && !!tpl?.languages.includes("hi");
@@ -66,7 +67,7 @@ export default function DraftingPage() {
 
   function pickForum(f: Forum) {
     setForum(f);
-    if (tpl?.court !== f) setForm((x) => ({ ...x, template: templates.find((t) => t.court === f)?.id ?? "" }));
+    if (!templates.some((t) => t.id === form.template && t.court === f)) setForm((x) => ({ ...x, template: templates.find((t) => t.court === f)?.id ?? "" }));
   }
 
   function pickCase(id: string) {

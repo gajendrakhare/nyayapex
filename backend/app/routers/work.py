@@ -76,7 +76,9 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
     case = _own_case(db, user, body.case_id)
     if fmt:
         lang = body.language
-        tpl = {"label": fmt["label"][lang], "sections": district_formats.sections(body.template, lang)}
+        # the AI gets the headings with their guidance kept apart, and writes only the body; the court line, title,
+        # opening, prayer formula, signature and verification are added from the format (district_formats.assemble)
+        tpl = {"label": fmt["label"][lang], "skeleton": district_formats.skeleton(body.template, lang)}
         system = district_formats.system(body.template, lang)
         head = district_formats.header(body.template, lang)
         if case and case.court_name:
@@ -106,13 +108,18 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
     if not material:
         raise HTTPException(400, "Provide facts or select an analysed document.")
 
-    skeleton = "\n".join(tpl["sections"])
+    skeleton = tpl.get("skeleton") or "\n".join(tpl["sections"])
     if case and case.title:
         material.insert(0, f"MATTER: {case.title}" + (f" ({case.case_number})" if case.case_number else ""))
+    head_label = "COURT LINE AND CAUSE TITLE (added from the format - for your reference only, do not write it)" if fmt \
+        else "COURT LINE AND CAUSE TITLE"
     text = llm.ask(db, feature="drafting", system=system,
-                   user=f"Petition type: {tpl['label']}\n\n" + (f"COURT LINE AND CAUSE TITLE:\n{head}\n\n" if head else "")
+                   user=f"Petition type: {tpl['label']}\n\n" + (f"{head_label}:\n{head}\n\n" if head else "")
                         + f"SECTION SKELETON:\n{skeleton}\n\n" + "\n\n".join(material),
                    smart=True, effort="high", max_tokens=16000, workspace_id=user.workspace_id)
+    if fmt:
+        text = district_formats.assemble(body.template, body.language, district_formats.clean_body(body.template, body.language, text),
+                                         case.court_name if case else None, case.court_place if case else None)
     if user.workspace.type == "student":
         text = "TRAINING DRAFT - FOR LEARNING ONLY - NOT FOR FILING\n\n" + text
     log_id = ai_log.record(db, feature="drafting", output=text, user=user, case_id=(d.case_id if d else None) or (case.id if case else None),
