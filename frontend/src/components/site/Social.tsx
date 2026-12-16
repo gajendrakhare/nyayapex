@@ -4,6 +4,7 @@ export const SOCIAL = [
   { name: "Facebook", href: "https://www.facebook.com/profile.php?id=61596464963303" },
   { name: "Instagram", href: "https://www.instagram.com/nyayapex/" },
   { name: "YouTube", href: "https://www.youtube.com/@Nyayapex" },
+  { name: "X", href: "https://x.com/nyayapex" },
 ] as const;
 
 function Icon({ name }: { name: (typeof SOCIAL)[number]["name"] }) {
@@ -38,6 +39,12 @@ function Icon({ name }: { name: (typeof SOCIAL)[number]["name"] }) {
         <svg {...common} fill="currentColor">
           <rect x="1.5" y="5" width="21" height="14" rx="4" />
           <path d="M10 9v6l5.2-3Z" fill="var(--social-bg, #06163a)" />
+        </svg>
+      );
+    case "X":
+      return (
+        <svg {...common} fill="currentColor">
+          <path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77Zm-1.08 16.18h1.7L7.4 4.73H5.58Z" />
         </svg>
       );
   }
