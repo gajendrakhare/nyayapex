@@ -15,8 +15,17 @@ import { Provision, type ProvisionData } from "@/components/Provision";
 import { Alert, Badge, Button, Card, Empty, Input, Label, Select, Spinner, StatusBadge, fmtDate } from "@/components/ui";
 import { api, download, inviteContact, upload, type Attachment, type Matter, type MatterDoc, type MatterRef, type MatterTask } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { ECOURTS_URL, courtLine, levelLabel, levelOf } from "@/lib/courts";
+import { ECOURTS_URL, courtLine, levelLabel, levelOf, type EcourtsFields } from "@/lib/courts";
 import { useQueryParam } from "@/lib/hooks";
+
+/** eCourts case-status fields shown in a matter's details, when filled: key, label, is a date. */
+const ECOURTS_ROWS: [keyof EcourtsFields, string, boolean][] = [
+  ["case_status", "Case status", false], ["ecourts_stage", "Stage on eCourts", false], ["filing_no", "Filing no.", false],
+  ["filing_date", "Filing date", true], ["registration_date", "Registration date", true], ["first_hearing", "First hearing", true],
+  ["decision_date", "Decision date", true], ["disposal_nature", "Nature of disposal", false], ["petitioner", "Petitioner", false],
+  ["respondent", "Respondent", false], ["client_side", "Our client", false], ["fir_no", "FIR no.", false],
+  ["police_station", "Police station", false], ["acts_sections", "Acts and sections", false],
+];
 
 const TABS = [
   { id: "overview", label: "Overview", icon: Users },
@@ -144,11 +153,20 @@ function Overview({ m, reload }: { m: Matter; reload: () => void }) {
         <dl className="grid grid-cols-2 gap-4 text-sm">
           <div className="col-span-2"><dt className="text-xs text-muted">Court</dt><dd className="text-ink">{courtLine(m.case)}</dd></div>
           <div><dt className="text-xs text-muted">Case type</dt><dd className="text-ink">{m.case.case_type}</dd></div>
+          {m.case.case_number && levelOf(m.case) !== "SC" && <div><dt className="text-xs text-muted">{levelOf(m.case) === "DISTRICT" || levelOf(m.case) === "HC" ? "Registration no." : "Case number"}</dt><dd className="font-mono text-ink">{m.case.case_number}</dd></div>}
           {m.case.cnr && <div><dt className="text-xs text-muted">CNR</dt><dd className="font-mono text-ink">{m.case.cnr}
             <a href={ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="ml-2 font-sans text-xs text-brand underline dark:text-accent">eCourts status</a></dd></div>}
-          <div><dt className="text-xs text-muted">{levelOf(m.case) === "DISTRICT" ? "Court room / presiding officer" : "Bench"}</dt><dd className="text-ink">{m.case.bench || "—"}</dd></div>
+          <div><dt className="text-xs text-muted">{levelOf(m.case) === "DISTRICT" || levelOf(m.case) === "HC" ? "Court number and judge" : "Bench"}</dt><dd className="text-ink">{m.case.bench || "—"}</dd></div>
           <div><dt className="text-xs text-muted">Limitation expiry</dt><dd className="text-ink">{fmtDate(m.case.limitation_expiry)}</dd></div>
           <div><dt className="text-xs text-muted">Priority</dt><dd className="text-ink">{m.case.priority}</dd></div>
+          {ECOURTS_ROWS.filter(([k]) => m.case.details?.[k]).map(([k, label, date]) => (
+            <div key={k} className={k === "acts_sections" || k === "petitioner" || k === "respondent" ? "col-span-2" : ""}>
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="text-ink">{date ? fmtDate(String(m.case.details?.[k])) : String(m.case.details?.[k])}
+                {k === "petitioner" && m.case.details?.petitioner_advocate ? <span className="text-ink-2"> · Adv. {m.case.details.petitioner_advocate}</span> : null}
+                {k === "respondent" && m.case.details?.respondent_advocate ? <span className="text-ink-2"> · Adv. {m.case.details.respondent_advocate}</span> : null}
+                {k === "fir_no" && m.case.details?.fir_year ? `/${m.case.details.fir_year}` : null}</dd>
+            </div>))}
           {(levelOf(m.case) === "SC" || levelOf(m.case) === "HC" || m.case.defects > 0) &&
             <div><dt className="text-xs text-muted">Open registry defects</dt><dd className="text-ink">{m.case.defects}</dd></div>}
         </dl>

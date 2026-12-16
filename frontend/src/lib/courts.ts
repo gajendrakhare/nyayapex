@@ -70,5 +70,203 @@ export function courtLine(c: { court_level?: string | null; court_name?: string 
 /** The public eCourts case-status page. It asks for a CAPTCHA, so the advocate checks it there; Nyay Apex does not automate it. */
 export const ECOURTS_URL = "https://services.ecourts.gov.in/ecourtindia_v6/";
 
-/** Districts of Delhi, Uttar Pradesh, Haryana and Uttarakhand - suggestions for the court's place. */
-export const DISTRICT_PLACES = ["Agra", "Aligarh", "Almora", "Ambala", "Ambedkar Nagar", "Amethi", "Amroha", "Auraiya", "Ayodhya", "Azamgarh", "Bageshwar", "Baghpat", "Bahraich", "Ballia", "Balrampur", "Banda", "Barabanki", "Bareilly", "Basti", "Bhadohi", "Bhiwani", "Bijnor", "Budaun", "Bulandshahr", "Central Delhi", "Chamoli", "Champawat", "Chandauli", "Charkhi Dadri", "Chitrakoot", "Dehradun", "Deoria", "East Delhi", "Etah", "Etawah", "Faridabad", "Farrukhabad", "Fatehabad", "Fatehpur", "Firozabad", "Gautam Buddh Nagar", "Ghaziabad", "Ghazipur", "Gonda", "Gorakhpur", "Gurugram", "Hamirpur", "Hapur", "Hardoi", "Haridwar", "Hathras", "Hisar", "Jalaun", "Jaunpur", "Jhajjar", "Jhansi", "Jind", "Kaithal", "Kannauj", "Kanpur Dehat", "Kanpur Nagar", "Karnal", "Kasganj", "Kaushambi", "Kurukshetra", "Kushinagar", "Lakhimpur Kheri", "Lalitpur", "Lucknow", "Maharajganj", "Mahendragarh", "Mahoba", "Mainpuri", "Mathura", "Mau", "Meerut", "Mirzapur", "Moradabad", "Muzaffarnagar", "Nainital", "New Delhi", "North Delhi", "North East Delhi", "North West Delhi", "Nuh", "Palwal", "Panchkula", "Panipat", "Pauri Garhwal", "Pilibhit", "Pithoragarh", "Pratapgarh", "Prayagraj", "Raebareli", "Rampur", "Rewari", "Rohtak", "Rudraprayag", "Saharanpur", "Sambhal", "Sant Kabir Nagar", "Shahdara", "Shahjahanpur", "Shamli", "Shravasti", "Siddharthnagar", "Sirsa", "Sitapur", "Sonbhadra", "Sonipat", "South Delhi", "South East Delhi", "South West Delhi", "Sultanpur", "Tehri Garhwal", "Udham Singh Nagar", "Unnao", "Uttarkashi", "Varanasi", "West Delhi", "Yamunanagar"];
+/** Districts with a district court, all States and UTs (backend services/state_practice.py DISTRICTS): suggestions for the court's place. */
+export const DISTRICT_PLACES = [
+  "Adilabad", "Agar Malwa", "Agra", "Ahilyanagar (Ahmednagar)", "Ahmedabad (City)", "Ahmedabad (Rural)", "Aizawl", "Ajmer",
+  "Akola", "Alappuzha", "Aligarh", "Alipurduar", "Alirajpur", "Almora", "Alwar", "Ambala", "Ambedkar Nagar", "Amethi",
+  "Amravati", "Amreli", "Amritsar", "Amroha", "Anand", "Anantapur", "Anantnag", "Andaman and Nicobar Islands (Sri Vijaya Puram)",
+  "Angul", "Anuppur", "Araria", "Aravalli", "Ariyalur", "Arwal", "Ashoknagar", "Auraiya", "Aurangabad", "Ayodhya", "Azamgarh",
+  "Bagalkot", "Bageshwar", "Baghpat", "Bahraich", "Baksa", "Balaghat", "Balangir", "Balasore", "Ballari", "Ballia", "Balod",
+  "Baloda Bazar", "Balotra", "Balrampur", "Banaskantha", "Banda", "Bandipora", "Banka", "Bankura", "Banswara", "Barabanki",
+  "Baramulla", "Baran", "Bareilly", "Bargarh", "Barmer", "Barnala", "Barpeta", "Barwani", "Bastar", "Basti", "Bathinda",
+  "Beawar", "Beed", "Begusarai", "Belagavi", "Bemetara", "Bengaluru (City Civil Court)", "Bengaluru Rural", "Betul", "Bhadohi",
+  "Bhadradri Kothagudem", "Bhadrak", "Bhagalpur", "Bhandara", "Bharatpur", "Bharuch", "Bhavnagar", "Bhilwara", "Bhind",
+  "Bhiwani", "Bhojpur", "Bhopal", "Bidar", "Bijnor", "Bikaner", "Bilaspur", "Birbhum", "Bishnupur", "Biswanath", "Bokaro",
+  "Bongaigaon", "Botad", "Boudh", "Budaun", "Budgam", "Bulandshahr", "Buldhana", "Bundi", "Burhanpur", "Buxar", "Cachar",
+  "Central Delhi", "Chamarajanagar", "Chamba", "Chamoli", "Champawat", "Champhai", "Chandauli", "Chandigarh", "Chandrapur",
+  "Charaideo", "Charkhi Dadri", "Chatra", "Chengalpattu", "Chennai (City Civil Court)", "Chhatarpur",
+  "Chhatrapati Sambhajinagar (Aurangabad)", "Chhindwara", "Chhota Udaipur", "Chikkaballapur", "Chikkamagaluru", "Chirang",
+  "Chitradurga", "Chitrakoot", "Chittoor", "Chittorgarh", "Churachandpur", "Churu", "Coimbatore", "Cooch Behar", "Cuddalore",
+  "Cuttack", "Dadra and Nagar Haveli (Silvassa)", "Dahod", "Dakshin Dinajpur", "Dakshina Kannada", "Daman", "Damoh", "Dang",
+  "Dantewada", "Darbhanga", "Darjeeling", "Darrang", "Datia", "Dausa", "Davanagere", "Deeg", "Dehradun", "Deogarh", "Deoghar",
+  "Deoria", "Devbhumi Dwarka", "Dewas", "Dhamtari", "Dhanbad", "Dhar", "Dharashiv (Osmanabad)", "Dharmapuri", "Dharwad",
+  "Dhemaji", "Dhenkanal", "Dholpur", "Dhubri", "Dhule", "Dibrugarh", "Didwana-Kuchaman", "Dima Hasao", "Dimapur", "Dindigul",
+  "Dindori", "Diu", "Doda", "Dumka", "Dungarpur", "Durg", "East Champaran", "East Delhi", "East Garo Hills", "East Godavari",
+  "East Jaintia Hills", "East Khasi Hills", "East Siang", "East Singhbhum", "Ernakulam", "Erode", "Etah", "Etawah", "Faridabad",
+  "Faridkot", "Farrukhabad", "Fatehabad", "Fatehgarh Sahib", "Fatehpur", "Fazilka", "Ferozepur", "Firozabad", "Gadag",
+  "Gadchiroli", "Gajapati", "Ganderbal", "Gandhinagar", "Gangtok (East Sikkim)", "Ganjam", "Garhwa", "Gautam Buddh Nagar",
+  "Gaya", "Ghaziabad", "Ghazipur", "Gir Somnath", "Giridih", "Goalpara", "Godda", "Golaghat", "Gonda", "Gondia", "Gopalganj",
+  "Gorakhpur", "Gumla", "Guna", "Guntur", "Gurdaspur", "Gurugram", "Gwalior", "Gyalshing (West Sikkim)", "Hailakandi",
+  "Hamirpur", "Hanumakonda", "Hanumangarh", "Hapur", "Harda", "Hardoi", "Haridwar", "Hassan", "Hathras", "Haveri", "Hazaribagh",
+  "Hingoli", "Hisar", "Hojai", "Hooghly", "Hoshiarpur", "Howrah", "Hyderabad (City Civil Court)", "Idukki", "Imphal East",
+  "Imphal West", "Indore", "Jabalpur", "Jagatsinghpur", "Jagtial", "Jaipur District", "Jaipur Metropolitan", "Jaisalmer",
+  "Jajpur", "Jalandhar", "Jalaun", "Jalgaon", "Jalna", "Jalore", "Jalpaiguri", "Jammu", "Jamnagar", "Jamtara", "Jamui",
+  "Jangaon", "Janjgir-Champa", "Jashpur", "Jaunpur", "Jehanabad", "Jhabua", "Jhajjar", "Jhalawar", "Jhansi", "Jhargram",
+  "Jharsuguda", "Jhunjhunu", "Jind", "Jodhpur District", "Jodhpur Metropolitan", "Jogulamba Gadwal", "Jorhat", "Junagadh",
+  "Kabirdham", "Kaimur", "Kaithal", "Kalaburagi", "Kalahandi", "Kalimpong", "Kallakurichi", "Kamareddy", "Kamrup",
+  "Kamrup Metropolitan", "Kancheepuram", "Kandhamal", "Kangra", "Kanker", "Kannauj", "Kanniyakumari", "Kannur", "Kanpur Dehat",
+  "Kanpur Nagar", "Kapurthala", "Karaikal", "Karauli", "Karbi Anglong", "Kargil", "Karimganj (Sribhumi)", "Karimnagar", "Karnal",
+  "Karur", "Kasaragod", "Kasganj", "Kathua", "Katihar", "Katni", "Kaushambi", "Kendrapara", "Kendujhar", "Khagaria",
+  "Khairthal-Tijara", "Khammam", "Khandwa", "Khargone", "Kheda", "Khordha", "Khunti", "Kinnaur", "Kiphire", "Kishanganj",
+  "Kishtwar", "Kodagu", "Koderma", "Kohima", "Kokrajhar", "Kolar", "Kolasib", "Kolhapur", "Kolkata (City Civil Court)", "Kollam",
+  "Kondagaon", "Koppal", "Koraput", "Korba", "Koriya", "Kota", "Kotputli-Behror", "Kottayam", "Kozhikode", "Krishna",
+  "Krishnagiri", "Kulgam", "Kullu", "Kumuram Bheem Asifabad", "Kupwara", "Kurnool", "Kurukshetra", "Kushinagar", "Kutch",
+  "Lakhimpur", "Lakhimpur Kheri", "Lakhisarai", "Lakshadweep (Kavaratti)", "Lalitpur", "Latehar", "Latur", "Lawngtlai", "Leh",
+  "Lohardaga", "Lohit", "Longleng", "Lower Subansiri", "Lucknow", "Ludhiana", "Lunglei", "Madhepura", "Madhubani", "Madurai",
+  "Mahabubabad", "Mahabubnagar", "Maharajganj", "Mahasamund", "Mahe", "Mahendragarh", "Mahisagar", "Mahoba", "Mainpuri",
+  "Majuli", "Malappuram", "Malda", "Malerkotla", "Malkangiri", "Mamit", "Mancherial", "Mandi", "Mandla", "Mandsaur", "Mandya",
+  "Mangan (North Sikkim)", "Mansa", "Mathura", "Mau", "Mayiladuthurai", "Mayurbhanj", "Medak", "Medchal-Malkajgiri", "Meerut",
+  "Mehsana", "Mirzapur", "Moga", "Mokokchung", "Mon", "Moradabad", "Morbi", "Morena", "Morigaon", "Mulugu",
+  "Mumbai City Civil and Sessions Court", "Mungeli", "Munger", "Murshidabad", "Muzaffarnagar", "Muzaffarpur", "Mysuru",
+  "Nabarangpur", "Nadia", "Nagaon", "Nagapattinam", "Nagarkurnool", "Nagaur", "Nagpur", "Nainital", "Nalanda", "Nalbari",
+  "Nalgonda", "Namakkal", "Namchi (South Sikkim)", "Nanded", "Nandurbar", "Narayanpet", "Narmada", "Narmadapuram (Hoshangabad)",
+  "Narsinghpur", "Nashik", "Navsari", "Nawada", "Nayagarh", "Neemuch", "New Delhi", "Nilgiris", "Nirmal", "Nizamabad",
+  "North 24 Parganas", "North Delhi", "North East Delhi", "North Goa", "North Tripura", "North West Delhi", "Nuapada", "Nuh",
+  "Pakur", "Palakkad", "Palamu", "Palghar", "Pali", "Palwal", "Panchkula", "Panchmahal", "Panipat", "Panna",
+  "Papum Pare (Yupia)", "Parbhani", "Paschim Bardhaman", "Paschim Medinipur", "Patan", "Pathanamthitta", "Pathankot", "Patiala",
+  "Patna", "Pauri Garhwal", "Peddapalli", "Perambalur", "Peren", "Phalodi", "Phek", "Pilibhit", "Pithoragarh", "Poonch",
+  "Porbandar", "Prakasam", "Pratapgarh", "Prayagraj", "Puducherry", "Pudukkottai", "Pulwama", "Pune", "Purba Bardhaman",
+  "Purba Medinipur", "Puri", "Purnia", "Purulia", "Raebareli", "Raichur", "Raigad", "Raigarh", "Raipur", "Raisen",
+  "Rajanna Sircilla", "Rajgarh", "Rajkot", "Rajnandgaon", "Rajouri", "Rajsamand", "Ramanagara", "Ramanathapuram", "Ramban",
+  "Ramgarh", "Rampur", "Ranchi", "Rangareddy", "Ranipet", "Ratlam", "Ratnagiri", "Rayagada", "Reasi", "Rewa", "Rewari",
+  "Ri Bhoi", "Rohtak", "Rohtas", "Rudraprayag", "Rupnagar", "Sabarkantha", "Sagar", "Saharanpur", "Saharsa", "Sahibganj",
+  "Sahibzada Ajit Singh Nagar (Mohali)", "Salem", "Salumbar", "Samastipur", "Samba", "Sambalpur", "Sambhal", "Sangareddy",
+  "Sangli", "Sangrur", "Sant Kabir Nagar", "Saran", "Satara", "Satna", "Sawai Madhopur", "Sehore", "Senapati", "Seoni",
+  "Seraikela-Kharsawan", "Serchhip", "Shahdara", "Shahdol", "Shahid Bhagat Singh Nagar", "Shahjahanpur", "Shajapur", "Shamli",
+  "Sheikhpura", "Sheohar", "Sheopur", "Shimla", "Shivamogga", "Shivpuri", "Shopian", "Shravasti", "Siaha", "Siddharthnagar",
+  "Siddipet", "Sidhi", "Sikar", "Simdega", "Sindhudurg", "Singrauli", "Sirmaur", "Sirohi", "Sirsa", "Sitamarhi", "Sitapur",
+  "Sivaganga", "Sivasagar", "Siwan", "Solan", "Solapur", "Sonbhadra", "Sonipat", "Sonitpur", "South 24 Parganas", "South Delhi",
+  "South East Delhi", "South Garo Hills", "South Goa", "South Salmara-Mankachar", "South Tripura", "South West Delhi",
+  "Sri Ganganagar", "Sri Muktsar Sahib", "Sri Potti Sriramulu Nellore", "Srikakulam", "Srinagar", "Subarnapur", "Sultanpur",
+  "Sundargarh", "Supaul", "Surajpur", "Surat", "Surendranagar", "Surguja", "Suryapet", "Tamenglong", "Tapi", "Tarn Taran",
+  "Tehri Garhwal", "Tenkasi", "Thane", "Thanjavur", "Theni", "Thiruvananthapuram", "Thoothukudi", "Thoubal", "Thrissur",
+  "Tikamgarh", "Tinsukia", "Tirap", "Tiruchirappalli", "Tirunelveli", "Tirupathur", "Tiruppur", "Tiruvallur", "Tiruvannamalai",
+  "Tiruvarur", "Tonk", "Tuensang", "Tumakuru", "Udaipur", "Udalguri", "Udham Singh Nagar", "Udhampur", "Udupi", "Ujjain",
+  "Ukhrul", "Umaria", "Una", "Unnao", "Uttar Dinajpur", "Uttara Kannada", "Uttarkashi", "Vadodara", "Vaishali", "Valsad",
+  "Varanasi", "Vellore", "Vidisha", "Vijayapura", "Vikarabad", "Viluppuram", "Virudhunagar", "Visakhapatnam", "Vizianagaram",
+  "Wanaparthy", "Warangal", "Wardha", "Washim", "Wayanad", "West Champaran", "West Delhi", "West Garo Hills", "West Godavari",
+  "West Jaintia Hills", "West Kameng", "West Karbi Anglong", "West Khasi Hills", "West Singhbhum", "West Tripura", "Wokha",
+  "YSR Kadapa", "Yadgir", "Yamunanagar", "Yanam", "Yavatmal", "Zunheboto",
+];
+
+/** State codes that begin an eCourts CNR (first two letters). */
+const CNR_STATES: Record<string, string> = {
+  AN: "Andaman & Nicobar", AP: "Andhra Pradesh", AR: "Arunachal Pradesh", AS: "Assam", BR: "Bihar", CH: "Chandigarh",
+  CG: "Chhattisgarh", DD: "Daman & Diu", DL: "Delhi", DN: "Dadra & Nagar Haveli", GA: "Goa", GJ: "Gujarat", HP: "Himachal Pradesh",
+  HR: "Haryana", JH: "Jharkhand", JK: "Jammu & Kashmir", KA: "Karnataka", KL: "Kerala", LA: "Ladakh", LD: "Lakshadweep",
+  MH: "Maharashtra", ML: "Meghalaya", MN: "Manipur", MP: "Madhya Pradesh", MZ: "Mizoram", NL: "Nagaland", OD: "Odisha", OR: "Odisha",
+  PB: "Punjab", PY: "Puducherry", RJ: "Rajasthan", SK: "Sikkim", TN: "Tamil Nadu", TR: "Tripura", TS: "Telangana", UK: "Uttarakhand",
+  UP: "Uttar Pradesh", WB: "West Bengal",
+};
+
+/** What a CNR says by itself: UPJS010067862026 = state UP, establishment UPJS01, case 6786 of 2026. */
+export function readCnr(raw: string | null | undefined): { state: string; establishment: string; serial: string; year: string } | null {
+  const m = (raw ?? "").replace(/[\s-]/g, "").toUpperCase().match(/^([A-Z]{2})([A-Z]{2})(\d{2})(\d{6})(\d{4})$/);
+  if (!m) return null;
+  return { state: CNR_STATES[m[1]] ?? m[1], establishment: m[1] + m[2] + m[3], serial: String(Number(m[4])), year: m[5] };
+}
+
+/** Case status on eCourts, kept apart from the chamber's own working stage. */
+export const CASE_STATUSES = ["Pending", "Disposed"];
+export const DISPOSAL_NATURES = ["Allowed", "Dismissed", "Partly allowed", "Decreed", "Decreed in part", "Dismissed in default",
+  "Withdrawn", "Compromised / settled", "Convicted", "Acquitted", "Discharged", "Abated", "Transferred", "Disposed of"];
+export const CLIENT_SIDES = ["Petitioner / Plaintiff / Complainant", "Respondent / Defendant / Accused", "Intervener / Other"];
+/** Stages eCourts prints for district matters: suggestions only, the advocate can type the court's own words. */
+export const ECOURTS_STAGES = ["Appearance", "Steps", "Notice", "Summons", "Written statement", "Framing of issues", "Charge",
+  "Evidence", "Prosecution evidence", "Defence evidence", "Statement u/s 351 BNSS", "Arguments", "Final arguments", "Order",
+  "Judgment", "Misc. / Interim application", "Bail hearing", "Execution", "Admission", "Hearing"];
+
+/** Fields of the eCourts case-status page, kept in a matter's details. */
+export type EcourtsFields = {
+  ecourts_case_type?: string; filing_no?: string; filing_date?: string; registration_date?: string; first_hearing?: string;
+  ecourts_stage?: string; case_status?: string; decision_date?: string; disposal_nature?: string;
+  petitioner?: string; petitioner_advocate?: string; respondent?: string; respondent_advocate?: string; client_side?: string;
+  fir_no?: string; fir_year?: string; police_station?: string; acts_sections?: string;
+};
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** "14-10-2026", "14/10/2026" or "14th October 2026" -> "2026-10-14". */
+export function isoDate(s: string | undefined): string | undefined {
+  if (!s) return undefined;
+  let m = s.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\s*,?\s*(\d{4})/);
+  if (m) {
+    const mo = MONTHS.findIndex((x) => x.startsWith(m![2].toLowerCase().slice(0, 3)));
+    if (mo >= 0) return `${m[3]}-${String(mo + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
+  return undefined;
+}
+
+const LABELS: [RegExp, string][] = [
+  [/^case\s*type$/i, "case_type"], [/^filing\s*(?:number|no\.?)$/i, "filing_no"], [/^filing\s*date$/i, "filing_date"],
+  [/^registration\s*(?:number|no\.?)$/i, "registration_no"], [/^registration\s*date$/i, "registration_date"],
+  [/^cnr\s*(?:number|no\.?)?$/i, "cnr"], [/^first\s*hearing\s*date$/i, "first_hearing"],
+  [/^next\s*(?:hearing\s*)?date$/i, "next_hearing"], [/^(?:case\s*stage|stage\s*of\s*case)$/i, "stage"],
+  [/^case\s*status$/i, "case_status"], [/^decision\s*date$/i, "decision_date"], [/^nature\s*of\s*disposal$/i, "disposal_nature"],
+  [/^court\s*(?:number\s*and\s*judge|no\.?\s*and\s*judge)$/i, "bench"], [/^petitioner\s*and\s*advocate$/i, "petitioner"],
+  [/^respondent\s*and\s*advocate$/i, "respondent"], [/^under\s*act\(?s?\)?$/i, "acts"], [/^under\s*section\(?s?\)?$/i, "sections"],
+  [/^police\s*station$/i, "police_station"], [/^fir\s*(?:number|no\.?)$/i, "fir_no"], [/^year$/i, "fir_year"],
+];
+
+/** Headings of the eCourts page that are not fields. */
+const SECTIONS = /^(case details|case status|acts|fir details|case history|interim orders?|orders?|final orders?|subordinate court information|transfer details|ia status|processes|category details|document details|objections?)$/i;
+
+/** Reads the text of an eCourts case-status page, as copied from the browser, into form fields. Nothing is fetched. */
+export function parseEcourts(text: string): Record<string, string> {
+  const rows = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
+  const lines = rows.map((l) => l.replace(/\s+/g, " ").trim());
+  const raw: Record<string, string[]> = {};
+  let key: string | null = null;
+  for (const row of rows) {
+    // "Label : value", "Label<TAB>value", or a label alone with its value on the next lines
+    const parts = row.split(/\s*:\s*|\t+/).map((p) => p.replace(/\s+/g, " ").trim());
+    const m = LABELS.find(([re]) => re.test(parts[0]));
+    if (m) {
+      key = m[1];
+      const rest = parts.slice(1).filter(Boolean).join(": ");
+      raw[key] = rest ? [rest] : [];
+      continue;
+    }
+    if (SECTIONS.test(parts[0])) { key = null; continue; }  // a heading of the page ends the block above it
+    if (key && raw[key].length < 8) raw[key].push(parts.join(" ").trim());
+  }
+  // Rows copied without separators: "Filing Number 2874/2026 Filing Date: 14-10-2026"
+  const flat = lines.join("\n");
+  const grab = (re: RegExp) => flat.match(re)?.[1]?.trim();
+  const out: Record<string, string> = {};
+  const first = (k: string) => raw[k]?.[0];
+  const set = (k: string, v: string | undefined) => { if (v) out[k] = v; };
+
+  set("case_type", first("case_type") ?? grab(/Case\s*Type[ \t]*:?[ \t]*([^\n]+?)(?:\s+Filing|\n|$)/i));
+  set("filing_no", (first("filing_no") ?? grab(/Filing\s*(?:Number|No\.?)[ \t]*:?[ \t]*([\w/.-]+)/i))?.match(/[\w/.-]+/)?.[0]);
+  set("filing_date", isoDate(first("filing_date") ?? grab(/Filing\s*Date[ \t]*:?[ \t]*([^\n]+)/i)));
+  set("registration_no", (first("registration_no") ?? grab(/Registration\s*(?:Number|No\.?)[ \t]*:?[ \t]*([\w/.-]+)/i))?.match(/[\w/.-]+/)?.[0]);
+  set("registration_date", isoDate(first("registration_date") ?? grab(/Registration\s*Date[ \t]*:?[ \t]*([^\n]+)/i)));
+  set("cnr", (first("cnr") ?? grab(/CNR\s*(?:Number|No\.?)?[ \t]*:?[ \t]*([A-Z]{4}\d{12})/i))?.match(/[A-Z]{4}\d{12}/i)?.[0]?.toUpperCase());
+  set("first_hearing", isoDate(first("first_hearing") ?? grab(/First\s*Hearing\s*Date[ \t]*:?[ \t]*([^\n]+)/i)));
+  set("next_hearing", isoDate(first("next_hearing") ?? grab(/Next\s*(?:Hearing\s*)?Date[ \t]*:?[ \t]*([^\n]+)/i)));
+  set("decision_date", isoDate(first("decision_date") ?? grab(/Decision\s*Date[ \t]*:?[ \t]*([^\n]+)/i)));
+  set("stage", first("stage") ?? grab(/(?:Case\s*Stage|Stage\s*of\s*Case)[ \t]*:?[ \t]*([^\n]+)/i));
+  set("case_status", first("case_status") ?? grab(/Case\s*Status[ \t]*:?[ \t]*([^\n]+)/i));
+  set("disposal_nature", first("disposal_nature") ?? grab(/Nature\s*of\s*Disposal[ \t]*:?[ \t]*([^\n]+)/i));
+  set("bench", first("bench") ?? grab(/Court\s*Number\s*and\s*Judge[ \t]*:?[ \t]*([^\n]+)/i));
+  set("police_station", first("police_station"));
+  set("fir_no", first("fir_no"));
+  set("fir_year", first("fir_year")?.match(/\d{4}/)?.[0]);
+  const acts = [first("acts"), raw.sections?.length ? `s. ${raw.sections.join(", ")}` : undefined].filter(Boolean).join(" ");
+  set("acts_sections", acts || undefined);
+  // "1) Ram Kumar  Advocate- S. K. Verma" over one or more lines
+  for (const side of ["petitioner", "respondent"] as const) {
+    const block = (raw[side] ?? []).join(" ");
+    if (!block) continue;
+    const adv = block.match(/Advocate\s*[-:–]\s*(.+?)(?=\s+\d+\)|$)/i)?.[1]?.trim();
+    const name = block.replace(/Advocate\s*[-:–].*$/i, "").replace(/^\s*1\)\s*/, "").replace(/\s+\d+\).*$/, "").trim();
+    set(side, name);
+    set(`${side}_advocate`, adv);
+  }
+  if (out.case_status) out.case_status = /dispos/i.test(out.case_status) ? "Disposed" : "Pending";
+  else if (out.decision_date || out.disposal_nature) out.case_status = "Disposed";
+  return out;
+}
