@@ -1,10 +1,9 @@
 "use client";
 
-import clsx from "clsx";
 import { AlertTriangle, BookOpen, ExternalLink, Landmark, MapPin, Scale } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Alert, Badge, Card, Input, PageHeader, Spinner } from "@/components/ui";
+import { Alert, Badge, Card, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 
 interface Law { code: string; text: string; available: boolean }
@@ -35,17 +34,17 @@ export default function DistrictGuidePage() {
 
   return (
     <>
-      <PageHeader title="District Courts Guide" subtitle="Delhi, UP, Haryana, Uttarakhand, Punjab, Chandigarh, Gujarat, Madhya Pradesh, Maharashtra and Goa: the courts, the State laws and rules, and the official district court websites. Figures that change by notification are marked to verify." />
+      <PageHeader title="District Courts Guide" subtitle="Every State and Union Territory: the courts, the State laws and rules, and the official district court websites. Figures that change by notification are marked to verify." />
       {error && <Alert tone="bad">{error}</Alert>}
       {!g ? <div className="flex justify-center py-16"><Spinner /></div> : (
         <>
-          <div className="mb-5 flex flex-wrap gap-2">
-            {g.states.map((s) => (
-              <button key={s.code} type="button" onClick={() => pick(s.code)}
-                className={clsx("rounded-lg border px-4 py-2 text-sm font-medium", code === s.code ? "border-brand bg-brand text-white" : "border-line text-ink-2 hover:bg-surface-2")}>
-                {s.name} <span className="opacity-70">· {s.name_hi}</span>
-              </button>
-            ))}
+          <div className="mb-5 max-w-md">
+            <label htmlFor="guide-state" className="mb-1 block text-xs font-medium text-ink-2">State / Union Territory</label>
+            <Select id="guide-state" value={code} onChange={(e) => pick(e.target.value)}>
+              {[...g.states].sort((a, b) => a.name.localeCompare(b.name)).map((s) => (
+                <option key={s.code} value={s.code}>{s.name} · {s.name_hi} ({s.districts.length} {s.districts.length === 1 ? "district" : "districts"})</option>
+              ))}
+            </Select>
           </div>
 
           {st && (
