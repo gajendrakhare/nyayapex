@@ -32,11 +32,31 @@ export const CODE_LABEL: Record<string, string> = {
   SMA: "Special Marriage Act", HSA: "Hindu Succession Act", HAMA: "HAMA", HMGA: "HMGA", GWA: "Guardians and Wards Act",
   ISUA: "Succession Act", FCTA: "Family Courts Act", DPA: "Dowry Prohibition Act", MWPSC: "Senior Citizens Act",
   POCSO: "POCSO", NDPS: "NDPS Act", JJA: "JJ Act", POBA: "Probation of Offenders Act",
+  POSH: "POSH Act", PSCCA: "Small Cause Courts Act", DRCA: "Delhi Rent Control Act", UPRT: "UP Tenancy Act",
+  UPRC: "UP Revenue Code", MRCA: "Maharashtra Rent Control Act", MCOCA: "MCOCA", IDA: "Industrial Disputes Act",
+  TUA: "Trade Unions Act", COW: "Code on Wages", IRC: "Industrial Relations Code", SSC: "Social Security Code",
+  OSHC: "OSH Code",
 };
 /** "O39R2A" (CPC First Schedule) -> "Order 39 Rule 2A" */
 export const orderRule = (n: string) => n.replace(/^O(\d+[A-Z]?)R(.+)$/, "Order $1 Rule $2");
-export const provisionName = (code: string, number: string) =>
-  code === "COI" ? `Article ${number}` : code === "CPCO" ? `CPC ${orderRule(number)}` : `${CODE_LABEL[code] ?? code} s. ${number}`;
+/** Schedule entries from India Code: "ART137" -> "Art. 137" (Limitation Act), "SCH2" -> "Schedule 2", "SCH" -> "Schedule". */
+const scheduleRef = (n: string) => {
+  const art = n.match(/^ART(\d+[A-Z]*)$/);
+  if (art) return `Art. ${art[1]}`;
+  const sch = n.match(/^SCH(\d*[A-Z]*)$/);
+  if (sch) return sch[1] ? `Schedule ${sch[1]}` : "Schedule";
+  return null;
+};
+/** Short number for the contents list: "O.39 R.1", "Art. 12", "Sch. 2", or the plain section number. */
+export const shortNumber = (code: string, n: string) =>
+  code === "CPCO" ? orderRule(n).replace("Order ", "O.").replace(" Rule ", " R.") : (scheduleRef(n)?.replace("Schedule", "Sch.") ?? n);
+export const provisionName = (code: string, number: string) => {
+  if (code === "COI") return `Article ${number}`;
+  if (code === "CPCO") return `CPC ${orderRule(number)}`;
+  const label = CODE_LABEL[code] ?? code;
+  const sched = scheduleRef(number);
+  return sched ? `${label} ${sched}` : `${label} s. ${number}`;
+};
 export const lawHref = (code: string, number?: string | null) => `/law?code=${code}${number ? `&s=${encodeURIComponent(number)}` : ""}`;
 
 /** One statutory provision, verbatim, with its old/new counterpart and the judgments that discuss it. */

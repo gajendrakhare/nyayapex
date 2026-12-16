@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { ArrowRightLeft, BookOpen, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AiText, LangToggle, type Lang } from "@/components/personal/kit";
-import { CODE_LABEL, orderRule, Provision, provisionName, type Correspondence, type ProvisionData } from "@/components/Provision";
+import { CODE_LABEL, Provision, provisionName, shortNumber, type Correspondence, type ProvisionData } from "@/components/Provision";
 import { ReportAI } from "@/components/ReportAI";
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -136,9 +136,9 @@ export default function LawPage() {
                   const head = !filter && (i === 0 || shown[i - 1].chapter !== s.chapter) ? s : null;
                   return (
                     <li key={s.number}>
-                      {head && <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">{contents.chapter_unit ?? "Ch."} {head.chapter} {head.chapter_title}</div>}
+                      {head && <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">{/^[0-9IVXLC]+[A-Z]?$/i.test(head.chapter) ? `${contents.chapter_unit ?? "Ch."} ` : ""}{head.chapter} {head.chapter_title}</div>}
                       <button onClick={() => go(code, s.number)} className={clsx("flex w-full gap-2 px-3 py-1 text-left hover:bg-surface-2", s.number === sec && "bg-accent-soft")}>
-                        <span className={clsx("shrink-0 font-mono text-xs text-ink-2", code === "CPCO" ? "w-12" : "w-10")}>{code === "CPCO" ? orderRule(s.number).replace("Order ", "O.").replace(" Rule ", " R.") : s.number}</span>
+                        <span className={clsx("shrink-0 font-mono text-xs text-ink-2", code === "CPCO" || /^(ART|SCH)/.test(s.number) ? "w-16" : "w-10")}>{shortNumber(code, s.number)}</span>
                         <span className="text-ink">{s.title || "—"}</span>
                       </button>
                     </li>
