@@ -165,6 +165,36 @@ def targets(catalogue: dict, only: list[str]) -> list[tuple[str, str, str]]:
     return out
 
 
+def schedule_pdf(item_uuid: str) -> bytes | None:
+    """The PDF India Code files with a SCHEDULE record (bundle ORIGINAL), or None."""
+    time.sleep(PAUSE_S)
+    for bd in _get(f"/core/items/{item_uuid}/bundles")["_embedded"]["bundles"]:
+        if bd["name"] != "ORIGINAL":
+            continue
+        time.sleep(PAUSE_S)
+        for b in _get(bd["_links"]["bitstreams"]["href"])["_embedded"]["bitstreams"]:
+            if b["name"].lower().endswith(".pdf"):
+                req = urllib.request.Request(b["_links"]["content"]["href"], headers={"User-Agent": UA["User-Agent"]})
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    data = r.read()
+                return data if data.startswith(b"%PDF") else None
+    return None
+
+
+def limitation_articles(sc: dict) -> list[dict]:
+    """The Limitation Act's Schedule as 137 Articles (services/limitation_schedule.py); [] if the PDF cannot be read in full."""
+    from .services import limitation_schedule as L
+
+    pdf = schedule_pdf(sc["uuid"])
+    if not pdf:
+        return []
+    arts = L.parse(pdf)
+    nums = {int(re.match(r"\d+", a["no"]).group()) for a in arts}
+    if not set(range(1, 138)) <= nums or any(not r["period"] or not r["start"] for a in arts for r in a["rows"]):
+        return []  # never half a Schedule: fall back to the link
+    return L.library_rows(arts)
+
+
 def build(code: str, title: str, gov: str) -> dict:
     act, near = find_act(title, gov)
     if not act and gov != "CENTRAL":  # a central Act listed for one State (Delhi Rent Control Act, Small Cause Courts Act)
@@ -186,6 +216,9 @@ def build(code: str, title: str, gov: str) -> dict:
         body = s["text"] + (f"\n\nFootnotes:\n{s['footnotes']}" if s["footnotes"] else "")
         rows.append({"number": n, "title": s["title"].rstrip(". ")[:400], "text": body, "sort": None})
     for i, sc in enumerate(schedules, start=1):
+        if code == "LIM" and (arts := limitation_articles(sc)):  # the Schedule is the periods of limitation: keep it in full
+            rows += arts
+            continue
         n = f"SCH{i}" if len(schedules) > 1 else "SCH"
         text = sc["text"] or f"The text of this Schedule is on India Code: {SITE}/handle/{sc['handle']}"
         rows.append({"number": n, "title": sc["title"].title()[:400], "text": text, "sort": 900_000_000 + i})
@@ -214,7 +247,8 @@ def write(db, S, code: str, built: dict) -> int:
     db.query(StatuteSection).filter(StatuteSection.statute_id == st.id).delete()
     for r in rows:
         db.add(StatuteSection(statute_id=st.id, number=r["number"][:12], sort_key=r["sort"] or S.sort_key(r["number"]), title=r["title"],
-                              text=r["text"], chapter="", chapter_title="", page=0))
+                              text=r["text"], chapter=r.get("chapter", "")[:20], chapter_title=r.get("chapter_title", "")[:300],
+                              page=0))
     db.commit()
     return len(rows)
 
