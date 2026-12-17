@@ -648,6 +648,62 @@ class CitationEdge(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     citing_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
     cited_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    # word next to the citation in the citing judgment: overruled / doubted / distinguished / followed (or none)
+    treatment: Mapped[str | None] = mapped_column(String(20))
+
+
+class CitationScan(Base):
+    """The authorities one library judgment cites, read once from its text (app.citegraph).
+
+    refs: [[citations joined by ":" or "=" (one judgment), case name, treatment word or null], ...]
+    """
+
+    __tablename__ = "citation_scans"
+
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
+    refs: Mapped[list] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    own_citation: Mapped[str | None] = mapped_column(String(40))  # its own neutral citation read from its first page
+
+
+class CitedCase(Base):
+    """A judgment cited by library judgments, known by its citations, whether or not its own text is in the library.
+
+    parallels: every citation of the same judgment (e.g. "2026 INSC 76", "(2026) 3 SCC 1"), learnt from authorities
+    written "A v. B [2025] 1 SCR 81 : 2025 INSC 120". document_id: the library judgment, when it is there.
+    """
+
+    __tablename__ = "cited_cases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    citation: Mapped[str] = mapped_column(String(80))
+    parallels: Mapped[list] = mapped_column(JSON, default=list)
+    case_name: Mapped[str] = mapped_column(String(300), default="")
+    year: Mapped[int | None] = mapped_column(Integer)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id", ondelete="SET NULL"), index=True)
+    cited_by: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    treatments: Mapped[dict] = mapped_column(JSON, default=dict)  # {"followed": 3, "distinguished": 1}
+
+
+class CitedCaseKey(Base):
+    """Any citation of a cited case, as citation_intel.key() writes it ("2026insc76"), for lookup."""
+
+    __tablename__ = "cited_case_keys"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("cited_cases.id", ondelete="CASCADE"), index=True)
+
+
+class CitationRef(Base):
+    """A library judgment cites a cited case (in the library or not), with the treatment word found next to it."""
+
+    __tablename__ = "citation_refs"
+    __table_args__ = (UniqueConstraint("citing_id", "case_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    citing_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("cited_cases.id", ondelete="CASCADE"), index=True)
+    treatment: Mapped[str | None] = mapped_column(String(20))
 
 
 class Enquiry(Base):

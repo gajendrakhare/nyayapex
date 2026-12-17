@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, HelpCircle, Scale, Split, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CitationGraph } from "@/components/CitationGraph";
+import { CitationGraph, TreatmentBadge, type Treatment } from "@/components/CitationGraph";
 import { Citator } from "@/components/Citator";
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -19,6 +19,11 @@ interface Result {
   risk: string | null;
   note: string;
   judgment_id: number | null;
+  graph: {
+    citation: string; parallels: string[]; case_name: string; year: number | null; cited_by: number; in_library: boolean;
+    treatments: Partial<Record<NonNullable<Treatment>, number>>;
+    citing: { id: number; title: string; year: string; court: string; treatment: Treatment }[];
+  } | null;
 }
 
 /** Whole-judgment signal only: the proposition-level check below says which holding was treated how. */
@@ -97,6 +102,8 @@ export default function PrecedentPage() {
               {res.risk && <div className="mt-4"><Alert tone={res.status === "Overruled" ? "bad" : "warn"}>{res.risk}</Alert></div>}
             </div>
 
+            {res.graph && <GraphCard g={res.graph} onOpen={(id) => { setGraphDoc(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+
             {res.judgment_id && <Citator docId={res.judgment_id} />}
 
             <Card title="Wording near the citation (quick scan)" pad={false}>
@@ -119,5 +126,43 @@ export default function PrecedentPage() {
         )}
       </div>
     </>
+  );
+}
+
+/** What the citation graph knows about the cited judgment, even when its own text is not in the library. */
+function GraphCard({ g, onOpen }: { g: NonNullable<Result["graph"]>; onOpen: (id: number) => void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? g.citing : g.citing.slice(0, 10);
+  const labels = Object.entries(g.treatments).filter(([, n]) => n);
+  return (
+    <Card title="In the citation graph">
+      <div className="space-y-1 text-sm">
+        {g.case_name && <div className="font-medium text-ink">{g.case_name}</div>}
+        <div className="font-mono text-xs text-ink-2">{g.parallels.join("  ·  ")}</div>
+        <div className="text-ink-2">
+          Cited by <span className="font-semibold text-ink">{g.cited_by}</span> library judgment{g.cited_by === 1 ? "" : "s"}
+          {!g.in_library && " · its own text is not in the library yet"}
+        </div>
+        {labels.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {labels.map(([t, n]) => <span key={t} className="inline-flex items-center gap-1"><TreatmentBadge t={t as Treatment} /><span className="text-xs text-muted">×{n}</span></span>)}
+          </div>
+        )}
+      </div>
+      {g.citing.length > 0 && (
+        <ul className="mt-4 divide-y divide-line rounded-lg border border-line">
+          {shown.map((c) => (
+            <li key={c.id}>
+              <button onClick={() => onOpen(c.id)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-2/60">
+                <span className="min-w-0"><span className="block truncate text-sm text-ink">{c.title}</span><span className="text-xs text-muted">{c.court === "DHC" ? "Delhi HC" : c.court} · {c.year}</span></span>
+                <TreatmentBadge t={c.treatment} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {g.citing.length > 10 && <button onClick={() => setAll(!all)} className="mt-2 text-xs font-medium text-brand hover:underline dark:text-accent">{all ? "Show fewer" : `Show all ${g.citing.length}`}</button>}
+      <p className="mt-3 text-xs text-muted">Labels are the word written next to the citation in the citing judgment (e.g. "followed", "distinguished"). Open the judgment to read it.</p>
+    </Card>
   );
 }

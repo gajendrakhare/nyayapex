@@ -26,7 +26,7 @@ from sqlalchemy import text
 
 from .. import citegraph
 from ..db import IS_PG
-from ..models import CitationEdge, Document, SavedCitation, UsageLog, User
+from ..models import CitationEdge, CitationRef, CitedCase, Document, SavedCitation, UsageLog, User
 from ..services import access, ai_log, citation_intel, citator, legal_hindi, llm, ratelimit, tribunal
 from ..services.citations import TREATMENT_WORDS, find_citations, normalize
 from ..services.prompts import CITIZEN_RESEARCH_SYSTEM, COURTROOM_SYSTEM, RESEARCH_SYSTEM
@@ -216,6 +216,10 @@ def treatment_status(v: Counter) -> str:
     return "Unverified"
 
 
+# citation-graph labels (app.citegraph) as validator statuses
+GRAPH_STATUS = {"overruled": "Overruled", "doubted": "Doubtful", "distinguished": "Distinguished", "followed": "Good Law"}
+
+
 NEAR = 150  # characters either side of a case name in which a treatment word counts
 OTHER_CASE = re.compile(r"\s(?:v\.|vs\.?|versus)\s", re.I)
 
@@ -253,18 +257,31 @@ def judgment_citations(doc_id: int, _: User = Depends(member), db: Session = Dep
     if not d or d.kind != "judgment" or d.workspace_id is not None:
         raise HTTPException(404, "Judgment not found in the library.")
 
-    def card(x: Document) -> dict:
+    def card(x: Document, treatment: str | None = None) -> dict:
         m = x.meta or {}
         return {"id": x.id, "title": m.get("title") or x.filename, "year": (m.get("decision_date") or "")[:4],
-                "citation": m.get("neutral_citation") or m.get("scr_citation"), "cited_by": x.cited_by or 0}
+                "citation": m.get("neutral_citation") or m.get("scr_citation"), "cited_by": x.cited_by or 0,
+                "treatment": treatment}
 
-    cited_by = db.query(Document).join(CitationEdge, CitationEdge.citing_id == Document.id).filter(CitationEdge.cited_id == d.id).all()
-    cites = db.query(Document).join(CitationEdge, CitationEdge.cited_id == Document.id).filter(CitationEdge.citing_id == d.id).all()
-    return {"judgment": card(d), "cited_by": sorted((card(x) for x in cited_by), key=lambda c: c["year"], reverse=True),
-            "cites": sorted((card(x) for x in cites), key=lambda c: -c["cited_by"]),
-            "unlinked_citations": max(0, len(d.citations or []) - len(cites)),
-            "note": "Links come from the citations in each judgment, matched to the library by citation number or by case "
-                    "name and year. Citations that could not be matched to exactly one judgment are not shown."}
+    cited_by = db.query(Document, CitationEdge.treatment).join(CitationEdge, CitationEdge.citing_id == Document.id) \
+        .filter(CitationEdge.cited_id == d.id).all()
+    cites = db.query(Document, CitationEdge.treatment).join(CitationEdge, CitationEdge.cited_id == Document.id) \
+        .filter(CitationEdge.citing_id == d.id).all()
+    # authorities it cites that are not in the library, known only by their citations
+    outside = db.query(CitedCase, CitationRef.treatment).join(CitationRef, CitationRef.case_id == CitedCase.id) \
+        .filter(CitationRef.citing_id == d.id, CitedCase.document_id.is_(None)).order_by(CitedCase.cited_by.desc()).all()
+    head = card(d)
+    own = db.query(CitedCase).filter(CitedCase.document_id == d.id).order_by(CitedCase.cited_by.desc()).first()
+    head["parallels"] = citation_intel.case_summary(db, own)["parallels"] if own else []
+    refs = db.query(func.count(CitationRef.id)).filter(CitationRef.citing_id == d.id).scalar() or 0
+    return {"judgment": head, "cited_by": sorted((card(x, t) for x, t in cited_by), key=lambda c: c["year"], reverse=True),
+            "cites": sorted((card(x, t) for x, t in cites), key=lambda c: -c["cited_by"]),
+            "not_in_library": [{"citation": c.citation, "parallels": c.parallels, "case_name": c.case_name, "year": c.year,
+                                "cited_by": c.cited_by, "treatment": t} for c, t in outside[:80]],
+            "unlinked_citations": len(outside) if refs else max(0, len(d.citations or []) - len(cites)),
+            "note": "Links come from the citations in each judgment, matched to the library by citation number (and the "
+                    "parallel citations judgments write with it) or by case name and year. Treatment labels are the word "
+                    "written next to the citation; open the citing judgment to confirm."}
 
 
 @router.post("/research/validity")
@@ -286,7 +303,9 @@ def research_validity(body: ValidityIn, user: User = Depends(member), db: Sessio
                     treatments += [st for st, rx in TREATMENT_WORDS.items() if rx.search(window)]
         graph = [i for (i,) in db.query(CitationEdge.citing_id).filter(CitationEdge.cited_id == d.id)]
         by_name = _treatments_by_name(db, d, graph)
-        votes = Counter(treatments) + by_name
+        labelled = Counter(GRAPH_STATUS[t] for (t,) in db.query(CitationEdge.treatment)
+                           .filter(CitationEdge.cited_id == d.id, CitationEdge.treatment.isnot(None)))
+        votes = Counter(treatments) + by_name + labelled
         status = treatment_status(votes)
         n = max(len(citing | set(graph)), d.cited_by or 0)
         out[d.id] = {"status": status, "cited_by": n, "citation": cites[0] if cites else None,
@@ -345,7 +364,21 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
                                        "context": re.sub(r"\s+", " ", window).strip()[:500]})
                     break
 
-    found = {t["status"] for t in treatments}
+    # the citation graph: every library judgment citing this case under any of its citations, with the word used
+    case = citation_intel.cited_case(db, target) if norm else None
+    graph = None
+    if case:
+        sm = citation_intel.case_summary(db, case)
+        citing = [{"id": i, "title": (m or {}).get("title") or f, "court": (m or {}).get("forum") or "SC",
+                   "year": ((m or {}).get("decision_date") or "")[:4], "treatment": sm["citing"][i]}
+                  for i, m, f in db.query(Document.id, Document.meta, Document.filename).filter(Document.id.in_(list(sm["citing"])))]
+        citing.sort(key=lambda c: c["year"], reverse=True)
+        citing.sort(key=lambda c: c["treatment"] is None)  # labelled ones first, newest first within each
+        graph = {"citation": sm["citation"], "parallels": sm["parallels"], "case_name": sm["case_name"], "year": sm["year"],
+                 "cited_by": sm["cited_by"], "treatments": sm["treatments"], "in_library": bool(sm["document_id"]),
+                 "citing": citing[:40]}
+        citing_docs |= set(sm["citing"])
+    found = {t["status"] for t in treatments} | {GRAPH_STATUS[k] for k in (graph["treatments"] if graph else {})}
     status = next((s for s in ("Overruled", "Doubtful", "Distinguished", "Good Law") if s in found), "Unverified")
     n = len(citing_docs)
     strength = "Frequently cited" if n >= 5 else "Moderately cited" if n >= 2 else "Rarely cited" if n == 1 else "Not in library"
@@ -358,10 +391,10 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
     elif status == "Unverified":
         risk = "Status could not be verified from your library. Check SCC Online / the SC website before relying on it."
     info = citation_intel.quick(db, target, user.workspace_id) or {}
-    judgment_id = (info.get("judgment") or {}).get("id") or next(
+    judgment_id = (info.get("judgment") or {}).get("id") or (case.document_id if case else None) or next(
         (d.id for d in db.query(Document).filter(Document.id.in_(own), Document.kind == "judgment", Document.workspace_id.is_(None))), None)
     return {"query": body.query, "citation": norm, "status": status, "strength": strength, "citing_documents": n,
-            "judgment_id": judgment_id,
+            "judgment_id": judgment_id, "graph": graph,
             "treatments": treatments[:20], "risk": risk,
             "note": "Derived from the Nyay Apex library (public SC judgments + your documents). Treatment is detected "
                     "from wording near the citation - confirm by reading the citing judgment."}

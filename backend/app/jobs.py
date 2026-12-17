@@ -2,7 +2,7 @@
 
     python -m app.jobs causelist    # read new Supreme Court cause lists, match matters, notify
     python -m app.jobs reminders    # evening reminders: tomorrow's hearings, limitation, tasks due (once a day)
-    python -m app.jobs citegraph    # rebuild the judgment citation graph (once a day, after 10 pm; ~15 s)
+    python -m app.jobs citegraph    # rebuild the citation graph (once a day, after 10 pm: reads new judgments for up to 20 min, then rebuilds)
     python -m app.jobs corpus       # new Supreme Court judgments from the open dataset (Sundays after 8 pm, before the graph)
     python -m app.jobs all
 """

@@ -5,6 +5,8 @@ lookup(citation) answers three questions:
   2. If not, do library judgments cite it?        -> "cited" (count) - it very likely exists
   3. What are its parallel citations?             -> SCC <-> SCR <-> AIR <-> INSC <-> SCC OnLine
 
+The citation graph (app.citegraph, rebuilt nightly) answers all three from its cited_cases table when it knows the
+citation; otherwise they are worked out here from the passages.
 Parallels come from (a) the library judgment's own metadata (SCR + INSC) and (b) how e-SCR judgments
 list authorities: "Maneka Gandhi v. Union of India [1978] 2 SCR 621 : (1978) 1 SCC 248" - citations
 joined by ":" are the same judgment. A pair seen in more than one judgment is more reliable.
@@ -17,8 +19,8 @@ from sqlalchemy import or_, text
 from sqlalchemy.orm import Session
 
 from ..db import IS_PG
-from ..models import Document, Passage
-from .citations import find_citations, normalize
+from ..models import CitationRef, CitedCase, CitedCaseKey, Document, Passage
+from .citations import find_citations, ident, normalize
 
 MAX_PASSAGES = 300
 WINDOW = 260
@@ -51,6 +53,40 @@ def _judgment(db: Session, k: str) -> Document | None:
     return None
 
 
+def cited_case(db: Session, citation: str) -> CitedCase | None:
+    """The judgment the citation graph knows under this citation (any of its parallels), in the library or not."""
+    k = ident(citation)
+    if not k:
+        return None
+    return db.query(CitedCase).join(CitedCaseKey, CitedCaseKey.case_id == CitedCase.id).filter(CitedCaseKey.key == k).first()
+
+
+def case_summary(db: Session, case: CitedCase) -> dict:
+    """A cited case together with the others the graph matched to the same library judgment (one judgment can be cited
+    under citations never written side by side): its citations, and each citing judgment with its strongest label.
+    Citations of a group cited far less than the main one are left out of the parallels: usually a misprint
+    ("AIR 1978 SC 579" for Maneka Gandhi), though the judgments citing it still count."""
+    from ..citegraph import strongest
+
+    cases = db.query(CitedCase).filter(CitedCase.document_id == case.document_id).all() if case.document_id else [case]
+    cases.sort(key=lambda c: -c.cited_by)
+    citing: dict[int, str | None] = {}
+    shown = [c for c in cases if c is case or c is cases[0] or c.cited_by >= max(2, cases[0].cited_by / 20)]
+    for d, t in db.query(CitationRef.citing_id, CitationRef.treatment).filter(CitationRef.case_id.in_([c.id for c in cases])):
+        citing[d] = strongest(citing.get(d), t)
+    return {"citation": cases[0].citation, "parallels": list(dict.fromkeys(p for c in shown for p in c.parallels or [])),
+            "case_name": next((c.case_name for c in cases if c.case_name), ""), "year": cases[0].year,
+            "document_id": case.document_id, "citing": citing, "cited_by": len(citing),
+            "treatments": dict(Counter(t for t in citing.values() if t))}
+
+
+def _case_parallels(summary: dict | None, citation: str) -> list[dict]:
+    if not summary:
+        return []
+    return [{"citation": c, "reporter": (normalize(c) or {}).get("reporter", ""), "seen": max(2, summary["cited_by"])}
+            for c in summary["parallels"] if ident(c) != ident(citation)]
+
+
 def _passages_citing(db: Session, citation: str, workspace_id: int | None) -> list[tuple[int, str]]:
     w = _words(citation)
     if IS_PG:
@@ -72,7 +108,9 @@ def quick(db: Session, raw: str, workspace_id: int | None = None) -> dict | None
         return None
     out = {"citation": norm["citation"], "reporter": norm["reporter"], "case_name": norm["case_name"],
            "status": "unknown", "judgment": None, "parallels": [], "cited_in": None}
-    j = _judgment(db, key(norm["citation"]))
+    case = cited_case(db, norm["citation"])
+    summary = case_summary(db, case) if case else None
+    j = _judgment(db, key(norm["citation"])) or (db.get(Document, case.document_id) if case and case.document_id else None)
     if j:
         m = j.meta or {}
         out.update(status="verified", case_name=m.get("title") or j.filename,
@@ -80,6 +118,14 @@ def quick(db: Session, raw: str, workspace_id: int | None = None) -> dict | None
         other = m.get("neutral_citation") if key(m.get("scr_citation")) == key(norm["citation"]) else m.get("scr_citation")
         if other:
             out["parallels"] = [{"citation": (normalize(other) or {}).get("citation", other), "reporter": (normalize(other) or {}).get("reporter", ""), "seen": 5}]
+        have = {ident(p["citation"]) for p in out["parallels"]}
+        out["parallels"] += [p for p in _case_parallels(summary, norm["citation"]) if ident(p["citation"]) not in have]
+        if summary:
+            out["cited_in"] = summary["cited_by"]
+        return out
+    if summary:  # not in the library, but library judgments cite it
+        out.update(status="cited", cited_in=summary["cited_by"], case_name=out["case_name"] or summary["case_name"],
+                   parallels=_case_parallels(summary, norm["citation"]))
         return out
     w = _words(norm["citation"])
     if IS_PG:
@@ -100,7 +146,9 @@ def lookup(db: Session, raw: str, workspace_id: int | None = None) -> dict | Non
     out = {"citation": target, "reporter": norm["reporter"], "case_name": norm["case_name"],
            "status": "unknown", "judgment": None, "parallels": [], "cited_in": 0}
 
-    j = _judgment(db, k)
+    case = cited_case(db, target)
+    summary = case_summary(db, case) if case else None
+    j = _judgment(db, k) or (db.get(Document, case.document_id) if case and case.document_id else None)
     parallels: Counter = Counter()
     names: Counter = Counter()
     if j:
@@ -147,7 +195,11 @@ def lookup(db: Session, raw: str, workspace_id: int | None = None) -> dict | Non
                 name = chain[0]["case_name"]
                 if name and " v. " in name and len(name) < 160:
                     names[name] += 1
-    out["cited_in"] = len(citing_docs)
+    for p in _case_parallels(summary, target):
+        parallels[p["citation"]] += 3  # seen joined to it in library judgments
+    out["cited_in"] = max(len(citing_docs), summary["cited_by"] if summary else 0)
+    if summary and not out["case_name"]:
+        out["case_name"] = summary["case_name"]
     if out["status"] != "verified" and out["cited_in"]:
         out["status"] = "cited"
     if not out["case_name"] and names:

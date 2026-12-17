@@ -98,6 +98,20 @@ def extract_document_citations(pages) -> list[dict]:
     return sorted(by_cite.values(), key=lambda c: -len(c["pages"]))
 
 
+def ident(citation: str | None) -> str:
+    """One spelling per citation, for matching: "[2025] 1 S.C.R. 81", "(2025) 1 SCR 81" -> "2025 1 scr 81";
+    "2025 INSC 0120" -> "2025 insc 120"."""
+    out: list[str] = []
+    for t in re.findall(r"[a-z]+|\d+", (citation or "").lower()):
+        if t.isdigit():
+            out.append(str(int(t)))
+        elif out and not out[-1][0].isdigit():  # "S.C.R." = "SCR", "SCC On Line" = "SCC OnLine"
+            out[-1] += t
+        else:
+            out.append(t)
+    return " ".join(out)
+
+
 def normalize(raw: str) -> dict | None:
     hits = find_citations(raw)
     return {k: hits[0][k] for k in ("citation", "reporter", "case_name")} if hits else None
