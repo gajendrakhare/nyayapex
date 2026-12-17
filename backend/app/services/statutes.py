@@ -319,8 +319,16 @@ def fit_to_arrangement(data: bytes, sections: list[Section]) -> tuple[list[Secti
                 break
         chunk = full[m.start():nxt]
         body_text = re.split(r"\.?\s*[—–]{1,2}\s*", chunk, maxsplit=1)
-        lines = [l.strip() for l in (body_text[1] if len(body_text) > 1 else "").splitlines()]
-        lines = [l for l in lines if l and l != "IndiaCode" and not FOOTNOTE_LINE.match(l) and not re.fullmatch(r"\d{1,3}", l)]
+        lines = []
+        for l in (body_text[1] if len(body_text) > 1 else "").splitlines():
+            l = l.strip()
+            if not l or l == "IndiaCode" or FOOTNOTE_LINE.match(l) or re.fullmatch(r"\d{1,3}", l):
+                continue
+            # page text breaks lines anywhere (one word a line in some PDFs): a new line only where a clause starts
+            if lines and not re.match(r"^(?:\(\w{1,4}\)|Explanation|Illustrations?|Provided|Exception|\d{1,2}\s?\[\s*\()", l):
+                lines[-1] += " " + l
+            else:
+                lines.append(l)
         if lines:
             new = Section(number=n, title=toc[n].strip("[]. "), lines=lines)
             prev = max((s for s in kept if sort_key(s.number) < sort_key(n)), key=lambda s: sort_key(s.number), default=None)

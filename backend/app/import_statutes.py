@@ -84,6 +84,8 @@ WATERMARK = re.compile(r"(?m)^[ \t]*IndiaCode[ \t]*\n|\bIndiaCode\b[ \t]?")  # p
 def clean_section(code: str, number: str, title: str, text_: str) -> tuple[str, str]:
     title = title or MARGIN_TITLES.get((code, number), "").rstrip(".")
     text_ = WATERMARK.sub("", text_ or "").strip()
+    if not title and (m := re.match(r"^([^\n—―(]{3,160}?)\.?\s*[—―]+\s*(?=\S)", text_)):  # "Hours for presentment—Presentment ..."
+        title, text_ = m.group(1).strip(" .“”\""), text_[m.end():]
     if re.search(r"GOVERNMENT OF INDIA PRESS|Legislative Counsel|CONTROLLER OF PUBLICATIONS", text_ or ""):
         text_ = GAZETTE_TAIL.sub("", text_).rstrip()
     return title, text_
