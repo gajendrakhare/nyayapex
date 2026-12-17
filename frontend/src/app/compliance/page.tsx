@@ -10,10 +10,10 @@ interface Report {
   status: FilingStatus; pages: number; body_font_size: number; body_font: string;
   annexures_found: string[]; defects: Defect[]; note: string;
 }
-interface LimitType { id: string; label: string; days: number | null; basis: string }
+interface LimitType { id: string; group?: string; label: string; period: string; basis?: string; start: string; copy: boolean }
 interface LimitRes {
   label: string; basis: string; last_date: string | null; status: string; steps: string[]; warnings: string[];
-  days_left?: number; delay_days?: number;
+  days_left?: number; delay_days?: number; condonation: { possible: boolean | null; text: string; outer_date?: string } | null;
 }
 
 export default function CompliancePage() {
@@ -107,11 +107,26 @@ function FormatCheck({ cases }: { cases: Case[] }) {
 
 function LimitationCalc({ cases }: { cases: Case[] }) {
   const [types, setTypes] = useState<LimitType[]>([]);
+  const [articles, setArticles] = useState<LimitType[] | null>(null);
+  const [mode, setMode] = useState<"common" | "schedule">("common");
+  const [q, setQ] = useState("");
   const [f, setF] = useState({ kind: "slp_judgment", order_date: "", copy_applied: "", copy_ready: "", filing_date: "", case_id: "" });
   const [res, setRes] = useState<LimitRes | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { api<LimitType[]>("/api/compliance/limitation/types").then(setTypes).catch(() => {}); }, []);
+
+  function pickSchedule() {
+    setMode("schedule"); setRes(null);
+    if (!articles) api<LimitType[]>("/api/compliance/limitation/articles").then((a) => { setArticles(a); if (a[0]) setF((x) => ({ ...x, kind: a[0].id })); }).catch((e) => setError(e.message));
+    else if (articles[0]) setF((x) => ({ ...x, kind: articles[0].id }));
+  }
+  function pickCommon() { setMode("common"); setRes(null); setF((x) => ({ ...x, kind: types[0]?.id ?? "slp_judgment" })); }
+
+  const groups = [...new Set(types.map((t) => t.group))];
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shownArticles = (articles ?? []).filter((a) => words.every((w) => a.label.toLowerCase().includes(w)));
+  const chosen = (mode === "common" ? types : articles ?? []).find((t) => t.id === f.kind);
 
   async function calc() {
     setError(null);
@@ -120,21 +135,49 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
     catch (e) { setError((e as Error).message); }
   }
 
-  const barred = res?.status === "TIME-BARRED";
+  const barred = res?.status === "TIME-BARRED" || res?.status === "BEYOND CONDONABLE LIMIT";
+  const c = res?.condonation;
   return (
     <div className="space-y-6">
       <Card title="Limitation calculator">
+        <div className="mb-3 inline-flex rounded-lg border border-line p-0.5 text-sm" role="tablist">
+          <button role="tab" aria-selected={mode === "common"} onClick={pickCommon} className={clsx("rounded-md px-3 py-1", mode === "common" ? "bg-surface-2 font-medium text-ink" : "text-ink-2")}>Courts &amp; tribunals</button>
+          <button role="tab" aria-selected={mode === "schedule"} onClick={pickSchedule} className={clsx("rounded-md px-3 py-1", mode === "schedule" ? "bg-surface-2 font-medium text-ink" : "text-ink-2")}>Any Article of the Schedule</button>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Label>Proceeding</Label>
-            <Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-              {types.map((t) => <option key={t.id} value={t.id}>{t.label}{t.days ? ` — ${t.days} days` : ""}</option>)}
-            </Select>
+            {mode === "common" ? (
+              <Select value={f.kind} onChange={(e) => { setF({ ...f, kind: e.target.value }); setRes(null); }}>
+                {groups.map((g) => (
+                  <optgroup key={g} label={g}>
+                    {types.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label} — {t.period}</option>)}
+                  </optgroup>
+                ))}
+              </Select>
+            ) : (
+              <>
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: specific performance, 116, ex parte, execution…" className="mb-2" />
+                <Select value={f.kind} onChange={(e) => { setF({ ...f, kind: e.target.value }); setRes(null); }} size={6}>
+                  {articles === null && <option>Loading the Schedule…</option>}
+                  {shownArticles.map((a) => <option key={a.id} value={a.id}>{a.label} — {a.period}</option>)}
+                </Select>
+              </>
+            )}
+            {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.period}{chosen.basis ? ` · ${chosen.basis}` : ""}</p>}
           </div>
-          <div><Label>Date of judgment / order</Label><Input type="date" value={f.order_date} onChange={(e) => setF({ ...f, order_date: e.target.value })} /></div>
+          <div>
+            <Label>{chosen?.start ? "Date the period runs from" : "Date of judgment / order"}</Label>
+            <Input type="date" value={f.order_date} onChange={(e) => setF({ ...f, order_date: e.target.value })} />
+            {chosen?.start && <p className="mt-1 text-xs text-muted">{chosen.start}</p>}
+          </div>
           <div><Label hint="default today">Intended filing date</Label><Input type="date" value={f.filing_date} onChange={(e) => setF({ ...f, filing_date: e.target.value })} /></div>
-          <div><Label hint="optional">Certified copy applied</Label><Input type="date" value={f.copy_applied} onChange={(e) => setF({ ...f, copy_applied: e.target.value })} /></div>
-          <div><Label hint="optional">Certified copy ready</Label><Input type="date" value={f.copy_ready} onChange={(e) => setF({ ...f, copy_ready: e.target.value })} /></div>
+          {(chosen?.copy ?? true) && (
+            <>
+              <div><Label hint="optional">Certified copy applied</Label><Input type="date" value={f.copy_applied} onChange={(e) => setF({ ...f, copy_applied: e.target.value })} /></div>
+              <div><Label hint="optional">Certified copy ready</Label><Input type="date" value={f.copy_ready} onChange={(e) => setF({ ...f, copy_ready: e.target.value })} /></div>
+            </>
+          )}
           <div className="sm:col-span-2">
             <Label hint="saves expiry date">Matter</Label>
             <Select value={f.case_id} onChange={(e) => setF({ ...f, case_id: e.target.value })}>
@@ -144,7 +187,7 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
           </div>
         </div>
         {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
-        <Button className="mt-4 w-full" onClick={calc} disabled={!f.order_date}><CalendarClock className="h-4 w-4" />Calculate</Button>
+        <Button className="mt-4 w-full" onClick={calc} disabled={!f.order_date || !chosen}><CalendarClock className="h-4 w-4" />Calculate</Button>
       </Card>
 
       {res && (
@@ -156,7 +199,7 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
               {res.status}{res.days_left != null && ` · ${res.days_left} day(s) left`}{res.delay_days != null && ` · delay of ${res.delay_days} day(s)`}
             </div>
           </div>
-          {barred && <div className="mt-3"><Alert tone="bad">An application for condonation of delay under Section 5 is required. Use the Drafting Assistant to prepare it.</Alert></div>}
+          {c && <div className="mt-3"><Alert tone={c.possible === false ? "bad" : "warn"}>{c.text}{c.possible && " Use the Drafting Assistant to prepare the application."}</Alert></div>}
           <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           <p className="mt-3 text-xs text-muted">Basis: {res.basis}</p>

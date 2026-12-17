@@ -155,8 +155,8 @@ def build() -> Path:
     ], [6.0, 10.5, 3.4])
 
     doc.h1("C. Limitation periods (Limitation calculator)")
-    rows = [(p["label"], f"{p['days']} days" if p["days"] else "No fixed period", p["basis"], "limitation.py")
-            for p in limitation.PERIODS.values()]
+    rows = [(p["label"], limitation.period_text(p), p["basis"], "limitation.py")
+            for p in limitation.PERIODS.values() if p["group"] == limitation.SC]
     rows += [
         ("Day of the order", "Excluded from the count", "Limitation Act s. 12(1)", "limitation.py"),
         ("Time to obtain certified copy", "Excluded: from date applied to date ready, both days counted", "Limitation Act s. 12(2)", "limitation.py"),

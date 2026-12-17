@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import member, require_types
 from ..db import get_db
-from ..models import AuditEvent, Case, Document, UsageLog, User
+from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
 from ..services import ai_log, articles, district_formats, limitation, llm
 from ..services.format_check import check_pdf
 from ..services.lint import lint
@@ -250,13 +250,34 @@ class LimitationIn(BaseModel):
 
 @router.get("/compliance/limitation/types")
 def limitation_types(_: User = Depends(professional)):
-    return [{"id": k, **v} for k, v in limitation.PERIODS.items()]
+    return [{"id": k, "group": v["group"], "label": v["label"], "period": limitation.period_text(v), "basis": v["basis"],
+             "start": v["start"], "copy": v["copy"]} for k, v in limitation.PERIODS.items()]
+
+
+def _schedule(db: Session) -> list[dict]:
+    """Every Article of the Limitation Act's Schedule in the Bare Acts library, one entry per period."""
+    rows = db.query(StatuteSection.number, StatuteSection.text, StatuteSection.chapter_title) \
+        .join(Statute, Statute.id == StatuteSection.statute_id) \
+        .filter(Statute.code == "LIM", StatuteSection.number.like("ART%")).order_by(StatuteSection.sort_key).all()
+    return limitation.schedule_rows([(n, t, c or "") for n, t, c in rows])
+
+
+@router.get("/compliance/limitation/articles")
+def limitation_articles(_: User = Depends(professional), db: Session = Depends(get_db)):
+    return [{"id": r["id"], "label": r["label"], "period": limitation.period_text(r), "start": r["start"],
+             "division": r["division"], "copy": limitation.article_rule(r)["copy"]} for r in _schedule(db)]
 
 
 @router.post("/compliance/limitation")
 def limitation_calc(body: LimitationIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+    rule = None
+    if body.kind.startswith("art:"):
+        row = next((r for r in _schedule(db) if r["id"] == body.kind), None)
+        if not row:
+            raise HTTPException(400, "Unknown Article of the Limitation Act's Schedule.")
+        rule = limitation.article_rule(row)
     try:
-        res = limitation.calculate(body.kind, body.order_date, body.copy_applied, body.copy_ready, body.filing_date)
+        res = limitation.calculate(body.kind, body.order_date, body.copy_applied, body.copy_ready, body.filing_date, rule=rule)
     except ValueError as e:
         raise HTTPException(400, str(e))
     if body.case_id and res.get("last_date") and (c := db.get(Case, body.case_id)) and c.workspace_id == user.workspace_id:
