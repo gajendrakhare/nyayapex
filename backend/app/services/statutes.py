@@ -217,6 +217,124 @@ def _lines(doc: pymupdf.Document, smart: bool = False):
                 yield pno, x, y, size, bold, text
 
 
+ARRANGEMENT_ENTRY = re.compile(r"^\s*(\d{1,3})\s*-?\s*([A-Z]{0,3})\s*\.\s*(.*)$")
+ACT_BODY_START = re.compile(r"^\s*(?:ACT\s+NO\.|BE it enacted|WHEREAS\b|An Act to\b|\[\s*\d{1,2}(?:st|nd|rd|th)\s+\w+,?\s+\d{4}\s*\])", re.I)
+
+
+def arrangement(data: bytes) -> dict[str, str]:
+    """The "ARRANGEMENT OF SECTIONS" printed at the head of an India Code PDF: {section number: title}.
+    India Code prints State amendments as footnotes in the text of a Central Act ("[Vide Tripura Act 4 of 2019]" adding
+    "382B. Snatching" to the IPC); only numbers in this list are sections of the Act itself. Empty if there is no list."""
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    out: dict[str, str] = {}
+    inside, last = False, None
+    for page in doc:
+        for line in page.get_text("text").splitlines():
+            t = " ".join(line.split())
+            if not inside:
+                inside = "ARRANGEMENT OF SECTIONS" in t.upper()
+                continue
+            if out and ACT_BODY_START.match(t):
+                return out
+            m = ARRANGEMENT_ENTRY.match(t)
+            if m and t != "IndiaCode":
+                last = m.group(1) + m.group(2)
+                out.setdefault(last, m.group(3).strip())
+            elif last and t and not re.match(r"^(?:CHAPTER|PART|SECTIONS?|IndiaCode|\d{1,3})$", t, re.I) and not t.isupper():
+                if not out[last].rstrip().endswith("."):  # a title running onto the next line
+                    out[last] = f"{out[last]} {t}".strip()
+    return out
+
+
+def _plain(t: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", (t or "").lower()))
+
+
+def fit_to_arrangement(data: bytes, sections: list[Section]) -> tuple[list[Section], list[str], list[str]]:
+    """Make the sections of an India Code PDF agree with its Arrangement of Sections:
+    - numbers not in the arrangement are dropped (State amendments printed as footnotes);
+    - a number fused with a footnote mark ("1145." for 145, "117." for 17) is read back from the arrangement title;
+    - of two copies of a number, the one whose title matches the arrangement is kept;
+    - a section the layout reader ran into the one before it, or missed, is cut out of the page text by its title;
+    - an empty title is taken from the arrangement.
+    Returns (sections, dropped numbers, numbers still missing). Unchanged when the PDF has no arrangement."""
+    toc = arrangement(data)
+    if len(toc) < 10:
+        return sections, [], []
+    score = lambda s, n: SequenceMatcher(None, _plain(s.title), _plain(toc[n])).ratio()  # noqa: E731
+    best: dict[str, Section] = {}
+    for s in sections:
+        if s.number in toc and (s.number not in best or score(s, s.number) > score(best[s.number], s.number)):
+            best[s.number] = s
+    for s in sections:  # footnote mark fused to the number
+        if best.get(s.number) is s:
+            continue
+        for k in (1, 2):
+            n = s.number[k:]
+            if n in toc and n not in best and s.title and score(s, n) > 0.8:
+                s.number = n
+                best[n] = s
+                break
+    dropped = sorted({s.number for s in sections if s.number not in toc}, key=sort_key)
+    kept = [s for s in sections if best.get(s.number) is s]
+    gone = re.compile(r"\b(?:repealed|omitted)\b", re.I)
+    missing = [n for n in toc if n not in best and not gone.search(toc[n])]
+    full = None
+    for n in missing:
+        words = re.findall(r"\w+", toc[n])[:4]
+        if not words:
+            continue
+        head = re.compile(r"(?m)^[^\w\n]{0,4}(?:\d{1,2}\s?\[?)?" + re.escape(n) + r"\s*\.?\W*" + r"\W*".join(map(re.escape, words)))  # IPC prints "1[17 “Government”"
+        cut = None
+        for s in kept:  # run into the text of the section before it
+            for i, line in enumerate(s.lines):
+                if head.match(line):
+                    cut = (s, i)
+                    break
+            if cut:
+                break
+        if cut:
+            s, i = cut
+            first = re.split(r"\.?\s*[—–]{1,2}\s*", s.lines[i], maxsplit=1)
+            new = Section(number=n, title=toc[n].strip("[]. "), chapter=s.chapter, chapter_title=s.chapter_title, page=s.page,
+                          lines=([first[1]] if len(first) > 1 and first[1].strip() else []) + s.lines[i + 1:])
+            s.lines = s.lines[:i]
+            kept.insert(kept.index(s) + 1, new)
+            best[n] = new
+            continue
+        if full is None:  # missed by the layout reader: take it from the page text, up to the next section in the list
+            doc = pymupdf.open(stream=data, filetype="pdf")
+            full = "\n".join(p.get_text("text") for p in doc)
+            body = [m.start() for m in re.finditer(r"(?m)^\s*(?:ACT NO\.|BE it enacted|WHEREAS)", full)]
+            full = full[body[0]:] if body else ""
+        m = head.search(full)
+        if not m:
+            continue
+        order = list(toc)
+        nxt = None
+        for later in order[order.index(n) + 1:]:
+            mm = re.compile(r"(?m)^[^\w\n]{0,4}(?:\d{1,2}\s?\[?)?" + re.escape(later) + r"\s*\.").search(full, m.end())
+            if mm:
+                nxt = mm.start()
+                break
+        chunk = full[m.start():nxt]
+        body_text = re.split(r"\.?\s*[—–]{1,2}\s*", chunk, maxsplit=1)
+        lines = [l.strip() for l in (body_text[1] if len(body_text) > 1 else "").splitlines()]
+        lines = [l for l in lines if l and l != "IndiaCode" and not FOOTNOTE_LINE.match(l) and not re.fullmatch(r"\d{1,3}", l)]
+        if lines:
+            new = Section(number=n, title=toc[n].strip("[]. "), lines=lines)
+            prev = max((s for s in kept if sort_key(s.number) < sort_key(n)), key=lambda s: sort_key(s.number), default=None)
+            if prev:
+                new.chapter, new.chapter_title, new.page = prev.chapter, prev.chapter_title, prev.page
+            kept.insert(kept.index(prev) + 1 if prev else 0, new)
+            best[n] = new
+    for s in kept:
+        if not s.title:
+            s.title = toc[s.number].strip("[]. ")[:400]
+    still = [n for n in toc if n not in best and not gone.search(toc[n])]
+    return kept, dropped, still
+
+
 def parse_act_pdf(data: bytes, smart: bool = False) -> list[Section]:
     """Split an Act (Gazette or India Code layout) into sections. Gazette PDFs carry the section title as a marginal
     note on the right; India Code PDFs carry it inline before '.—'. smart: see _lines()."""
@@ -232,6 +350,7 @@ def parse_act_pdf(data: bytes, smart: bool = False) -> list[Section]:
     last_num = 0
     sizes = [round(r[3]) for r in rows]
     body_size = max(set(sizes), key=sizes.count) if sizes else 10
+    in_illus, footnote_page = False, -1  # India Code prints Illustrations in the small type of its footnotes
 
     for pno, x, y, size, bold, text in rows:
         if not started:
@@ -252,8 +371,15 @@ def parse_act_pdf(data: bytes, smart: bool = False) -> list[Section]:
                 notes.append([pno, y, y, text])
             continue
         if smart:
-            if size < body_size - 1.2:  # amendment footnotes at the foot of the page (India Code)
-                continue
+            if size < body_size - 1.2:  # amendment footnotes at the foot of the page (India Code) ...
+                if re.match(r"^Illustrations?\.?$", text):
+                    in_illus = True
+                elif re.match(r"^\d{1,2}\.\s", text) or FOOTNOTE_LINE.match(text):
+                    footnote_page = pno  # the rest of this page's small type is footnotes
+                    continue
+                if not in_illus or pno == footnote_page:
+                    continue
+                # ... but the small type after "Illustrations", above the footnotes, is the section's illustrations
             if FOOTNOTE_LINE.match(text):  # footnotes printed at body size ("3. Subs. by Act 31 of 2001, s. 4 ...")
                 continue
             text = re.sub(r"^((?:\d{1,2}\s?\[)*)(\d{1,3})-([A-Z]{1,3})\.", r"\1\2\3.", text)  # "1[25-O." -> "1[25O."
@@ -265,8 +391,10 @@ def parse_act_pdf(data: bytes, smart: bool = False) -> list[Section]:
             chapter_title, want_title = text.title(), False
             continue
         want_title = False
+        if re.match(r"^Illustrations?\.?$", text):
+            in_illus = True
         m = SECTION_START.match(text)
-        if m and (bold or x < body_x + 30):
+        if m and (bold or x < body_x + 30) and size >= body_size - 1.2:
             n = int(re.match(r"\d+", m[1])[0])
             # India Code: a block of repealed sections leaves a jump (CPC 67 -> 73, Contract Act 75 -> 124); accept it
             # only for a line shaped like a section start ("73. Title.—text") in the body margin
@@ -281,6 +409,7 @@ def parse_act_pdf(data: bytes, smart: bool = False) -> list[Section]:
                 sec.lines.append(rest)
                 sec._y = (pno, y)  # type: ignore[attr-defined]
                 sections.append(sec)
+                in_illus = False
                 continue
         if sections:
             indent = x > body_x + 15

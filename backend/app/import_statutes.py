@@ -34,9 +34,11 @@ SOURCES = {
              "https://prsindia.org/files/bills_acts/acts_parliament/2023/The Bharatiya Nagarik Suraksha Sanhita, 2023.pdf"),
     "BSA": ("As enacted - Gazette of India, 25.12.2023", "Gazette of India (copy hosted by PRS Legislative Research)",
             "https://prsindia.org/files/bills_acts/acts_parliament/2023/The Bharatiya Sakshya Bill, 2023.pdf"),
-    "IPC": ("As in India Code (repealed w.e.f. 01.07.2024, with savings)", "India Code", "https://www.indiacode.nic.in/"),
+    "IPC": ("As in India Code (repealed w.e.f. 01.07.2024, with savings)", "India Code", "https://indiacode.gov.in/handle/123456789/488475"),
     "CRPC": ("As in India Code (repealed w.e.f. 01.07.2024, with savings)", "India Code", "https://www.indiacode.nic.in/"),
-    "IEA": ("As in India Code (repealed w.e.f. 01.07.2024, with savings)", "India Code", "https://www.indiacode.nic.in/"),
+    "IEA": ("As in India Code (repealed w.e.f. 01.07.2024, with savings)", "India Code", "https://indiacode.gov.in/handle/123456789/488783"),
+    "EPFA": ("As in India Code (repealed w.e.f. 21.11.2025 by the Code on Social Security, 2020, with savings)", "India Code",
+             "https://indiacode.gov.in/handle/123456789/620181"),
     "COI": ("As published by the Legislative Department", "Legislative Department, Ministry of Law and Justice",
             "https://legislative.gov.in/constitution-of-india/"),
 }
@@ -76,8 +78,12 @@ MARGIN_TITLES = {
 GAZETTE_TAIL = re.compile(r"\n\s*[—–-]{3,}\s*\n[\s\S]*$")
 
 
+WATERMARK = re.compile(r"(?m)^[ \t]*IndiaCode[ \t]*\n|\bIndiaCode\b[ \t]?")  # printed across every page of India Code PDFs
+
+
 def clean_section(code: str, number: str, title: str, text_: str) -> tuple[str, str]:
     title = title or MARGIN_TITLES.get((code, number), "").rstrip(".")
+    text_ = WATERMARK.sub("", text_ or "").strip()
     if re.search(r"GOVERNMENT OF INDIA PRESS|Legislative Counsel|CONTROLLER OF PUBLICATIONS", text_ or ""):
         text_ = GAZETTE_TAIL.sub("", text_).rstrip()
     return title, text_
@@ -92,6 +98,13 @@ def import_act(db, code: str, path: Path) -> int:
     if len(sections) < 10:
         print(f"  {code}: only {len(sections)} sections recognised - layout not supported yet, skipped")
         return 0
+    if code not in ("BNS", "BNSS", "BSA", "COI", "CPCO"):  # India Code layout: agree with the Act's own list of sections
+        sections, dropped, missing = S.fit_to_arrangement(data, sections)
+        if dropped:
+            print(f"  {code}: left out {len(dropped)} numbers not in the Arrangement of Sections "
+                  f"(State amendments printed as footnotes): {' '.join(dropped[:20])}")
+        if missing:
+            print(f"  {code}: in the Arrangement of Sections but not found in the text: {' '.join(missing)}")
     version, source_name, url = source_of(code)
     st = db.query(Statute).filter(Statute.code == code).first() or Statute(code=code)
     st.title, st.act_no = S.CATALOGUE[code]["title"], S.CATALOGUE[code]["act"].split(" · ")[0][:40]

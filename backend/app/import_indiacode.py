@@ -7,6 +7,7 @@ marked as printed) and the amendment footnotes. This reads those records, so no 
     python -m app.import_indiacode                      # every catalogue act not yet in the library
     python -m app.import_indiacode LIM HMA MRCA         # only these
     python -m app.import_indiacode LIM --force          # re-import an act already in the library
+    python -m app.import_indiacode --repealed           # IPC, Evidence Act, EPF Act from India Code's repealed-Acts PDFs
 
 Matching is strict: an act is imported only when India Code has an Act record with the same title (ignoring case,
 "The" and punctuation) for the right government (CENTRAL, or the State the catalogue names). Anything else is reported
@@ -37,6 +38,15 @@ STATE_NAMES = {"DL": "Delhi", "UP": "Uttar Pradesh", "HR": "Haryana", "UK": "Utt
                "GJ": "Gujarat", "MP": "Madhya Pradesh", "MH": "Maharashtra", "GA": "Goa"}
 
 # India Code title where it differs from the catalogue title (catalogue titles carry notes such as "(as applicable in ...)")
+# Acts the catalogue lists for several States whose text India Code keeps as one Central record (imported from it)
+CENTRAL_RECORD = {"BAACCA"}
+
+# Repealed Acts India Code no longer lists as Acts: it keeps the last updated text as a PDF in its repealed-Acts records,
+# with an Arrangement of Sections. Checked 17.12.2026: these are the updated texts (amendment footnotes, State amendments
+# marked). The Code of Criminal Procedure record (1974-2.pdf) is the 1974 Gazette as enacted and the old labour Acts'
+# records are Gazette scans as enacted - not used.
+REPEALED_PDFS = {"IPC": "123456789/488475", "IEA": "123456789/488783", "EPFA": "123456789/620181"}
+
 TITLE_OVERRIDES: dict[str, str] = {
     "BRA": "The Bombay Rents, Hotel and Lodging House Rates Control Act, 1947",
     "BLRC": "The Gujarat Land Revenue Code, 1879",
@@ -152,7 +162,9 @@ def targets(catalogue: dict, only: list[str]) -> list[tuple[str, str, str]]:
         if only and code not in only:
             continue
         states = info.get("states") or []
-        if info.get("area") == "state":
+        if info.get("area") == "state" and code in CENTRAL_RECORD:
+            gov = "CENTRAL"
+        elif info.get("area") == "state":
             if len(states) != 1:
                 continue
             gov = STATE_NAMES.get(states[0])
@@ -253,12 +265,55 @@ def write(db, S, code: str, built: dict) -> int:
     return len(rows)
 
 
+def fetch_repealed(code: str, raw_dir) -> bytes:
+    """The PDF of a repealed Act's India Code record (REPEALED_PDFS), saved as raw/<CODE>.pdf for import_statutes."""
+    handle = REPEALED_PDFS[code]
+    objs = [o["_embedded"]["indexableObject"] for o in _search(f'handle:"{handle}"', size=5)["_embedded"]["objects"]]
+    item = next(o for o in objs if o.get("handle") == handle)
+    time.sleep(PAUSE_S)
+    for bd in _get(f"/core/items/{item['uuid']}/bundles")["_embedded"]["bundles"]:
+        if bd["name"] == "ORIGINAL":
+            b = _get(bd["_links"]["bitstreams"]["href"])["_embedded"]["bitstreams"][0]
+            req = urllib.request.Request(b["_links"]["content"]["href"], headers={**UA, "Accept": "application/pdf"})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                data = r.read()
+            if not data.startswith(b"%PDF"):
+                raise RuntimeError(f"{code}: India Code did not return a PDF")
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            (raw_dir / f"{code}.pdf").write_bytes(data)
+            return data
+    raise RuntimeError(f"{code}: no PDF on India Code record {handle}")
+
+
+def import_repealed(only: list[str], dry_run: bool) -> None:
+    from . import import_statutes as I
+    from .services import statutes as S
+
+    for code in [c for c in REPEALED_PDFS if not only or c in only]:
+        f = I.RAW / f"{code}.pdf"
+        data = f.read_bytes() if f.exists() else fetch_repealed(code, I.RAW)
+        secs, dropped, missing = S.fit_to_arrangement(data, S.parse_act_pdf(data, smart=True))
+        print(f"  {code}: {len(secs)} sections; left out (State amendments): {' '.join(dropped) or '-'}; "
+              f"not found: {' '.join(missing) or '-'}", flush=True)
+        if not dry_run:
+            db = I.SessionLocal()
+            I.prepare_database()
+            I.import_act(db, code, f)
+            for old, new in [*I.LABOUR_MAP, ("IEA", "BSA")]:
+                if code in (old, new):
+                    I.auto_map(db, old, new)
+            db.close()
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("codes", nargs="*", help="catalogue codes (default: every act not yet in the library)")
     p.add_argument("--dry-run", action="store_true", help="fetch and report; write nothing")
     p.add_argument("--force", action="store_true", help="re-import acts already in the library")
+    p.add_argument("--repealed", action="store_true", help="import the repealed Acts in REPEALED_PDFS from their PDFs")
     a = p.parse_args(argv)
+    if a.repealed:
+        return import_repealed([c.upper() for c in a.codes], a.dry_run)
 
     from .services import statutes as S
 
