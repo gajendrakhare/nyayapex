@@ -31,7 +31,7 @@ def _download(client: httpx.Client, year: int, row: dict):
         return row, None, str(e)
 
 
-def run(year_from: int, year_to: int, limit: int | None, workers: int, embed: bool = True) -> None:
+def run(year_from: int, year_to: int, limit: int | None, workers: int, embed: bool = True) -> dict:
     prepare_database()
     if not IS_PG:
         print("WARNING: DATABASE_URL is SQLite - fine for a small test, use PostgreSQL for the real corpus.")
@@ -84,6 +84,7 @@ def run(year_from: int, year_to: int, limit: int | None, workers: int, embed: bo
         db.close()
     mins = (time.time() - started) / 60
     print(f"\nImported {done} judgments, {failed} failed, in {mins:.1f} min.")
+    return {"imported": done, "failed": failed, "minutes": round(mins, 1)}
 
 
 def main(argv: list[str]) -> None:

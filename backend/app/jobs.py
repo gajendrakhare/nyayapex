@@ -3,6 +3,7 @@
     python -m app.jobs causelist    # read new Supreme Court cause lists, match matters, notify
     python -m app.jobs reminders    # evening reminders: tomorrow's hearings, limitation, tasks due (once a day)
     python -m app.jobs citegraph    # rebuild the judgment citation graph (once a day, after 10 pm; ~15 s)
+    python -m app.jobs corpus       # new Supreme Court judgments from the open dataset (Sundays after 8 pm, before the graph)
     python -m app.jobs all
 """
 
@@ -18,6 +19,8 @@ from .models import Case, JobRun, Task, User
 from .services import access, causelist, notify
 
 REMINDER_HOUR_IST = 17  # evening reminders go out on the first run after 5 pm
+CORPUS_WEEKDAY, CORPUS_HOUR_IST = 6, 20  # Sunday evening, so that night's citation-graph rebuild links the new judgments
+CORPUS_LIMIT = 400  # judgments per weekly run (about 15 minutes); the rest come the next week
 LIMITATION_WARN_DAYS = (7, 3, 1, 0)
 
 
@@ -73,7 +76,14 @@ def main(argv: list[str]) -> None:
             out["causelist"] = causelist.sync(db)
         if what in ("reminders", "all"):
             out["reminders"] = reminders(db, force="--force" in argv)
-        if what == "citegraph" or (what == "all" and datetime.now(causelist.IST).hour >= 22 and _once_today(db, "citegraph")):
+        now = datetime.now(causelist.IST)
+        if what == "corpus" or (what == "all" and now.weekday() == CORPUS_WEEKDAY and now.hour >= CORPUS_HOUR_IST
+                                and _once_today(db, "corpus")):
+            from . import import_corpus
+
+            # this year and last: the dataset adds judgments in batches, some months after they are delivered
+            out["corpus"] = import_corpus.run(now.year - 1, now.year, CORPUS_LIMIT, workers=3)
+        if what == "citegraph" or (what == "all" and now.hour >= 22 and _once_today(db, "citegraph")):
             from . import citegraph
 
             out["citegraph"] = {k: v for k, v in citegraph.build().items() if k != "top"}
