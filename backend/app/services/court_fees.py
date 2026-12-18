@@ -1,10 +1,11 @@
-"""Court-fee calculator for tribunals and special forums - pure arithmetic, zero tokens.
+"""Court-fee calculator for tribunals, special forums and State civil courts - pure arithmetic, zero tokens.
 
 Every entry names the rule it comes from. "verified" says whether the figure was read from the official text (India Code,
 the Gazette, IBBI) when it was added; the rest are marked for the advocate to check before filing. Fees change by
 notification, so the result always shows its basis.
 
-State court fees for suits and appeals in civil courts (each State's Court-fees Act) are not covered yet.
+State court fees: the ad valorem scale (Schedule I, Article 1: plaint, memorandum of appeal, cross-objection) of the
+States whose current Act was read from India Code: Gujarat and Maharashtra. Other States are not covered yet.
 """
 
 import math
@@ -20,6 +21,9 @@ SIE_RULE = "Security Interest (Enforcement) Rules, 2002, r. 13 (as amended)"
 IBC_RULE = "Insolvency and Bankruptcy (Application to Adjudicating Authority) Rules, 2016, Schedule (IBBI text, amended up to 19.03.2019)"
 NCLT_RULE = "National Company Law Tribunal Rules, 2016, Schedule of Fees"
 NCLAT_RULE = "National Company Law Appellate Tribunal Rules, 2016, Schedule of Fees"
+GJ_RULE = ("Gujarat Court-fees Act, 2004, Schedule I, Art. 1 (India Code text as amended up to Guj. 14 of 2016, "
+           "file dated 21.02.2024)")
+MH_RULE = "Maharashtra Court-fees Act, 1959, Schedule I, Art. 1 (substituted by Mah. 18 of 2002)"
 CON_RULE = "Consumer Protection (Consumer Disputes Redressal Commissions) Rules, 2020, r. 7(2) (table substituted by G.S.R. 606(E), 17.08.2023)"
 
 
@@ -29,6 +33,11 @@ def F(group: str, label: str, basis: str, calc: str, amount: int = 0, input_labe
     return {"group": group, "label": label, "basis": basis, "calc": calc, "amount": amount, "input": input_label,
             "verified": verified, "note": note}
 
+
+GJ, MH = "State court fees: Gujarat", "State court fees: Maharashtra"
+VALUE = "Amount or value of the subject matter in dispute (Rs)"
+STATE_NOTE = ("Ad valorem scale only. How the suit is valued (Suits Valuation Act, the Act's own valuation sections) "
+              "decides the value to enter; fixed fees (Schedule II) and other Articles are not covered.")
 
 NCLT_NOTE = ("Fees as notified in 2016. Amendments since (2019: s. 441 entry omitted; 2020: s. 230(12) takeover application, "
              "Rs 5,000) change some entries: check the current Schedule before filing.")
@@ -84,6 +93,20 @@ FEES: dict[str, dict] = {
     "nclt_other": F(NCL, "Any other application under the Companies Act not listed in the Schedule", NCLT_RULE, "fixed",
                     1000, note=NCLT_NOTE),
     "nclat_421": F(NCL, "Appeal to the NCLAT under the Companies Act (s. 421)", NCLAT_RULE, "fixed", 5000),
+    # ---- State civil courts
+    "gj_plaint": F(GJ, "Plaint, memorandum of appeal or cross-objection (Art. 1)", GJ_RULE, "gj", input_label=VALUE,
+                   note=STATE_NOTE),
+    "gj_possession_s6": F(GJ, "Plaint for possession under s. 6, Specific Relief Act (Art. 2: half the scale)", GJ_RULE,
+                          "gj_half", input_label=VALUE, note=STATE_NOTE),
+    "gj_review_early": F(GJ, "Review application before the 90th day from the decree (Art. 9: half the scale)", GJ_RULE,
+                         "gj_half", input_label=VALUE),
+    "mh_plaint": F(MH, "Plaint, memorandum of appeal or cross-objection (Art. 1)", MH_RULE, "mh", input_label=VALUE,
+                   note=STATE_NOTE),
+    "mh_possession_s6": F(MH, "Plaint for possession under s. 6, Specific Relief Act (Art. 2: half the scale)", MH_RULE,
+                          "mh_half", input_label=VALUE, note=STATE_NOTE),
+    "mh_arbitral_award": F(MH, "Petition to set aside an arbitral award (Arbitration Act, 1996) (Art. 3A: half the scale)",
+                           "Maharashtra Court-fees Act, 1959, Schedule I, Art. 3A (inserted by Mah. 9 of 2010)", "mh_half",
+                           input_label="Amount or value of the award sought to be set aside (Rs)"),
     # ---- Other tribunals (not read from the official text: check)
     "ngt_no_comp": F(OTH, "NGT application or appeal, no compensation claimed",
                      "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12", "fixed", 1000, verified=False),
@@ -186,7 +209,49 @@ def calc_itat(i: float) -> tuple[int, list[str]]:
     return fee, [f"Assessed income above Rs 2 lakh: 1% = {_rs(i / 100)}, maximum Rs 10,000 → {_rs(fee)}."]
 
 
-CALCS = {"consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
+# State ad valorem scales: fee up to the first limit, then (up to, per, fee) bands, and the maximum
+SCALES = {
+    "gj": {"name": "Gujarat", "first": (100, 20), "max": 75000,
+           "bands": [(1000, 10, 2), (10000, 100, 20), (LAKH, 1000, 120), (None, 10000, 200)]},
+    "mh": {"name": "Maharashtra", "first": (1000, 200), "max": 300000,
+           "bands": [(5000, 100, 12), (10000, 100, 15), (20000, 500, 75), (30000, 1000, 100), (50000, 2000, 100),
+                     (LAKH, 5000, 150), (11 * LAKH, 10000, 200), (None, LAKH, 1200)]},
+}
+
+
+def scale_fee(key: str, v: float) -> tuple[int, list[str]]:
+    sc = SCALES[key]
+    first, fee = sc["first"]
+    steps = [f"Up to {_rs(first)}: {_rs(fee)}."]
+    lo = first
+    for upto, per, rate in sc["bands"]:
+        if v <= lo:
+            break
+        top = v if upto is None else min(v, upto)
+        n = math.ceil((top - lo) / per - 1e-9)
+        fee += n * rate
+        steps.append(f"{_rs(lo)} to {_rs(top)}: {n} × {_rs(rate)} (for every {_rs(per)} or part) = {_rs(n * rate)}.")
+        if upto is None:
+            break
+        lo = upto
+    if fee > sc["max"]:
+        steps.append(f"Total {_rs(fee)} is above the maximum: {_rs(sc['max'])}.")
+        fee = sc["max"]
+    else:
+        steps.append(f"Total: {_rs(fee)} (maximum {_rs(sc['max'])}).")
+    return fee, steps
+
+
+def half_scale(key: str):
+    def calc(v: float) -> tuple[int, list[str]]:
+        full, steps = scale_fee(key, v)
+        half = math.ceil(full / 2)
+        return half, steps + [f"Half of {_rs(full)} = {_rs(half)}."]
+    return calc
+
+
+CALCS = {"gj": lambda v: scale_fee("gj", v), "mh": lambda v: scale_fee("mh", v), "gj_half": half_scale("gj"),
+         "mh_half": half_scale("mh"), "consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
          "sie_other": calc_sie_other, "half": calc_half, "ngt": calc_ngt, "itat": calc_itat}
 
 
