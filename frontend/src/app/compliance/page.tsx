@@ -262,7 +262,7 @@ function CourtFeeCalc() {
         </div>
         {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
         <Button className="mt-4 w-full" onClick={calc} disabled={!chosen || (!!chosen.input && amount === "")}><Calculator className="h-4 w-4" />Calculate fee</Button>
-        <p className="mt-3 text-xs text-muted">State court fees: Gujarat and Maharashtra (ad valorem scale). Other States are not covered yet.</p>
+        <p className="mt-3 text-xs text-muted">State court fees: Gujarat, Maharashtra and Haryana (ad valorem scale). Other States are not covered yet.</p>
       </Card>
 
       {res && (

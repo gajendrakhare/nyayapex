@@ -5,7 +5,8 @@ the Gazette, IBBI) when it was added; the rest are marked for the advocate to ch
 notification, so the result always shows its basis.
 
 State court fees: the ad valorem scale (Schedule I, Article 1: plaint, memorandum of appeal, cross-objection) of the
-States whose current Act was read from India Code: Gujarat and Maharashtra. Other States are not covered yet.
+States whose current scale was read from an official text: Gujarat and Maharashtra (India Code), Haryana (the table of
+Haryana Act 16 of 2009 as published by a Haryana district court). Other States are not covered yet.
 """
 
 import math
@@ -23,6 +24,8 @@ NCLT_RULE = "National Company Law Tribunal Rules, 2016, Schedule of Fees"
 NCLAT_RULE = "National Company Law Appellate Tribunal Rules, 2016, Schedule of Fees"
 GJ_RULE = ("Gujarat Court-fees Act, 2004, Schedule I, Art. 1 (India Code text as amended up to Guj. 14 of 2016, "
            "file dated 21.02.2024)")
+HR_RULE = ("Court-fees Act, 1870, Schedule I, table substituted for Haryana by the Court Fees (Haryana Amendment) Act, "
+           "2009 (Act 16 of 2009, Gazette 10.09.2009)")
 MH_RULE = "Maharashtra Court-fees Act, 1959, Schedule I, Art. 1 (substituted by Mah. 18 of 2002)"
 CON_RULE = "Consumer Protection (Consumer Disputes Redressal Commissions) Rules, 2020, r. 7(2) (table substituted by G.S.R. 606(E), 17.08.2023)"
 
@@ -34,7 +37,7 @@ def F(group: str, label: str, basis: str, calc: str, amount: int = 0, input_labe
             "verified": verified, "note": note}
 
 
-GJ, MH = "State court fees: Gujarat", "State court fees: Maharashtra"
+GJ, MH, HR = "State court fees: Gujarat", "State court fees: Maharashtra", "State court fees: Haryana"
 VALUE = "Amount or value of the subject matter in dispute (Rs)"
 STATE_NOTE = ("Ad valorem scale only. How the suit is valued (Suits Valuation Act, the Act's own valuation sections) "
               "decides the value to enter; fixed fees (Schedule II) and other Articles are not covered.")
@@ -100,6 +103,8 @@ FEES: dict[str, dict] = {
                           "gj_half", input_label=VALUE, note=STATE_NOTE),
     "gj_review_early": F(GJ, "Review application before the 90th day from the decree (Art. 9: half the scale)", GJ_RULE,
                          "gj_half", input_label=VALUE),
+    "hr_plaint": F(HR, "Plaint or memorandum of appeal (ad valorem table)", HR_RULE, "hr", input_label=VALUE,
+                   note=STATE_NOTE + " The fee is rounded up to the next rupee."),
     "mh_plaint": F(MH, "Plaint, memorandum of appeal or cross-objection (Art. 1)", MH_RULE, "mh", input_label=VALUE,
                    note=STATE_NOTE),
     "mh_possession_s6": F(MH, "Plaint for possession under s. 6, Specific Relief Act (Art. 2: half the scale)", MH_RULE,
@@ -242,6 +247,37 @@ def scale_fee(key: str, v: float) -> tuple[int, list[str]]:
     return fee, steps
 
 
+# Haryana (Act 16 of 2009): (above, up to, base fee, per cent of the amount above "above"). Bases as printed: the
+# printed Rs 1,38,000 at Rs 30 lakh is Rs 800 below what the lower bands add up to, and the next base (Rs 1,76,300)
+# continues from the higher figure. The Rs 60-75 lakh band is not in the published chart: it is the 0.5% that joins
+# Rs 1,98,800 at Rs 60 lakh to the Rs 2,06,300 the Act states at Rs 75 lakh.
+HR_BANDS = [(0, 15000, 0, 2.5), (15000, 27000, 375, 3.5), (27000, 39000, 795, 4.5), (39000, 51000, 1335, 5.5),
+            (51000, 63000, 1995, 6.5), (63000, 75000, 2775, 7.5), (75000, 5 * LAKH, 3675, 6.5),
+            (5 * LAKH, 10 * LAKH, 31300, 5.5), (10 * LAKH, 20 * LAKH, 58800, 4.5), (20 * LAKH, 30 * LAKH, 103800, 3.5),
+            (30 * LAKH, 45 * LAKH, 138000, 2.5), (45 * LAKH, 60 * LAKH, 176300, 1.5), (60 * LAKH, 75 * LAKH, 198800, 0.5)]
+
+
+def calc_hr(v: float) -> tuple[int, list[str]]:
+    if v > 75 * LAKH:
+        parts = math.ceil((v - 75 * LAKH) / 500 - 1e-9)
+        fee = 206300 + 25 * parts
+        return fee, [f"Above Rs 75 lakh: Rs 2,06,300 + Rs 25 for each Rs 500 or part above Rs 75 lakh ({parts}) = {_rs(fee)}.",
+                     "Check: as printed in the Act on India Code, this is 5% above Rs 75 lakh after a 0.5% band below it. "
+                     "Confirm the figure with the Registry before filing."]
+    for lo, hi, base, pct in HR_BANDS:
+        if v <= hi:
+            fee = math.ceil(base + (v - lo) * pct / 100 - 1e-9)
+            steps = [f"{_rs(lo)} to {_rs(hi)}: {_rs(base)} + {pct}% of {_rs(v - lo)} = {_rs(fee)}."]
+            if lo == 30 * LAKH:
+                steps.append("The Act prints Rs 1,38,000 as the base here, Rs 800 less than the bands below add up to. "
+                             "The printed figure is used.")
+            if lo == 60 * LAKH:
+                steps.append("This band is not in the published chart: 0.5%, which joins the chart at Rs 60 lakh to the "
+                             "Rs 2,06,300 the Act states at Rs 75 lakh. Check with the Registry.")
+            return fee, steps
+    raise ValueError("unreachable")
+
+
 def half_scale(key: str):
     def calc(v: float) -> tuple[int, list[str]]:
         full, steps = scale_fee(key, v)
@@ -251,7 +287,7 @@ def half_scale(key: str):
 
 
 CALCS = {"gj": lambda v: scale_fee("gj", v), "mh": lambda v: scale_fee("mh", v), "gj_half": half_scale("gj"),
-         "mh_half": half_scale("mh"), "consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
+         "mh_half": half_scale("mh"), "hr": calc_hr, "consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
          "sie_other": calc_sie_other, "half": calc_half, "ngt": calc_ngt, "itat": calc_itat}
 
 
