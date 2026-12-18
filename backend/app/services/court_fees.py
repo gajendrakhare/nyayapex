@@ -1,0 +1,208 @@
+"""Court-fee calculator for tribunals and special forums - pure arithmetic, zero tokens.
+
+Every entry names the rule it comes from. "verified" says whether the figure was read from the official text (India Code,
+the Gazette, IBBI) when it was added; the rest are marked for the advocate to check before filing. Fees change by
+notification, so the result always shows its basis.
+
+State court fees for suits and appeals in civil courts (each State's Court-fees Act) are not covered yet.
+"""
+
+import math
+
+LAKH = 100_000
+
+CON, DRT, IBC, NCL, OTH = ("Consumer Commissions", "Debts Recovery Tribunals (DRT / DRAT)", "NCLT and NCLAT: insolvency (IBC)",
+                           "NCLT and NCLAT: Companies Act", "Other tribunals")
+
+DRT_RULE = "Debts Recovery Tribunal (Procedure) Rules, 1993, r. 7(2) (table substituted by G.S.R. 328(E), 19.06.1997)"
+DRAT_RULE = "Debts Recovery Appellate Tribunal (Procedure) Rules, 1994, r. 8(2)"
+SIE_RULE = "Security Interest (Enforcement) Rules, 2002, r. 13 (as amended)"
+IBC_RULE = "Insolvency and Bankruptcy (Application to Adjudicating Authority) Rules, 2016, Schedule (IBBI text, amended up to 19.03.2019)"
+NCLT_RULE = "National Company Law Tribunal Rules, 2016, Schedule of Fees"
+NCLAT_RULE = "National Company Law Appellate Tribunal Rules, 2016, Schedule of Fees"
+CON_RULE = "Consumer Protection (Consumer Disputes Redressal Commissions) Rules, 2020, r. 7(2) (table substituted by G.S.R. 606(E), 17.08.2023)"
+
+
+def F(group: str, label: str, basis: str, calc: str, amount: int = 0, input_label: str = "", verified: bool = True,
+      note: str = "") -> dict:
+    """calc: "fixed" (amount) or the name of a function below that takes the amount entered."""
+    return {"group": group, "label": label, "basis": basis, "calc": calc, "amount": amount, "input": input_label,
+            "verified": verified, "note": note}
+
+
+NCLT_NOTE = ("Fees as notified in 2016. Amendments since (2019: s. 441 entry omitted; 2020: s. 230(12) takeover application, "
+             "Rs 5,000) change some entries: check the current Schedule before filing.")
+
+FEES: dict[str, dict] = {
+    # ---- Consumer
+    "consumer_complaint": F(CON, "Consumer complaint (District / State / National Commission)", CON_RULE, "consumer",
+                            input_label="Value of goods or services paid as consideration (Rs)",
+                            note="The fee depends on the consideration paid, not on the compensation claimed. Which "
+                                 "Commission hears it depends on the same value (pecuniary jurisdiction)."),
+    # ---- DRT / DRAT
+    "drt_oa": F(DRT, "Original Application for recovery of debt (RDB Act s. 19)", DRT_RULE, "drt_oa",
+                input_label="Amount of debt due (Rs)",
+                note="The rule says Rs 1,000 'for every one lakh' above Rs 10 lakh; this counts a part of a lakh as a lakh. "
+                     "Check how the Registry counts a part."),
+    "drt_review": F(DRT, "Review application in the DRT", DRT_RULE, "half", input_label="Fee paid on the application (Rs)",
+                    note="50 per cent of the fee paid."),
+    "drt_ia": F(DRT, "Interlocutory application in the DRT", DRT_RULE, "fixed", 10),
+    "drat_appeal": F(DRT, "Appeal to the DRAT against a DRT order (RDB Act s. 20)", DRAT_RULE, "drat",
+                     input_label="Amount of debt due (Rs)",
+                     note="Pre-deposit of part of the debt is also required (RDB Act s. 21)."),
+    "sarfaesi_borrower": F(DRT, "SARFAESI s. 17 application by the borrower", SIE_RULE, "sie_borrower",
+                           input_label="Amount of debt due (Rs)"),
+    "sarfaesi_other": F(DRT, "SARFAESI s. 17 application by an aggrieved person other than the borrower", SIE_RULE,
+                        "sie_other", input_label="Amount of debt due (Rs)"),
+    "sarfaesi_misc": F(DRT, "Any other application under SARFAESI", SIE_RULE, "fixed", 200),
+    "sarfaesi_appeal_borrower": F(DRT, "SARFAESI s. 18 appeal to the DRAT by the borrower", SIE_RULE, "sie_borrower",
+                                  input_label="Amount of debt due (Rs)",
+                                  note="Same fee as the s. 17 application. Pre-deposit of 50% of the debt (reducible to "
+                                       "25%) is required (s. 18)."),
+    "sarfaesi_appeal_other": F(DRT, "SARFAESI s. 18 appeal to the DRAT by another aggrieved person", SIE_RULE, "sie_other",
+                               input_label="Amount of debt due (Rs)", note="Same fee as the s. 17 application."),
+    # ---- IBC
+    "ibc_7": F(IBC, "s. 7 application by a financial creditor (alone or jointly)", IBC_RULE, "fixed", 25000),
+    "ibc_9": F(IBC, "s. 9 application by an operational creditor", IBC_RULE, "fixed", 2000),
+    "ibc_10": F(IBC, "s. 10 application by the corporate debtor", IBC_RULE, "fixed", 25000),
+    # ---- Companies Act
+    "nclt_241": F(NCL, "Oppression and mismanagement petition (s. 241(1))", NCLT_RULE, "fixed", 10000, note=NCLT_NOTE),
+    "nclt_242_4": F(NCL, "Application to regulate the conduct of the company (s. 242(4))", NCLT_RULE, "fixed", 2500,
+                    note=NCLT_NOTE),
+    "nclt_245": F(NCL, "Class action (s. 245)", NCLT_RULE, "fixed", 5000, note=NCLT_NOTE),
+    "nclt_244": F(NCL, "Waiver of the s. 244(1) eligibility requirement", NCLT_RULE, "fixed", 2500, note=NCLT_NOTE),
+    "nclt_213": F(NCL, "Investigation into the company's affairs (s. 213)", NCLT_RULE, "fixed", 5000, note=NCLT_NOTE),
+    "nclt_59": F(NCL, "Rectification of the register of members (s. 59)", NCLT_RULE, "fixed", 1000, note=NCLT_NOTE),
+    "nclt_58": F(NCL, "Appeal against refusal to register a transfer of shares (s. 58(3))", NCLT_RULE, "fixed", 1000,
+                 note=NCLT_NOTE),
+    "nclt_73_4": F(NCL, "Depositor's application for repayment of deposit or interest (s. 73(4))", NCLT_RULE, "fixed", 500,
+                   note=NCLT_NOTE),
+    "nclt_97_98": F(NCL, "Calling an annual / other general meeting (s. 97(1) / 98(1))", NCLT_RULE, "fixed", 1000,
+                    note=NCLT_NOTE),
+    "nclt_14": F(NCL, "Conversion of a public company into a private company (s. 14(1))", NCLT_RULE, "fixed", 5000,
+                 note=NCLT_NOTE),
+    "nclt_other": F(NCL, "Any other application under the Companies Act not listed in the Schedule", NCLT_RULE, "fixed",
+                    1000, note=NCLT_NOTE),
+    "nclat_421": F(NCL, "Appeal to the NCLAT under the Companies Act (s. 421)", NCLAT_RULE, "fixed", 5000),
+    # ---- Other tribunals (not read from the official text: check)
+    "ngt_no_comp": F(OTH, "NGT application or appeal, no compensation claimed",
+                     "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12", "fixed", 1000, verified=False),
+    "ngt_comp": F(OTH, "NGT application or appeal claiming compensation",
+                  "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12", "ngt",
+                  input_label="Compensation claimed (Rs)", verified=False,
+                  note="No fee for a person below the poverty line claiming compensation."),
+    "ngt_ma": F(OTH, "NGT miscellaneous application",
+                "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12(2A) (inserted 2016)", "fixed", 500,
+                verified=False),
+    "cat_oa": F(OTH, "Original application to the Central Administrative Tribunal",
+                "Central Administrative Tribunal (Procedure) Rules, 1987, r. 7", "fixed", 50, verified=False),
+    "itat_appeal": F(OTH, "Income-tax appeal to the ITAT (Income-tax Act, 1961)", "Income-tax Act, 1961, s. 253(6)", "itat",
+                     input_label="Total income as assessed (Rs)", verified=False,
+                     note="For appeals under the Income-tax Act, 2025 (in force from 1 April 2026), check its own fee "
+                          "provision. Stay applications and other appeals: Rs 500 (s. 253(6))."),
+}
+
+CONSUMER_SLABS = [(5 * LAKH, 0), (10 * LAKH, 200), (20 * LAKH, 400), (50 * LAKH, 1000), (100 * LAKH, 2000),
+                  (200 * LAKH, 2500), (400 * LAKH, 3000), (600 * LAKH, 4000), (800 * LAKH, 5000), (1000 * LAKH, 6000)]
+
+
+def lakhs(x: float) -> int:
+    """Lakhs, a part of a lakh counted as one."""
+    return math.ceil(x / LAKH - 1e-9)
+
+
+def _rs(n: float) -> str:
+    return f"Rs {n:,.0f}"
+
+
+def calc_consumer(v: float) -> tuple[int, list[str]]:
+    for upto, fee in CONSUMER_SLABS:
+        if v <= upto:
+            return fee, [f"Consideration {_rs(v)} is up to {_rs(upto)} → fee {_rs(fee)}."]
+    return 7500, [f"Consideration {_rs(v)} is above Rs 10 crore → fee Rs 7,500."]
+
+
+def calc_drt_oa(d: float) -> tuple[int, list[str]]:
+    if d <= 10 * LAKH:
+        return 12000, [f"Debt {_rs(d)} is up to Rs 10 lakh → Rs 12,000."]
+    extra = lakhs(d - 10 * LAKH)
+    fee = min(12000 + 1000 * extra, 150000)
+    steps = [f"Debt above Rs 10 lakh by {_rs(d - 10 * LAKH)} = {extra} lakh(s) → Rs 12,000 + {extra} × Rs 1,000 = "
+             f"{_rs(12000 + 1000 * extra)}."]
+    if fee == 150000:
+        steps.append("Capped at the maximum of Rs 1,50,000.")
+    return fee, steps
+
+
+def calc_drat(d: float) -> tuple[int, list[str]]:
+    fee = 12000 if d < 10 * LAKH else 20000 if d < 30 * LAKH else 30000
+    band = "less than Rs 10 lakh" if d < 10 * LAKH else "Rs 10 lakh or more but less than Rs 30 lakh" if d < 30 * LAKH \
+        else "Rs 30 lakh or more"
+    return fee, [f"Debt {_rs(d)} is {band} → {_rs(fee)}."]
+
+
+def calc_sie_borrower(d: float) -> tuple[int, list[str]]:
+    if d < 10 * LAKH:
+        n = lakhs(d)
+        return 500 * n, [f"Debt {_rs(d)} is under Rs 10 lakh: Rs 500 for every lakh or part → {n} × Rs 500 = {_rs(500 * n)}."]
+    n = lakhs(d - 10 * LAKH)
+    fee = min(5000 + 250 * n, 100000)
+    steps = [f"Debt Rs 10 lakh or more: Rs 5,000 + Rs 250 for every lakh or part above Rs 10 lakh ({n}) = "
+             f"{_rs(5000 + 250 * n)}."]
+    if fee == 100000:
+        steps.append("Capped at the maximum of Rs 1,00,000.")
+    return fee, steps
+
+
+def calc_sie_other(d: float) -> tuple[int, list[str]]:
+    if d < 10 * LAKH:
+        n = lakhs(d)
+        return 125 * n, [f"Debt {_rs(d)} is under Rs 10 lakh: Rs 125 for every lakh or part → {n} × Rs 125 = {_rs(125 * n)}."]
+    n = lakhs(d - 10 * LAKH)
+    fee = min(1250 + 125 * n, 50000)
+    steps = [f"Debt Rs 10 lakh or more: Rs 1,250 + Rs 125 for every lakh or part above Rs 10 lakh ({n}) = "
+             f"{_rs(1250 + 125 * n)}."]
+    if fee == 50000:
+        steps.append("Capped at the maximum of Rs 50,000.")
+    return fee, steps
+
+
+def calc_half(paid: float) -> tuple[int, list[str]]:
+    fee = math.ceil(paid / 2)
+    return fee, [f"50% of the fee paid ({_rs(paid)}) = {_rs(fee)}."]
+
+
+def calc_ngt(c: float) -> tuple[int, list[str]]:
+    fee = max(1000, math.ceil(c / 100))
+    return fee, [f"1% of the compensation claimed ({_rs(c)}) = {_rs(c / 100)}; minimum Rs 1,000 → {_rs(fee)}."]
+
+
+def calc_itat(i: float) -> tuple[int, list[str]]:
+    if i <= LAKH:
+        return 500, [f"Assessed income {_rs(i)} is up to Rs 1 lakh → Rs 500."]
+    if i <= 2 * LAKH:
+        return 1500, [f"Assessed income {_rs(i)} is above Rs 1 lakh and up to Rs 2 lakh → Rs 1,500."]
+    fee = min(math.ceil(i / 100), 10000)
+    return fee, [f"Assessed income above Rs 2 lakh: 1% = {_rs(i / 100)}, maximum Rs 10,000 → {_rs(fee)}."]
+
+
+CALCS = {"consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
+         "sie_other": calc_sie_other, "half": calc_half, "ngt": calc_ngt, "itat": calc_itat}
+
+
+def calculate(kind: str, amount: float | None = None) -> dict:
+    f = FEES.get(kind)
+    if not f:
+        raise ValueError(f"Unknown fee type: {kind}")
+    if f["calc"] == "fixed":
+        fee, steps = f["amount"], [f"Fixed fee: {_rs(f['amount'])}."]
+    else:
+        if amount is None or amount < 0:
+            raise ValueError(f"Enter the {f['input'].split(' (')[0].lower()}.")
+        fee, steps = CALCS[f["calc"]](float(amount))
+    warnings = [] if f["verified"] else ["This figure was not read from the official text when it was added: check the "
+                                         "current rule or the Registry before filing."]
+    if f["note"]:
+        warnings.append(f["note"])
+    return {"kind": kind, "label": f["label"], "group": f["group"], "fee": fee, "basis": f["basis"], "steps": steps,
+            "verified": f["verified"], "warnings": warnings}

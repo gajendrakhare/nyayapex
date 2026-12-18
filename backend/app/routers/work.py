@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
-from ..services import ai_log, articles, district_formats, limitation, llm
+from ..services import ai_log, articles, court_fees, district_formats, limitation, llm
 from ..services.format_check import check_pdf
 from ..services.lint import lint
 from ..services.prompts import DRAFT_SYSTEM, TEMPLATES
@@ -284,6 +284,25 @@ def limitation_calc(body: LimitationIn, user: User = Depends(professional), db: 
         c.limitation_expiry = date.fromisoformat(res["last_date"])
         db.commit()
     return res
+
+
+class CourtFeeIn(BaseModel):
+    kind: str
+    amount: float | None = Field(default=None, ge=0, le=1e13)
+
+
+@router.get("/compliance/court-fee/types")
+def court_fee_types(_: User = Depends(professional)):
+    return [{"id": k, "group": v["group"], "label": v["label"], "basis": v["basis"], "input": v["input"],
+             "verified": v["verified"]} for k, v in court_fees.FEES.items()]
+
+
+@router.post("/compliance/court-fee")
+def court_fee_calc(body: CourtFeeIn, _: User = Depends(professional)):
+    try:
+        return court_fees.calculate(body.kind, body.amount)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 # ---------- AI usage ----------

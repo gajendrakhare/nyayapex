@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { CalendarClock, FileCheck2, UploadCloud } from "lucide-react";
+import { Calculator, CalendarClock, FileCheck2, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, upload, type Case, type Defect, type FilingStatus } from "@/lib/api";
@@ -27,6 +27,7 @@ export default function CompliancePage() {
         <FormatCheck cases={cases} />
         <LimitationCalc cases={cases} />
       </div>
+      <div className="mt-6"><CourtFeeCalc /></div>
     </>
   );
 }
@@ -200,6 +201,79 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
             </div>
           </div>
           {c && <div className="mt-3"><Alert tone={c.possible === false ? "bad" : "warn"}>{c.text}{c.possible && " Use the Drafting Assistant to prepare the application."}</Alert></div>}
+          <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+          <p className="mt-3 text-xs text-muted">Basis: {res.basis}</p>
+          {res.warnings.map((w, i) => <div key={i} className="mt-2"><Alert tone="warn">{w}</Alert></div>)}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+interface FeeType { id: string; group: string; label: string; basis: string; input: string; verified: boolean }
+interface FeeRes { label: string; group: string; fee: number; basis: string; steps: string[]; verified: boolean; warnings: string[] }
+
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+/** Tribunal and special-forum fees, each with the rule it comes from. */
+function CourtFeeCalc() {
+  const [types, setTypes] = useState<FeeType[]>([]);
+  const [kind, setKind] = useState("");
+  const [amount, setAmount] = useState("");
+  const [res, setRes] = useState<FeeRes | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<FeeType[]>("/api/compliance/court-fee/types").then((t) => { setTypes(t); if (t[0]) setKind(t[0].id); }).catch((e) => setError(e.message));
+  }, []);
+
+  const groups = [...new Set(types.map((t) => t.group))];
+  const chosen = types.find((t) => t.id === kind);
+
+  async function calc() {
+    setError(null);
+    try { setRes(await api<FeeRes>("/api/compliance/court-fee", { method: "POST", json: { kind, amount: chosen?.input ? Number(amount) : undefined } })); }
+    catch (e) { setError((e as Error).message); setRes(null); }
+  }
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-2">
+      <Card title="Court fee calculator · tribunals">
+        <div className="space-y-3">
+          <div>
+            <Label>Proceeding</Label>
+            <Select value={kind} onChange={(e) => { setKind(e.target.value); setRes(null); }}>
+              {groups.map((g) => (
+                <optgroup key={g} label={g}>
+                  {types.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}{t.verified ? "" : " (check)"}</option>)}
+                </optgroup>
+              ))}
+            </Select>
+            {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.basis}</p>}
+          </div>
+          {chosen?.input && (
+            <div>
+              <Label>{chosen.input}</Label>
+              <Input type="number" min={0} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 2500000" />
+              {amount && Number(amount) > 0 && <p className="mt-1 text-xs text-muted">{inr(Number(amount))}</p>}
+            </div>
+          )}
+        </div>
+        {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
+        <Button className="mt-4 w-full" onClick={calc} disabled={!chosen || (!!chosen.input && amount === "")}><Calculator className="h-4 w-4" />Calculate fee</Button>
+        <p className="mt-3 text-xs text-muted">State court fees for suits and appeals in civil courts are not covered yet.</p>
+      </Card>
+
+      {res && (
+        <Card>
+          <div className="rounded-lg border-2 border-line p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-medium uppercase tracking-wide text-ink-2">{res.label}</div>
+              {res.verified ? <Badge tone="good">from the official text</Badge> : <Badge tone="warn">check before filing</Badge>}
+            </div>
+            <div className="mt-1 text-2xl font-semibold text-ink">{inr(res.fee)}</div>
+          </div>
           <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           <p className="mt-3 text-xs text-muted">Basis: {res.basis}</p>
