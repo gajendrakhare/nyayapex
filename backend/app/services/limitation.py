@@ -321,9 +321,11 @@ def calculate(kind: str, order_date: date, copy_applied: date | None = None, cop
 
     start = order_date
     if rule["special"] == "ni138":
-        start = order_date + timedelta(days=15)
-        steps.append(f"The drawer has 15 days to pay after receiving the notice → {start:%d %b %Y}. The cause of action "
-                     f"arises the next day (s. 138(c)).")
+        paid_by = order_date + timedelta(days=15)
+        start = paid_by + timedelta(days=1)
+        steps.append(f"The drawer has 15 days to pay after receiving the notice → {paid_by:%d %b %Y}. The cause of action "
+                     f"arises the next day, {start:%d %b %Y} (s. 138(c)); that day is excluded and the month runs from it "
+                     f"(Saketh India Ltd. v. India Securities Ltd., (1999) 3 SCC 1).")
     last = add_period(start, rule["n"], rule["unit"])
     steps.append(f"Add {period_text(rule)} → {last:%d %b %Y}.")
 

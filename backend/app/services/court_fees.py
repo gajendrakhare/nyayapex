@@ -265,7 +265,8 @@ def calc_hr(v: float) -> tuple[int, list[str]]:
                      "Check: as printed in the Act on India Code, this is 5% above Rs 75 lakh after a 0.5% band below it. "
                      "Confirm the figure with the Registry before filing."]
     for lo, hi, base, pct in HR_BANDS:
-        if v <= hi:
+        # exactly Rs 30 lakh takes the printed Rs 1,38,000 of the next band, as the chart gives it, not the bands' sum
+        if v < hi or (v == hi and hi != 30 * LAKH):
             fee = math.ceil(base + (v - lo) * pct / 100 - 1e-9)
             steps = [f"{_rs(lo)} to {_rs(hi)}: {_rs(base)} + {pct}% of {_rs(v - lo)} = {_rs(fee)}."]
             if lo == 30 * LAKH:
