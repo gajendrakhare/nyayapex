@@ -39,7 +39,8 @@ justice retd his holiness her highness sh kumari km son daughter wife alias othe
 WORD = re.compile(r"[a-z0-9]+")
 YEAR = re.compile(r"(?:19|20)\d{2}")
 
-SCAN_VERSION = 1
+SCAN_VERSION = 2  # 2: the sentence with the treatment word is kept as a quote
+QUOTE_CHARS = 220  # either side of the citation
 OVERLAP = 50  # words shared by consecutive passages (services/passages.py: WINDOW - STRIDE)
 SCAN_MINUTES = 20  # reading done by the nightly job; the rest waits for the next night
 LABELS = ("overruled", "doubted", "distinguished", "followed")  # strongest first
@@ -145,9 +146,20 @@ def read_text(passages: list[str]) -> str:
     return " ".join([passages[0]] + [" ".join(p.split()[OVERLAP:]) for p in passages[1:]])
 
 
+def quote_of(body: str, lo: int, hi: int) -> str:
+    """The words around a citation, cut at word boundaries: what the citing judgment says about it."""
+    a, b = max(0, lo), min(len(body), hi)
+    if a > 0:
+        a = body.find(" ", a) + 1 or a
+    if b < len(body):
+        b = body.rfind(" ", a, b) if body.rfind(" ", a, b) > a else b
+    return ("... " if a > 0 else "") + body[a:b].strip() + (" ..." if b < len(body) else "")
+
+
 def scan(body: str, forum: str = "SC") -> tuple[list[list], str | None]:
-    """([[citations of one judgment], case name, treatment], ...) and the judgment's own neutral citation, if printed
-    on its first page (Delhi HC: "Neutral Citation Number: 2024:DHC:1234")."""
+    """([[citations of one judgment], case name, treatment, quote], ...) and the judgment's own neutral citation, if
+    printed on its first page (Delhi HC: "Neutral Citation Number: 2024:DHC:1234"). The quote is kept only with a
+    treatment word: the passage that says "followed" / "overruled", so the label can be checked at a glance."""
     body = re.sub(r"\s+", " ", body)
     cits, end = [], -1
     for c in sorted(find_citations(body), key=lambda c: c["offset"]):
@@ -180,13 +192,15 @@ def scan(body: str, forum: str = "SC") -> tuple[list[list], str | None]:
             at = body.rfind(split_parties(name)[0][:24], max(prev_end, start - 200), start)
             name_start = at if at >= 0 else start
         label = treatment(body, name_start, end, prev_end, next_start)
+        quote = quote_of(body, max(prev_end, name_start - QUOTE_CHARS), min(next_start, end + QUOTE_CHARS)) if label else None
         cites = list(dict.fromkeys(c["citation"] for c in chain))
         k = frozenset(ident(c) for c in cites)
         if k in refs:
             refs[k][1] = refs[k][1] or name[:160]
-            refs[k][2] = strongest(refs[k][2], label)
+            if strongest(refs[k][2], label) != refs[k][2]:
+                refs[k][2], refs[k][3] = label, quote
         else:
-            refs[k] = [cites, name[:160], label]
+            refs[k] = [cites, name[:160], label, quote]
     return list(refs.values()), own
 
 
@@ -227,18 +241,29 @@ class Groups:
     """Union-find over citations, refusing any merge that would put two citations of one reporter, two library
     judgments, or years more than one apart into one case."""
 
+    # a citation on its own keeps only its reporter; the reporters and years of a group are kept once it has two members
+    # (a dict per citation was the largest part of the build's memory)
+
     def __init__(self):
         self.up: dict[str, str] = {}
-        self.slots: dict[str, dict[str, str]] = {}  # root -> reporter -> citation ident
+        self.rep: dict[str, str] = {}
+        self.slots: dict[str, set[str]] = {}  # root of a group of two or more -> its reporters
         self.doc: dict[str, int] = {}
         self.years: dict[str, tuple[int, int]] = {}
 
     def add(self, k: str, reporter: str) -> None:
         if k not in self.up:
             self.up[k] = k
-            self.slots[k] = {reporter: k}
-            y = YEAR.search(k)
-            self.years[k] = (int(y.group(0)), int(y.group(0))) if y else (0, 9999)
+            self.rep[k] = reporter
+
+    def _slots(self, r: str) -> set[str]:
+        return self.slots.get(r) or {self.rep[r]}
+
+    def _years(self, r: str) -> tuple[int, int]:
+        if r in self.years:
+            return self.years[r]
+        y = YEAR.search(r)
+        return (int(y.group(0)), int(y.group(0))) if y else (0, 9999)
 
     def root(self, k: str) -> str:
         while self.up[k] != k:
@@ -250,18 +275,21 @@ class Groups:
         ra, rb = self.root(a), self.root(b)
         if ra == rb:
             return True
-        if set(self.slots[ra]) & set(self.slots[rb]):
+        sa, sb = self._slots(ra), self._slots(rb)
+        if sa & sb:
             return False
         da, db_ = self.doc.get(ra), self.doc.get(rb)
         if da and db_ and da != db_:
             return False
-        (a1, a2), (b1, b2) = self.years[ra], self.years[rb]
+        (a1, a2), (b1, b2) = self._years(ra), self._years(rb)
         lo, hi = min(a1, b1), max(a2, b2)
         if hi != 9999 and hi - lo > 1:
             return False
         self.up[rb] = ra
-        self.slots[ra].update(self.slots.pop(rb))
+        self.slots[ra] = sa | sb
+        self.slots.pop(rb, None)
         self.years[ra] = (lo, hi)
+        self.years.pop(rb, None)
         if db_:
             self.doc[ra] = db_
         self.doc.pop(rb, None)
@@ -276,14 +304,14 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
     t0 = time.time()
     scanned = scan_pending(db, scan_minutes) if scan_minutes else {}
     library = (Document.kind == "judgment", Document.workspace_id.is_(None))
-    rows = db.query(Document.id, Document.meta).filter(*library).all()
+    rows = lean_rows(db)
     read_ids = {d for (d,) in db.query(CitationScan.document_id)}
     own_cite = dict(db.query(CitationScan.document_id, CitationScan.own_citation).filter(CitationScan.own_citation.isnot(None)))
 
     g = Groups()
     shown: dict[str, str] = {}  # ident -> citation as written
     reporter: dict[str, str] = {}
-    names: dict[str, Counter] = defaultdict(Counter)
+    names: dict[str, Counter] = {}  # only citations written with a case name
     forum_of: dict[int, str] = {}
     # (year, a first-party word) -> [(id, decision year, first-party words, second-party words, court)]
     by_word: dict[tuple[int, str], list[tuple[int, int, frozenset, frozenset, str]]] = defaultdict(list)
@@ -299,10 +327,9 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
         return sys.intern(k)
 
     # the library's own citations first: they decide which judgment a group is
-    for did, meta in rows:
-        m = meta or {}
-        forum_of[did] = m.get("forum") or "SC"
-        own = [c for c in (m.get("scr_citation"), m.get("neutral_citation"), own_cite.get(did)) if c]
+    for did, forum, title, decided, scr, neutral in rows:
+        forum_of[did] = forum or "SC"
+        own = [c for c in (scr, neutral, own_cite.get(did)) if c]
         keys = []
         for c in own:
             hit = find_citations(c)
@@ -314,15 +341,15 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
                 g.doc[r] = did
         for k in keys[1:]:
             g.union(keys[0], k)
-        year = (m.get("decision_date") or "")[:4]
+        year = (decided or "")[:4]
         if year.isdigit():
-            pet, resp = split_parties(m.get("title") or "")
+            pet, resp = split_parties(title or "")
             pw, rw = party_words(pet, 6), party_words(resp, 6)
             for w in pw:
                 by_word[(int(year), w)].append((did, int(year), pw, rw, forum_of[did]))
 
     # every reference: [citing id, [idents], treatment]; read judgments use their scan, the rest the stored list
-    refs: list[tuple[int, tuple[str, ...], str | None]] = []
+    refs: list[tuple[int, tuple[str, ...], str | None, str | None]] = []
     pairs: Counter = Counter()
     def all_refs():
         for did, found in db.query(CitationScan.document_id, CitationScan.refs).yield_per(2000):
@@ -333,17 +360,20 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
 
     for did, found in all_refs():
         seen_pairs = set()
-        for cs, name, label in found:
+        for ref in found:
+            cs, name, label = ref[0], ref[1], ref[2]
+            quote = ref[3] if len(ref) > 3 else None
             keys = tuple(dict.fromkeys(note(c) for c in cs))
             name = clean_name(name)
             if name and " v" in name.lower():
+                name = sys.intern(name)
                 for k in keys:
-                    names[k][name] += 1
+                    names.setdefault(k, Counter())[name] += 1
             for a in keys:
                 for b in keys:
                     if a < b:
                         seen_pairs.add((a, b))
-            refs.append((did, keys, label))
+            refs.append((did, keys, label, quote))
         pairs.update(seen_pairs)
     joined = sum(1 for (a, b), _ in sorted(pairs.items(), key=lambda x: -x[1]) if g.union(a, b))
 
@@ -355,7 +385,7 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
     case_doc: dict[str, int] = {}
     case_name: dict[str, str] = {}
     for r, ks in members.items():
-        nm = sum((names[k] for k in ks), Counter())
+        nm = sum((names[k] for k in ks if k in names), Counter())
         case_name[r] = nm.most_common(1)[0][0] if nm else ""
         if r in g.doc:
             case_doc[r] = g.doc[r]
@@ -388,23 +418,28 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
             how["name"] += 1
 
     # references -> per (citing judgment, case), strongest treatment
-    per: dict[tuple[int, str], str | None] = {}
-    for did, keys, label in refs:
+    # value: (treatment, quote) of the strongest treatment
+    per: dict[tuple[int, str], tuple[str | None, str | None]] = {}
+    for did, keys, label, quote in refs:
         r = g.root(keys[0])
         if case_doc.get(r) == did:  # a judgment quoting its own citation
             continue
-        per[(did, r)] = strongest(per.get((did, r)), label) if (did, r) in per else label
+        old = per.get((did, r))
+        if old is None or strongest(old[0], label) != old[0]:
+            per[(did, r)] = (label, quote)
+    del refs
     cited_by = Counter(r for _, r in per)
     labels: dict[str, Counter] = defaultdict(Counter)
-    for (_, r), label in per.items():
+    for (_, r), (label, _q) in per.items():
         if label:
             labels[r][label] += 1
-    edges: dict[tuple[int, int], str | None] = {}
-    for (did, r), label in per.items():
+    edges: dict[tuple[int, int], tuple[str | None, str | None]] = {}
+    for (did, r), lq in per.items():
         target = case_doc.get(r)
         if target and target != did:
             e = (did, target)
-            edges[e] = strongest(edges.get(e), label) if e in edges else label
+            if e not in edges or strongest(edges[e][0], lq[0]) != edges[e][0]:
+                edges[e] = lq
     t1 = time.time()
 
     # write: cases (cited at least once, or a library judgment with a parallel), their citations, references, edges
@@ -420,8 +455,8 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
                           "case_name": case_name[r][:300], "year": int(y.group(0)) if y else None,
                           "document_id": case_doc.get(r), "cited_by": cited_by[r], "treatments": dict(labels[r])})
         key_rows += [{"key": k[:80], "case_id": ids[r]} for k in ks]
-    ref_rows = [{"citing_id": did, "case_id": ids[r], "treatment": label} for (did, r), label in per.items() if r in ids]
-    edge_rows = [{"citing_id": a, "cited_id": b, "treatment": label} for (a, b), label in edges.items()]
+    ref_rows = ({"citing_id": did, "case_id": ids[r], "treatment": lq[0], "quote": lq[1]} for (did, r), lq in per.items() if r in ids)
+    edge_rows = ({"citing_id": a, "cited_id": b, "treatment": lq[0], "quote": lq[1]} for (a, b), lq in edges.items())
     db.query(CitationRef).delete()
     db.query(CitedCaseKey).delete()
     db.query(CitedCase).delete()
@@ -429,8 +464,8 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
     db.flush()
     for table, batch in ((CitedCase, case_rows), (CitedCaseKey, list({x["key"]: x for x in key_rows}.values())),
                          (CitationRef, ref_rows), (CitationEdge, edge_rows)):
-        for i in range(0, len(batch), 5000):
-            db.execute(table.__table__.insert(), batch[i:i + 5000])
+        for part in chunks(batch, 5000):
+            db.execute(table.__table__.insert(), part)
     if IS_PG and case_rows:
         db.execute(text("SELECT setval(pg_get_serial_sequence('cited_cases', 'id'), :n)"), {"n": len(case_rows)})
     db.execute(text("UPDATE documents SET cited_by = 0 WHERE kind = 'judgment' AND workspace_id IS NULL"))
@@ -445,12 +480,46 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
         .order_by(Document.cited_by.desc()).limit(10).all()
     db.close()
     return {"read": scanned, "judgments": len(rows), "judgments_read": len(read_ids), "edges": len(edges),
-            "edges_with_treatment": sum(1 for v in edges.values() if v), "cases": len(case_rows),
+            "edges_with_treatment": sum(1 for v in edges.values() if v[0]), "cases": len(case_rows),
             "cases_not_in_library": sum(1 for c in case_rows if not c["document_id"]),
             "parallel_joins": joined, "matched_by": dict(how),
             "cited_at_least_once": len({b for _, b in edges}), "seconds": round(time.time() - t0, 1),
             "match_seconds": round(t1 - t0, 1),
-            "top": [((m or {}).get("title", "")[:50], (m or {}).get("decision_date", "")[:4], n) for _, m, n in top]}
+            "top": [((m or {}).get("title", "")[:50], (m or {}).get("decision_date", "")[:4], n) for _, m, n in top],
+            "peak_memory_mb": peak_mb()}
+
+
+def chunks(rows, n: int):
+    part = []
+    for r in rows:
+        part.append(r)
+        if len(part) == n:
+            yield part
+            part = []
+    if part:
+        yield part
+
+
+def peak_mb() -> int | None:
+    try:
+        import resource
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+    except Exception:  # not on Windows
+        return None
+
+
+def lean_rows(db) -> list[tuple]:
+    """(id, forum, title, decision date, SCR citation, neutral citation) of each library judgment: only what the graph
+    needs, not the whole metadata."""
+    if IS_PG:
+        return [tuple(r) for r in db.execute(text(
+            "SELECT id, meta->>'forum', meta->>'title', meta->>'decision_date', meta->>'scr_citation', "
+            "meta->>'neutral_citation' FROM documents WHERE kind = 'judgment' AND workspace_id IS NULL"))]
+    out = []
+    for did, m in db.query(Document.id, Document.meta).filter(Document.kind == "judgment", Document.workspace_id.is_(None)):
+        m = m or {}
+        out.append((did, m.get("forum"), m.get("title"), m.get("decision_date"), m.get("scr_citation"), m.get("neutral_citation")))
+    return out
 
 
 if __name__ == "__main__":

@@ -35,6 +35,10 @@ def _once_today(db, name: str, detail: dict | None = None) -> bool:
         return False
 
 
+def _ran_today(db, name: str) -> bool:
+    return db.query(JobRun.id).filter(JobRun.name == name, JobRun.day == causelist.today_ist()).first() is not None
+
+
 def reminders(db, force: bool = False) -> dict:
     now = datetime.now(causelist.IST)
     if not force and now.hour < REMINDER_HOUR_IST:
@@ -83,10 +87,12 @@ def main(argv: list[str]) -> None:
 
             # this year and last: the dataset adds judgments in batches, some months after they are delivered
             out["corpus"] = import_corpus.run(now.year - 1, now.year, CORPUS_LIMIT, workers=3)
-        if what == "citegraph" or (what == "all" and now.hour >= 22 and _once_today(db, "citegraph")):
+        if what == "citegraph" or (what == "all" and now.hour >= 22 and not _ran_today(db, "citegraph")):
             from . import citegraph
 
             out["citegraph"] = {k: v for k, v in citegraph.build().items() if k != "top"}
+            # marked only once the graph is written: a run stopped part-way (e.g. out of memory) is tried again
+            _once_today(db, "citegraph", {k: v for k, v in out["citegraph"].items() if k in ("edges", "cases", "peak_memory_mb")})
     finally:
         db.close()
     print(datetime.now(causelist.IST).strftime("%Y-%m-%d %H:%M"), json.dumps(out, default=str)[:3000], flush=True)

@@ -71,12 +71,17 @@ def case_summary(db: Session, case: CitedCase) -> dict:
     cases = db.query(CitedCase).filter(CitedCase.document_id == case.document_id).all() if case.document_id else [case]
     cases.sort(key=lambda c: -c.cited_by)
     citing: dict[int, str | None] = {}
+    quotes: dict[int, str] = {}
     shown = [c for c in cases if c is case or c is cases[0] or c.cited_by >= max(2, cases[0].cited_by / 20)]
-    for d, t in db.query(CitationRef.citing_id, CitationRef.treatment).filter(CitationRef.case_id.in_([c.id for c in cases])):
-        citing[d] = strongest(citing.get(d), t)
+    for d, t, q in db.query(CitationRef.citing_id, CitationRef.treatment, CitationRef.quote) \
+            .filter(CitationRef.case_id.in_([c.id for c in cases])):
+        if d not in citing or strongest(citing[d], t) != citing[d]:
+            citing[d] = t
+            if q:
+                quotes[d] = q
     return {"citation": cases[0].citation, "parallels": list(dict.fromkeys(p for c in shown for p in c.parallels or [])),
             "case_name": next((c.case_name for c in cases if c.case_name), ""), "year": cases[0].year,
-            "document_id": case.document_id, "citing": citing, "cited_by": len(citing),
+            "document_id": case.document_id, "citing": citing, "quotes": quotes, "cited_by": len(citing),
             "treatments": dict(Counter(t for t in citing.values() if t))}
 
 

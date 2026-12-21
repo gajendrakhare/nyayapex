@@ -257,27 +257,40 @@ def judgment_citations(doc_id: int, _: User = Depends(member), db: Session = Dep
     if not d or d.kind != "judgment" or d.workspace_id is not None:
         raise HTTPException(404, "Judgment not found in the library.")
 
-    def card(x: Document, treatment: str | None = None) -> dict:
+    def card(x: Document, treatment: str | None = None, quote: str | None = None) -> dict:
         m = x.meta or {}
         return {"id": x.id, "title": m.get("title") or x.filename, "year": (m.get("decision_date") or "")[:4],
                 "citation": m.get("neutral_citation") or m.get("scr_citation"), "cited_by": x.cited_by or 0,
-                "treatment": treatment}
+                "treatment": treatment, "quote": quote, "court": citator.FORUM_NAME.get(citator.forum(x), citator.forum(x))}
 
-    cited_by = db.query(Document, CitationEdge.treatment).join(CitationEdge, CitationEdge.citing_id == Document.id) \
+    cited_by = db.query(Document, CitationEdge.treatment, CitationEdge.quote).join(CitationEdge, CitationEdge.citing_id == Document.id) \
         .filter(CitationEdge.cited_id == d.id).all()
-    cites = db.query(Document, CitationEdge.treatment).join(CitationEdge, CitationEdge.cited_id == Document.id) \
+    cites = db.query(Document, CitationEdge.treatment, CitationEdge.quote).join(CitationEdge, CitationEdge.cited_id == Document.id) \
         .filter(CitationEdge.citing_id == d.id).all()
+    # negative treatment is weighed by court and bench (as in the citator): an "overruled" written by a lower court or a
+    # smaller bench reports a decision, it does not overrule
+    negative = [x for x, t, _ in cited_by if t in ("overruled", "doubted")]
+    sizes = citator.bench_sizes(db, [d, *negative]) if negative else {}
+    weight = {x.id: citator.can_overrule(x, d, sizes) for x in negative}
     # authorities it cites that are not in the library, known only by their citations
-    outside = db.query(CitedCase, CitationRef.treatment).join(CitationRef, CitationRef.case_id == CitedCase.id) \
+    outside = db.query(CitedCase, CitationRef.treatment, CitationRef.quote).join(CitationRef, CitationRef.case_id == CitedCase.id) \
         .filter(CitationRef.citing_id == d.id, CitedCase.document_id.is_(None)).order_by(CitedCase.cited_by.desc()).all()
     head = card(d)
     own = db.query(CitedCase).filter(CitedCase.document_id == d.id).order_by(CitedCase.cited_by.desc()).first()
     head["parallels"] = citation_intel.case_summary(db, own)["parallels"] if own else []
     refs = db.query(func.count(CitationRef.id)).filter(CitationRef.citing_id == d.id).scalar() or 0
-    return {"judgment": head, "cited_by": sorted((card(x, t) for x, t in cited_by), key=lambda c: c["year"], reverse=True),
-            "cites": sorted((card(x, t) for x, t in cites), key=lambda c: -c["cited_by"]),
+    later = []
+    for x, t, q in cited_by:
+        c = card(x, t, q)
+        if x.id in weight:
+            c["binding"], c["binding_note"] = weight[x.id]
+        later.append(c)
+    later.sort(key=lambda c: c["year"], reverse=True)
+    later.sort(key=lambda c: {"overruled": 0, "doubted": 1}.get(c["treatment"], 2))  # negative treatment first
+    return {"judgment": head, "cited_by": later,
+            "cites": sorted((card(x, t, q) for x, t, q in cites), key=lambda c: -c["cited_by"]),
             "not_in_library": [{"citation": c.citation, "parallels": c.parallels, "case_name": c.case_name, "year": c.year,
-                                "cited_by": c.cited_by, "treatment": t} for c, t in outside[:80]],
+                                "cited_by": c.cited_by, "treatment": t, "quote": q} for c, t, q in outside[:80]],
             "unlinked_citations": len(outside) if refs else max(0, len(d.citations or []) - len(cites)),
             "note": "Links come from the citations in each judgment, matched to the library by citation number (and the "
                     "parallel citations judgments write with it) or by case name and year. Treatment labels are the word "
@@ -370,15 +383,39 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
     if case:
         sm = citation_intel.case_summary(db, case)
         citing = [{"id": i, "title": (m or {}).get("title") or f, "court": (m or {}).get("forum") or "SC",
-                   "year": ((m or {}).get("decision_date") or "")[:4], "treatment": sm["citing"][i]}
+                   "year": ((m or {}).get("decision_date") or "")[:4], "treatment": sm["citing"][i], "quote": sm["quotes"].get(i)}
                   for i, m, f in db.query(Document.id, Document.meta, Document.filename).filter(Document.id.in_(list(sm["citing"])))]
+        # "overruled" / "doubted" counts only from a court and bench that could overrule the cited judgment (citator rules)
+        neg = [c["id"] for c in citing if c["treatment"] in ("overruled", "doubted")]
+        cited_doc = db.get(Document, sm["document_id"]) if sm["document_id"] else None
+        if neg:
+            docs = db.query(Document).filter(Document.id.in_(neg)).all()
+            sizes = citator.bench_sizes(db, docs + ([cited_doc] if cited_doc else []))
+            cited_court = citator.forum(cited_doc) if cited_doc else \
+                ("SC" if citegraph.court_of(sm["citation"], (normalize(sm["citation"]) or {}).get("reporter", "")) == "SC" else "HC")
+            for x in docs:
+                c = next(c for c in citing if c["id"] == x.id)
+                if cited_doc:
+                    c["binding"], c["binding_note"] = citator.can_overrule(x, cited_doc, sizes)
+                elif citator.RANK.get(citator.forum(x), 2) < citator.RANK.get(cited_court, 2):
+                    c["binding"], c["binding_note"] = False, (f"Said by a {citator.FORUM_NAME.get(citator.forum(x), 'lower court')}: "
+                                                              f"it reports the treatment, it cannot overrule a {citator.FORUM_NAME.get(cited_court, cited_court)} judgment.")
+                else:
+                    c["binding"], c["binding_note"] = None, "The cited judgment is not in the library: bench strength not checked."
         citing.sort(key=lambda c: c["year"], reverse=True)
-        citing.sort(key=lambda c: c["treatment"] is None)  # labelled ones first, newest first within each
+        citing.sort(key=lambda c: {"overruled": 0, "doubted": 1}.get(c["treatment"], 2 if c["treatment"] else 3))
         graph = {"citation": sm["citation"], "parallels": sm["parallels"], "case_name": sm["case_name"], "year": sm["year"],
                  "cited_by": sm["cited_by"], "treatments": sm["treatments"], "in_library": bool(sm["document_id"]),
                  "citing": citing[:40]}
         citing_docs |= set(sm["citing"])
-    found = {t["status"] for t in treatments} | {GRAPH_STATUS[k] for k in (graph["treatments"] if graph else {})}
+        # graph statuses: negative ones only where they bind; the others stay visible in the list with the reason
+        graph_found = {GRAPH_STATUS[c["treatment"]] for c in citing if c["treatment"]
+                       and (c["treatment"] not in ("overruled", "doubted") or c.get("binding") is not False)}
+        if not any(c.get("binding") is True and c["treatment"] == "overruled" for c in citing) \
+                and any(c.get("binding") is None and c["treatment"] == "overruled" for c in citing):
+            graph_found.discard("Overruled")
+            graph_found.add("Doubtful")  # overruling indicated, bench not confirmed
+    found = {t["status"] for t in treatments} | (graph_found if graph else set())
     status = next((s for s in ("Overruled", "Doubtful", "Distinguished", "Good Law") if s in found), "Unverified")
     n = len(citing_docs)
     strength = "Frequently cited" if n >= 5 else "Moderately cited" if n >= 2 else "Rarely cited" if n == 1 else "Not in library"

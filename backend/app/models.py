@@ -650,6 +650,7 @@ class CitationEdge(Base):
     cited_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
     # word next to the citation in the citing judgment: overruled / doubted / distinguished / followed (or none)
     treatment: Mapped[str | None] = mapped_column(String(20))
+    quote: Mapped[str | None] = mapped_column(Text)  # the passage with that word
 
 
 class CitationScan(Base):
@@ -704,6 +705,7 @@ class CitationRef(Base):
     citing_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
     case_id: Mapped[int] = mapped_column(ForeignKey("cited_cases.id", ondelete="CASCADE"), index=True)
     treatment: Mapped[str | None] = mapped_column(String(20))
+    quote: Mapped[str | None] = mapped_column(Text)
 
 
 class Enquiry(Base):

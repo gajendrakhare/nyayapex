@@ -7,8 +7,11 @@ import { Alert, Badge, Card, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 
 export type Treatment = "overruled" | "doubted" | "distinguished" | "followed" | null;
-interface Node { id: number; title: string; year: string; citation: string | null; cited_by: number; treatment?: Treatment; parallels?: string[] }
-interface Outside { citation: string; parallels: string[]; case_name: string; year: number | null; cited_by: number; treatment: Treatment }
+interface Node {
+  id: number; title: string; year: string; citation: string | null; cited_by: number; treatment?: Treatment; parallels?: string[];
+  quote?: string | null; court?: string; binding?: boolean | null; binding_note?: string;
+}
+interface Outside { citation: string; parallels: string[]; case_name: string; year: number | null; cited_by: number; treatment: Treatment; quote?: string | null }
 interface Graph { judgment: Node; cited_by: Node[]; cites: Node[]; not_in_library?: Outside[]; unlinked_citations: number; note: string }
 
 /** The word written next to the citation in the citing judgment: a quick label, the citator confirms it. */
@@ -16,6 +19,23 @@ export function TreatmentBadge({ t }: { t?: Treatment }) {
   if (!t) return null;
   const tone = t === "overruled" ? "bad" : t === "doubted" ? "warn" : t === "followed" ? "good" : "neutral";
   return <Badge tone={tone}>{t}</Badge>;
+}
+
+/** What the citing judgment says, and whether its "overruled" can bind (court and bench, as in the citator). */
+export function TreatmentProof({ quote, binding, note }: { quote?: string | null; binding?: boolean | null; note?: string }) {
+  if (!quote && binding === undefined) return null;
+  return (
+    <div className="mt-1 space-y-1">
+      {binding === false && <div className="text-xs text-warn-ink">Not binding: {note}</div>}
+      {binding === null && <div className="text-xs text-warn-ink">{note}</div>}
+      {quote && (
+        <details className="text-xs text-ink-2" onClick={(e) => e.stopPropagation()}>
+          <summary className="cursor-pointer text-brand dark:text-accent">What it says</summary>
+          <p className="mt-1 rounded-md bg-surface-2 p-2 italic">{quote}</p>
+        </details>
+      )}
+    </div>
+  );
 }
 
 /** One judgment between the authorities it relies on and the later judgments that cite it. */
@@ -79,10 +99,13 @@ function Column({ title, icon: Icon, nodes, onOpen, empty }: { title: string; ic
         <ul className="space-y-1.5">
           {shown.map((n) => (
             <li key={n.id}>
-              <button onClick={() => onOpen(n)} className="w-full rounded-lg border border-line px-3 py-2 text-left hover:border-brand/40 hover:bg-surface-2/60">
-                <div className="flex items-start justify-between gap-2"><span className="truncate text-sm text-ink">{n.title}</span><TreatmentBadge t={n.treatment} /></div>
-                <div className="text-xs text-muted">{n.year}{n.citation && ` · ${n.citation}`}{n.cited_by > 0 && ` · cited ${n.cited_by}×`}</div>
-              </button>
+              <div className="rounded-lg border border-line px-3 py-2 hover:border-brand/40 hover:bg-surface-2/60">
+                <button onClick={() => onOpen(n)} className="w-full text-left">
+                  <div className="flex items-start justify-between gap-2"><span className="truncate text-sm text-ink">{n.title}</span><TreatmentBadge t={n.treatment} /></div>
+                  <div className="text-xs text-muted">{n.court && `${n.court} · `}{n.year}{n.citation && ` · ${n.citation}`}{n.cited_by > 0 && ` · cited ${n.cited_by}×`}</div>
+                </button>
+                <TreatmentProof quote={n.quote} binding={n.binding} note={n.binding_note} />
+              </div>
             </li>
           ))}
         </ul>
@@ -106,6 +129,7 @@ function OutsideList({ items }: { items: Outside[] }) {
               <div className="flex items-start justify-between gap-2"><span className="truncate text-sm text-ink">{c.case_name || c.citation}</span><TreatmentBadge t={c.treatment} /></div>
               <div className="text-xs text-muted">{[c.citation, ...c.parallels.filter((p) => p !== c.citation).slice(0, 2)].join(" · ")}{c.cited_by > 1 && ` · cited by ${c.cited_by} library judgments`}</div>
             </Link>
+            <TreatmentProof quote={c.quote} />
           </li>
         ))}
       </ul>

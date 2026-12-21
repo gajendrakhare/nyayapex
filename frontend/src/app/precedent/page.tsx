@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, HelpCircle, Scale, Split, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CitationGraph, TreatmentBadge, type Treatment } from "@/components/CitationGraph";
+import { CitationGraph, TreatmentBadge, TreatmentProof, type Treatment } from "@/components/CitationGraph";
 import { Citator } from "@/components/Citator";
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -22,7 +22,7 @@ interface Result {
   graph: {
     citation: string; parallels: string[]; case_name: string; year: number | null; cited_by: number; in_library: boolean;
     treatments: Partial<Record<NonNullable<Treatment>, number>>;
-    citing: { id: number; title: string; year: string; court: string; treatment: Treatment }[];
+    citing: { id: number; title: string; year: string; court: string; treatment: Treatment; quote?: string | null; binding?: boolean | null; binding_note?: string }[];
   } | null;
 }
 
@@ -152,17 +152,18 @@ function GraphCard({ g, onOpen }: { g: NonNullable<Result["graph"]>; onOpen: (id
       {g.citing.length > 0 && (
         <ul className="mt-4 divide-y divide-line rounded-lg border border-line">
           {shown.map((c) => (
-            <li key={c.id}>
-              <button onClick={() => onOpen(c.id)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-2/60">
+            <li key={c.id} className="px-3 py-2">
+              <button onClick={() => onOpen(c.id)} className="flex w-full items-center justify-between gap-3 text-left hover:opacity-80">
                 <span className="min-w-0"><span className="block truncate text-sm text-ink">{c.title}</span><span className="text-xs text-muted">{c.court === "DHC" ? "Delhi HC" : c.court} · {c.year}</span></span>
                 <TreatmentBadge t={c.treatment} />
               </button>
+              <TreatmentProof quote={c.quote} binding={c.binding} note={c.binding_note} />
             </li>
           ))}
         </ul>
       )}
       {g.citing.length > 10 && <button onClick={() => setAll(!all)} className="mt-2 text-xs font-medium text-brand hover:underline dark:text-accent">{all ? "Show fewer" : `Show all ${g.citing.length}`}</button>}
-      <p className="mt-3 text-xs text-muted">Labels are the word written next to the citation in the citing judgment (e.g. "followed", "distinguished"). Open the judgment to read it.</p>
+      <p className="mt-3 text-xs text-muted">Labels are the word written next to the citation in the citing judgment (e.g. “followed”, “distinguished”); “What it says” shows that passage. An “overruled” counts only from a court and bench that can overrule the judgment.</p>
     </Card>
   );
 }
