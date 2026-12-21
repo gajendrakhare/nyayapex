@@ -183,7 +183,7 @@ export default function DraftingPage() {
                   </div>
                 </div>
               )}
-              {tpl && tpl.court !== "SC" && (
+              {tpl && (tpl.court !== "SC" || tpl.notes.en.length > 0) && (
                 <Button variant="secondary" className="w-full" onClick={blankFormat} loading={blanking}>
                   <FileText className="h-4 w-4" />Standard format (free, no AI)
                 </Button>

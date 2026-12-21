@@ -1187,10 +1187,14 @@ for _k, _v in {
 
 FORMATS.update(MORE_FORMATS)
 
+from .formats_extra import CASE_TYPES, EXTRA_FORMATS, EXTRA_GROUP_HI, hc_key  # noqa: E402  (Supreme Court, tribunals, more)
+
+FORMATS.update(EXTRA_FORMATS)
+
 LANGS = ("en", "hi")
 GROUP_HI = {"Criminal": "आपराधिक", "Civil": "दीवानी", "Family": "पारिवारिक", "Notices": "नोटिस", "High Court": "उच्च न्यायालय",
             "Writs & Contempt": "रिट एवं अवमानना", "Criminal (High Court)": "आपराधिक (उच्च न्यायालय)",
-            "Civil (High Court)": "दीवानी (उच्च न्यायालय)"}
+            "Civil (High Court)": "दीवानी (उच्च न्यायालय)", **EXTRA_GROUP_HI}
 
 # ---------------------------------------------------------------- the fixed parts of a court draft
 # Everything that is the same in every draft of a kind comes from here, never from the AI: the court line and cause title,
@@ -1217,6 +1221,41 @@ VERIFICATION = {  # Order VI Rule 15 CPC - pleadings
            "", "                                                    {party}"],
 }
 AFFIDAVIT_NOTE = {"en": "(To be supported by an affidavit of the {party_l}.)", "hi": "(प्रार्थना पत्र के समर्थन में शपथ पत्र संलग्न।)"}
+# Commercial Courts Act, 2015: pleadings carry a Statement of Truth (CPC Order VI Rule 15A, Appendix to the First Schedule)
+STATEMENT_OF_TRUTH = ["STATEMENT OF TRUTH",
+    "(Under First Schedule, Order VI Rule 15A and Order XI Rule 3 of the Code of Civil Procedure, 1908)", "",
+    "I, [TO BE FILLED: name], aged [TO BE FILLED], [TO BE FILLED: occupation / designation], resident of [TO BE FILLED], "
+    "do hereby solemnly affirm and declare as under:",
+    "1. I am the party to the above {doc} / the authorised signatory of the party and am competent to swear this statement.",
+    "2. I am acquainted with the facts of the case and have examined all relevant documents and records in relation thereto.",
+    "3. The statements made in paragraphs [TO BE FILLED] are true to my knowledge, those in paragraphs [TO BE FILLED] are "
+    "based on information received which I believe to be correct, and those in paragraphs [TO BE FILLED] are based on "
+    "legal advice.",
+    "4. There is no false statement or concealment of any material fact, document or record, and I have included the "
+    "information that is, according to me, relevant to the present {doc}.",
+    "5. All documents in my power, possession, control or custody pertaining to the facts and circumstances of these "
+    "proceedings have been disclosed and copies annexed, and I do not have any other such documents.",
+    "6. The above pleading comprises a total of [TO BE FILLED] pages, each of which has been signed by me.",
+    "7. The annexures are true copies of the documents referred to and relied upon by me.",
+    "8. I am aware that for any false statement or concealment I shall be liable to action under the law for the time "
+    "being in force.", "",
+    "Place: [TO BE FILLED]", "Date: [TO BE FILLED]", "                                                    DEPONENT", "",
+    "VERIFICATION", "",
+    "Verified at [TO BE FILLED: place] on [TO BE FILLED: date] that the contents of the above statement are true to my "
+    "knowledge and belief, no part of it is false and nothing material has been concealed therefrom.", "",
+    "                                                    DEPONENT"]
+DEPONENT = {
+    "en": ["", "                                                    DEPONENT", "", "VERIFICATION", "",
+           "Verified at [TO BE FILLED: place] on this [TO BE FILLED: date] that the contents of the above affidavit are true "
+           "and correct to my knowledge, no part of it is false and nothing material has been concealed therefrom.", "",
+           "                                                    DEPONENT", "",
+           "(Identified by: [TO BE FILLED: advocate's name, enrolment no.])"],
+    "hi": ["", "                                                    शपथकर्ता", "", "सत्यापन", "",
+           "मैं शपथकर्ता सत्यापित करता / करती हूँ कि उपरोक्त शपथ पत्र की समस्त बातें मेरे निजी ज्ञान एवं विश्वास में सत्य एवं "
+           "सही हैं, इसका कोई अंश असत्य नहीं है और कोई तथ्य छिपाया नहीं गया है। सत्यापित किया गया [भरें: स्थान] में, "
+           "दिनांक [भरें]।", "", "                                                    शपथकर्ता", "",
+           "(पहचानकर्ता: [भरें: अधिवक्ता का नाम, नामांकन संख्या])"],
+}
 
 
 def _party(f: dict, lang: str) -> str:
@@ -1233,6 +1272,11 @@ def _group(f: dict, court: str) -> str:
 
 def _sign(f: dict, lang: str) -> list[str]:
     party = _party(f, lang)
+    if f.get("sign") == "aor":  # Supreme Court: filed by the Advocate-on-Record
+        return ["", "FILED BY:", "", "[TO BE FILLED: name]", f"Advocate-on-Record for the {party}",
+                "Code No. [TO BE FILLED]", "", "Drawn on: [TO BE FILLED]", "Filed on: [TO BE FILLED]", "New Delhi"]
+    if f.get("sign") == "deponent":
+        return DEPONENT[lang]
     if lang == "en":
         return ["", "Place: [TO BE FILLED]", "Date: [TO BE FILLED]",
                 f"                                                    {party}",
@@ -1246,13 +1290,21 @@ def _sign(f: dict, lang: str) -> list[str]:
 
 def _head(f: dict, lang: str, court_name: str | None, court_place: str | None) -> list[str]:
     head = f["court_line"][lang]
-    if court_name and f["group"] != "Notices":
+    title = list(f["title"][lang])
+    hk = hc_key(court_name)
+    if hk and fid_of(f) in CASE_TYPES.get(hk, {}) and title and "No. ____" in title[0]:  # the High Court's own case type
+        title[0] = f"{CASE_TYPES[hk][fid_of(f)]} No. ____ of ______"
+    if court_name and f["group"] != "Notices" and "SC" not in _courts(f):
         place = f", {court_place}" if court_place and court_place.lower() not in court_name.lower() else ""
         if court_name.lower().startswith(("high court", "the high court")):
             head = f"IN THE {court_name}{place}".upper() if lang == "en" else f"माननीय {court_name}{place}"
         else:
             head = f"IN THE COURT OF {court_name}{place}".upper() if lang == "en" else f"न्यायालय {court_name}{place}"
-    return [head, ""] + f["title"][lang]
+    return [head, ""] + title
+
+
+def fid_of(f: dict) -> str:
+    return next((k for k, v in FORMATS.items() if v is f), "")
 
 
 def assemble(fid: str, lang: str, body: str, court_name: str | None = None, court_place: str | None = None) -> str:
@@ -1260,14 +1312,18 @@ def assemble(fid: str, lang: str, body: str, court_name: str | None = None, cour
     f = FORMATS[fid]
     party = _party(f, lang)
     out = _head(f, lang, court_name, court_place) + [""]
-    if f["group"] != "Notices":
-        out += [f.get("opening", OPENING)[lang], ""]
+    opening = f.get("opening", OPENING)
+    if f["group"] != "Notices" and opening:
+        out += [opening[lang], ""]
     out.append(body.strip())
     if f["group"] != "Notices":
         if f.get("prayer_formula", True):
             out += ["", f"{' ' * 4}{GENERAL_PRAYER[lang]}", "", DUTY_BOUND[lang].format(party=party.upper() if lang == "en" else party)]
         out += _sign(f, lang)
-        if f.get("verification"):
+        if f.get("statement_of_truth"):
+            doc = f["statement_of_truth"] if isinstance(f["statement_of_truth"], str) else "suit"
+            out += ["", ""] + [l.format(doc=doc) for l in STATEMENT_OF_TRUTH]
+        elif f.get("verification"):
             doc = f["verification"][lang] if isinstance(f["verification"], dict) else ("petition" if lang == "en" else "याचिका")
             out += [""] + [l.format(doc=doc, party=party) for l in VERIFICATION[lang]]
         elif f.get("affidavit"):
@@ -1348,14 +1404,16 @@ def listing() -> list[dict]:
         for court in _courts(f):
             g = _group(f, court)
             out.append({"id": k, "court": court, "group": g, "group_hi": GROUP_HI[g], "label": f["label"]["en"],
-                        "label_hi": f["label"]["hi"], "languages": list(LANGS), "sections": sections(k, "en"),
+                        "label_hi": f["label"]["hi"], "languages": list(f.get("langs", LANGS)), "sections": sections(k, "en"),
                         "sections_hi": sections(k, "hi"), "notes": f["notes"]})
     return out
 
 
 def system(fid: str, lang: str) -> str:
     f = FORMATS[fid]
-    forum = ("a High Court in India" if _courts(f) == ["HC"] else
+    forum = ("the Supreme Court of India" if _courts(f) == ["SC"] else
+             "the tribunal, commission or court named in the cause title in India" if f.get("forum") == "tribunal" else
+             "a High Court in India" if _courts(f) == ["HC"] else
              "a district / subordinate court in India" if "HC" not in _courts(f) else "a district court or a High Court in India")
     text = (f"You draft pleadings for {forum} as a first draft for the advocate in charge. Write ONLY the body of the "
             "document: the sections of the skeleton, in order, each starting with its heading exactly as written before the "
@@ -1367,7 +1425,8 @@ def system(fid: str, lang: str) -> str:
             "is missing write a placeholder instead of inventing it. Cite only statutes named in the skeleton or the input; "
             "cite no case law unless it is supplied, and mark any authority you are unsure of with [VERIFY]. Use current law: "
             "BNS / BNSS / BSA for offences and procedure after 1 July 2024 (old IPC / CrPC sections only where the offence "
-            "predates it). Formal, precise court language; no rhetorical overstatement; no prediction of the outcome.")
+            "predates it). Formal, precise court language; no rhetorical overstatement; no prediction of the outcome."
+            + (" " + f["ai_note"] if f.get("ai_note") else ""))
     if lang == "hi":
         text += (" Write the whole body in formal court Hindi (Devanagari) as used in district courts. Keep statute names "
                  "and section numbers exact (e.g. 'भारतीय नागरिक सुरक्षा संहिता, 2023 की धारा 480'); case names may stay "
