@@ -33,7 +33,7 @@ professional = require_types("advocate", "firm", "corporate", "student")
 def templates(_: User = Depends(professional)):
     sc = [{"id": k, "court": "SC", "group": "Supreme Court", "group_hi": "सर्वोच्च न्यायालय", "label": v["label"],
            "label_hi": v["label"], "languages": ["en"], "sections": v["sections"], "sections_hi": v["sections"],
-           "notes": {"en": [], "hi": []}} for k, v in TEMPLATES.items()]
+           "notes": {"en": [], "hi": []}} for k, v in TEMPLATES.items() if k not in district_formats.FORMATS]  # now in court form
     return district_formats.listing() + sc
 
 
@@ -53,6 +53,8 @@ def blank_format(fid: str, lang: Literal["en", "hi"] = "en", case_id: int | None
     if fid not in district_formats.FORMATS:
         raise HTTPException(404, "No standard format for this type")
     c = _own_case(db, user, case_id)
+    if lang not in district_formats.FORMATS[fid].get("langs", district_formats.LANGS):
+        lang = "en"  # Supreme Court and tribunal formats are in English only
     text = district_formats.blank(fid, lang, c.court_name if c else None, c.court_place if c else None)
     return {"text": text, "notes": district_formats.FORMATS[fid]["notes"][lang], "flags": lint(text), "ai_generated": False}
 
@@ -74,6 +76,8 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
     if not tpl and not fmt:
         raise HTTPException(400, "Unknown template")
     case = _own_case(db, user, body.case_id)
+    if fmt and body.language not in fmt.get("langs", district_formats.LANGS):
+        body.language = "en"
     if fmt:
         lang = body.language
         # the AI gets the headings with their guidance kept apart, and writes only the body; the court line, title,
@@ -126,7 +130,7 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
                            document_id=d.id if d else None, prompt=f"{tpl['label']}: {body.facts or ''}"[:4000],
                            sources=[d.filename] if d else [])
     return {"draft": text, "ai_log_id": log_id, "flags": lint(text), "ai_generated": True,
-            "disclaimer": "AI-generated first draft. Non-binding; " + ("the advocate in charge" if fmt else "the Advocate-on-Record") + " must review, verify every fact and authority, and approve before filing."}
+            "disclaimer": "AI-generated first draft. Non-binding; " + ("the Advocate-on-Record" if not fmt or "SC" in district_formats._courts(fmt) else "the advocate in charge") + " must review, verify every fact and authority, and approve before filing."}
 
 
 @router.post("/drafting/lint")
