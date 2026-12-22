@@ -44,8 +44,20 @@ PAGES_RE = re.compile(r"Page\s*1\s*of\s*(\d+)", re.I)
 JUDGMENT_RE = re.compile(r"\bJ\s?U\s?D\s?G\s?E?\s?M\s?E\s?N\s?T\b|Reserved\s+on|Pronounced\s+on|Date\s+of\s+Decision", re.I)
 
 
-def looks_like_judgment(description: str) -> bool:
+# The dataset lists every order; its "description" is the first lines of the PDF. What marks a judgment there differs by
+# court ("Date of Decision" heads almost every Punjab & Haryana order; Allahabad prints a neutral citation on orders too):
+COURT_MARKS = {
+    # A.F.R. = approved for reporting; reserved judgments say "Reserved on" / "Judgment reserved"
+    "AHC": re.compile(r"\bA\.?\s?F\.?\s?R\b|Reserved\s+on|Judgment\s+(?:reserved|delivered|pronounced)|\bJUDGMENT\b"),
+    # reportable judgments carry the reporters' question; reserved ones "Reserved on / Pronounced on"
+    "PHHC": re.compile(r"(?i:whether\s+(?:the\s+)?reporters?)|(?i:reserved\s+on)|(?i:pronounced\s+on)|\bJUDGMENT\b"),
+}
+
+
+def looks_like_judgment(description: str, forum: str = "DHC") -> bool:
     d = description or ""
+    if forum in COURT_MARKS:
+        return bool(COURT_MARKS[forum].search(d))
     m = PAGES_RE.search(d)
     return bool(JUDGMENT_RE.search(d) or tribunal.DHC_NEUTRAL_RE.search(d) or (m and int(m.group(1)) >= 5))
 
@@ -141,7 +153,7 @@ def run(forum: str, year_from: int, year_to: int, embed_from: int, limit: int | 
         for year in range(year_to, year_from - 1, -1):
             embed = year >= embed_from
             rows = year_rows(court, year, client)
-            cand = [r for r in rows if looks_like_judgment(r.get("description"))]
+            cand = [r for r in rows if looks_like_judgment(r.get("description"), forum)]
             todo = [r for r in cand if key_of(r) not in have and key_of(r) not in rejected]
             print(f"{year}: {len(rows)} listed, {len(cand)} look like judgments, {len(cand) - len(todo)} done before, "
                   f"{len(todo)} to check ({'with' if embed else 'without'} meaning search)", flush=True)
