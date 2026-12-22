@@ -107,7 +107,7 @@ class ResearchQuery(BaseModel):
     sort: Literal["relevance", "newest", "oldest"] = "relevance"
     limit: int | None = Field(None, ge=1, le=30)
     lang: Literal["en", "hi"] = "en"  # answer language (plain-language answers for individual accounts)
-    forum: Literal["", "SC", "DHC", "NCLAT", "NCLT"] = ""  # only judgments of this court / tribunal
+    forum: Literal["", "SC", "DHC", "AHC", "PHHC", "MPHC", "BHC", "RHC", "GHC", "UKHC", "NCLAT", "NCLT"] = ""  # this court only
 
 
 LANG_NAME = {"en": "English", "hi": "Hindi (Devanagari script; keep section numbers, case names and citations as written)"}

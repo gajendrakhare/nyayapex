@@ -1,6 +1,7 @@
-"""Import High Court judgments (phase 1: Delhi High Court) from the Indian High Court Judgments open dataset.
+"""Import High Court judgments from the Indian High Court Judgments open dataset: Delhi, Allahabad, Punjab & Haryana,
+Madhya Pradesh, Bombay, Rajasthan, Gujarat, Uttarakhand.
 
-    python -m app.import_hc --from 2008 --to 2026 --embed-from 2023 [--db-limit-gb 15] [--workers 3] [--limit N] [--dry-run]
+    python -m app.import_hc --court AHC --from 2015 --to 2026 --embed-from 2100 [--db-limit-gb 35] [--workers 3] [--limit N] [--dry-run]
 
 Source: s3://indian-high-court-judgments (eCourts judgments portal; CC-BY-4.0, Dattam Labs) -
 https://registry.opendata.aws/indian-high-court-judgments/ . Every judgment keeps its source link and attribution.
@@ -34,7 +35,9 @@ from .services import corpus, embeddings, tribunal
 from .services.extract import extract_pdf_bytes
 
 BUCKET = "https://indian-high-court-judgments.s3.ap-south-1.amazonaws.com"
-COURTS = {"DHC": {"code": "7_26", "cnr": "DLHC"}}  # forum -> dataset court code, CNR prefix
+# forum -> dataset court code (state_court, as the dataset's folders are named)
+COURTS = {"DHC": {"code": "7_26"}, "AHC": {"code": "9_13"}, "PHHC": {"code": "3_22"}, "MPHC": {"code": "23_23"},
+          "BHC": {"code": "27_1"}, "RHC": {"code": "8_9"}, "GHC": {"code": "24_17"}, "UKHC": {"code": "5_15"}}
 CHUNK = 150  # PDFs held in memory at a time
 
 PAGES_RE = re.compile(r"Page\s*1\s*of\s*(\d+)", re.I)
@@ -94,7 +97,7 @@ def meta_from_row(forum: str, court: str, row: dict, pages) -> dict:
     if m := re.match(r"(.+?)/(\d+)/((?:19|20)\d{2})\s+of\s+(.*)$", raw):
         case_no, parties = f"{m.group(1)} {m.group(2)}/{m.group(3)}", m.group(4)
     pet, _, res = parties.partition(" Vs ")
-    title = corpus.nice_case(re.sub(r"\s+Vs\.?\s+", " v. ", parties.strip(" ."), flags=re.I))[:250] or case_no or "Delhi High Court judgment"
+    title = corpus.nice_case(re.sub(r"\s+Vs\.?\s+", " v. ", parties.strip(" ."), flags=re.I))[:250] or case_no or f"{tribunal.FORUMS[forum]['short']} judgment"
     judges = re.sub(r"HON'?BLE\s+(?:THE\s+)?(?:MR\.?|MRS\.?|MS\.?|DR\.?)?\s*(?:CHIEF\s+)?JUSTICE\s*", "", row.get("judge") or "", flags=re.I)
     judges = ", ".join(corpus.nice_case(j.strip()) for j in judges.split(",") if j.strip()) or None
     dd = row.get("decision_date")
@@ -103,7 +106,7 @@ def meta_from_row(forum: str, court: str, row: dict, pages) -> dict:
     return {
         "forum": forum, "court": info["name"], "bench": None, "title": title,
         "petitioner": corpus.nice_case(pet.strip(" .")) or None, "respondent": corpus.nice_case(res.strip(" .")) or None,
-        "case_no": case_no, "cnr": row.get("cnr"), "neutral_citation": tribunal.dhc_neutral(head),
+        "case_no": case_no, "cnr": row.get("cnr"), "neutral_citation": tribunal.dhc_neutral(head) if forum == "DHC" else None,
         "decision_date": dd.date().isoformat() if hasattr(dd, "date") else corpus._iso_date(str(dd or "")[:10]),
         "judges": judges, "source": "aws-ecourts-hc", "source_url": pdf_url(court, row), "stored": False,
         "attribution": tribunal.ATTRIBUTION[forum], "imported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -130,7 +133,7 @@ def run(forum: str, year_from: int, year_to: int, embed_from: int, limit: int | 
     skip_file.parent.mkdir(parents=True, exist_ok=True)
     rejected = set(skip_file.read_text().split()) if skip_file.exists() else set()
     db = SessionLocal()
-    have = {k for (k,) in db.query(Document.source_key).filter(Document.source_key.like(f"hc:{COURTS[forum]['cnr']}%"))}
+    have = {k for (k,) in db.query(Document.source_key).filter(Document.source_key.like("hc:%"))}
     client = httpx.Client(timeout=90, headers=corpus.UA, limits=httpx.Limits(max_connections=workers + 2))
     added = linked = not_judgment = failed = 0
     started = time.time()
@@ -206,7 +209,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--embed-from", type=int, default=2023, help="years from this one get meaning/Hindi search; older are text-only")
     p.add_argument("--limit", type=int, default=None, help="stop after N new judgments")
     p.add_argument("--workers", type=int, default=3, help="parallel downloads")
-    p.add_argument("--db-limit-gb", type=float, default=9.5)
+    p.add_argument("--db-limit-gb", type=float, default=35.0)
     p.add_argument("--skip-file", default=str(Path.home() / "logs" / "hc_not_judgments.txt"))
     p.add_argument("--dry-run", action="store_true", help="only count what would be checked")
     a = p.parse_args(argv)

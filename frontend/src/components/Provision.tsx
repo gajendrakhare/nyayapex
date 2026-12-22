@@ -148,7 +148,7 @@ export function Provision({ p, compact = false }: { p: ProvisionData; compact?: 
                         <span className="font-medium text-ink">{j.title}</span>
                         {j.citation && <span className="font-mono text-xs text-ink-2">{j.citation}</span>}
                         {j.decision_date && <span className="text-xs text-muted">{fmtDate(j.decision_date)}</span>}
-                        {j.court && <span className="text-xs text-muted">{j.court === "DHC" ? "Delhi HC" : j.court === "SC" ? "Supreme Court" : j.court}</span>}
+                        {j.court && <span className="text-xs text-muted">{j.court === "SC" ? "Supreme Court" : j.court}</span>}
                         {j.pages && <span className="text-xs text-muted">· p.{j.pages[0]}{j.pages[1] !== j.pages[0] ? `-${j.pages[1]}` : ""}</span>}
                         {!!j.cited_by && <span className="text-xs text-muted">· cited {j.cited_by}×</span>}
                         {j.mentions_provision ? <Badge tone="good">cites {j.via}</Badge> : <Badge>related</Badge>}

@@ -139,7 +139,9 @@ export default function ResearchPage() {
                 </Select></div>
               <div className="lg:col-span-2"><Label>Court / tribunal</Label>
                 <Select value={f.forum} onChange={(e) => setF({ ...f, forum: e.target.value })}>
-                  <option value="">All</option><option value="SC">Supreme Court</option><option value="NCLAT">NCLAT</option><option value="NCLT">NCLT</option>
+                  <option value="">All</option><option value="SC">Supreme Court</option>
+                  <optgroup label="High Courts"><option value="DHC">Delhi</option><option value="AHC">Allahabad</option><option value="PHHC">Punjab &amp; Haryana</option><option value="MPHC">Madhya Pradesh</option><option value="BHC">Bombay</option><option value="RHC">Rajasthan</option><option value="GHC">Gujarat</option><option value="UKHC">Uttarakhand</option></optgroup>
+                  <option value="NCLAT">NCLAT</option><option value="NCLT">NCLT</option>
                 </Select></div>
               <div className="lg:col-span-2"><Label>Judge / bench</Label><Input value={f.judge} onChange={(e) => setF({ ...f, judge: e.target.value })} placeholder="Chandrachud" /></div>
               <div className="lg:col-span-2"><Label>Party name</Label><Input value={f.party} onChange={(e) => setF({ ...f, party: e.target.value })} placeholder="Union of India" /></div>

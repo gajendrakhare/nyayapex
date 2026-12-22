@@ -24,7 +24,7 @@ CORPUS_WEEKDAY, CORPUS_HOUR_IST = 6, 20  # Sunday evening, so that night's citat
 CORPUS_LIMIT = 400  # judgments per weekly run (about 15 minutes); the rest come the next week
 # Delhi High Court: new judgments of this year from the High Court dataset, Saturday evening, keyword search only (the
 # embedding model does not fit in the jobs service's memory: run embed_backfill for meaning search)
-HC_WEEKDAY, HC_HOUR_IST, HC_LIMIT, HC_DB_LIMIT_GB = 5, 20, 200, 13.0  # 200 fit in the 40-minute job
+HC_WEEKDAY, HC_HOUR_IST, HC_LIMIT, HC_DB_LIMIT_GB = 5, 20, 200, 35.0  # 200 fit in the 40-minute job
 LIMITATION_WARN_DAYS = (7, 3, 1, 0)
 
 

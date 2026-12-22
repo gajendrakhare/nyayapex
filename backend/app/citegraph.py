@@ -59,14 +59,20 @@ def split_parties(title: str) -> tuple[str, str]:
 
 
 def court_of(citation: str, reporter: str) -> str | None:
-    """Which library court a citation belongs to: "SC", "DHC", or None (another court: never matched by name)."""
+    """Which library court a citation belongs to: "SC", a High Court in the library ("DHC", "AHC" ...), or None (another
+    court: never matched by name)."""
     if reporter in ("INSC", "SCR", "SCC"):
         return "SC"
     if reporter == "DHC":
         return "DHC"
-    m = re.search(r"(?:OnLine|AIR\s+\d{4}|MANU/)\s*([A-Za-z.]+)", citation)
+    m = re.search(r"(?:OnLine|AIR\s+\d{4}|MANU/)\s*([A-Za-z.&]+)", citation)
     c = (m.group(1) if m else "").replace(".", "").upper()
-    return "SC" if c == "SC" else "DHC" if c in ("DEL", "DE") else None
+    return "SC" if c == "SC" else HC_REPORTER.get(c)
+
+
+# the court abbreviation in "SCC OnLine All", "AIR 1990 P&H 12", "MANU/MP/..." -> library forum
+HC_REPORTER = {"DEL": "DHC", "DE": "DHC", "ALL": "AHC", "UP": "AHC", "PH": "PHHC", "P&H": "PHHC", "PUNJ": "PHHC", "MP": "MPHC",
+               "BOM": "BHC", "MH": "BHC", "RAJ": "RHC", "RH": "RHC", "GUJ": "GHC", "GJ": "GHC", "UTT": "UKHC", "UK": "UKHC"}
 
 
 # ---------- 1. reading a judgment ----------

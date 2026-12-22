@@ -1,6 +1,7 @@
 """Courts and tribunals in the shared judgment library besides the Supreme Court.
 
-Library judgments carry meta["forum"]: "SC" (default when missing), "NCLAT", "NCLT" or a High Court ("DHC"), plus
+Library judgments carry meta["forum"]: "SC" (default when missing), "NCLAT", "NCLT" or a High Court ("DHC", "AHC", "PHHC",
+"MPHC", "BHC", "RHC", "GHC", "UKHC"), plus
 meta["bench"] and meta["case_no"].
 Tribunal orders are added by a platform admin as PDFs (NCLT's own order search is behind a CAPTCHA and is not automated)
 or by app.import_nclat. Both tribunals allow reproduction free of charge if reproduced accurately and the source is
@@ -13,6 +14,20 @@ FORUMS = {
     "SC": {"name": "Supreme Court of India", "short": "Supreme Court", "binding": True, "benches": []},
     "DHC": {"name": "High Court of Delhi", "short": "Delhi HC", "binding": False, "site": "https://delhihighcourt.nic.in",
             "benches": [], "high_court": True},
+    "AHC": {"name": "High Court of Judicature at Allahabad", "short": "Allahabad HC", "binding": False,
+            "site": "https://www.allahabadhighcourt.in", "benches": ["Allahabad", "Lucknow"], "high_court": True},
+    "PHHC": {"name": "High Court of Punjab and Haryana", "short": "P&H HC", "binding": False, "site": "https://www.phhc.gov.in",
+             "benches": [], "high_court": True},
+    "MPHC": {"name": "High Court of Madhya Pradesh", "short": "MP HC", "binding": False, "site": "https://mphc.gov.in",
+             "benches": ["Jabalpur", "Indore", "Gwalior"], "high_court": True},
+    "BHC": {"name": "High Court of Bombay", "short": "Bombay HC", "binding": False, "site": "https://bombayhighcourt.nic.in",
+            "benches": ["Mumbai", "Aurangabad", "Nagpur", "Goa"], "high_court": True},
+    "RHC": {"name": "High Court of Rajasthan", "short": "Rajasthan HC", "binding": False, "site": "https://hcraj.nic.in",
+            "benches": ["Jodhpur", "Jaipur"], "high_court": True},
+    "GHC": {"name": "High Court of Gujarat", "short": "Gujarat HC", "binding": False, "site": "https://gujarathc-casestatus.nic.in",
+            "benches": [], "high_court": True},
+    "UKHC": {"name": "High Court of Uttarakhand", "short": "Uttarakhand HC", "binding": False, "site": "https://highcourtofuttarakhand.gov.in",
+             "benches": [], "high_court": True},
     "NCLAT": {"name": "National Company Law Appellate Tribunal", "short": "NCLAT", "binding": False,
               "site": "https://nclat.nic.in", "benches": ["Principal Bench, New Delhi", "Chennai Bench"]},
     "NCLT": {"name": "National Company Law Tribunal", "short": "NCLT", "binding": False, "site": "https://nclt.gov.in",
@@ -28,6 +43,13 @@ ATTRIBUTION = {
     "NCLAT": "Order of the National Company Law Appellate Tribunal (nclat.nic.in), reproduced under its copyright policy.",
     "NCLT": "Order of the National Company Law Tribunal (nclt.gov.in), reproduced under its copyright policy.",
     "DHC": f"Judgment of the High Court of Delhi {HC_DATASET}",
+    "AHC": f"Judgment of the High Court of Judicature at Allahabad {HC_DATASET}",
+    "PHHC": f"Judgment of the High Court of Punjab and Haryana {HC_DATASET}",
+    "MPHC": f"Judgment of the High Court of Madhya Pradesh {HC_DATASET}",
+    "BHC": f"Judgment of the High Court of Bombay {HC_DATASET}",
+    "RHC": f"Judgment of the High Court of Rajasthan {HC_DATASET}",
+    "GHC": f"Judgment of the High Court of Gujarat {HC_DATASET}",
+    "UKHC": f"Judgment of the High Court of Uttarakhand {HC_DATASET}",
 }
 
 # Delhi High Court neutral citation: "2024:DHC:1234", "2024:DHC:1234-DB"
