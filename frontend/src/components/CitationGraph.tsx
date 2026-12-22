@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Alert, Badge, Card, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 
-export type Treatment = "overruled" | "doubted" | "distinguished" | "followed" | null;
+export type Treatment = "overruled" | "doubted" | "referred" | "distinguished" | "followed" | null;
 interface Node {
   id: number; title: string; year: string; citation: string | null; cited_by: number; treatment?: Treatment; parallels?: string[];
   quote?: string | null; court?: string; binding?: boolean | null; binding_note?: string;
@@ -18,8 +18,8 @@ interface Graph { judgment: Node; cited_by: Node[]; cites: Node[]; not_in_librar
 /** The word written next to the citation in the citing judgment: a quick label, the citator confirms it. */
 export function TreatmentBadge({ t }: { t?: Treatment }) {
   if (!t) return null;
-  const tone = t === "overruled" ? "bad" : t === "doubted" ? "warn" : t === "followed" ? "good" : "neutral";
-  return <Badge tone={tone}>{t}</Badge>;
+  const tone = t === "overruled" ? "bad" : t === "doubted" || t === "referred" ? "warn" : t === "followed" ? "good" : "neutral";
+  return <Badge tone={tone}>{t === "referred" ? "referred to a larger bench" : t}</Badge>;
 }
 
 /** What the citing judgment says, and whether its "overruled" can bind (court and bench, as in the citator). */

@@ -22,6 +22,7 @@ interface Result {
   graph: {
     citation: string; parallels: string[]; case_name: string; year: number | null; cited_by: number; in_library: boolean;
     treatments: Partial<Record<NonNullable<Treatment>, number>>;
+    reference?: { by: string; year: string; document_id: number; answered: boolean; answered_by: string | null; answered_year: string | null; answer: string | null };
     citing: { id: number; title: string; year: string; court: string; treatment: Treatment; quote?: string | null; binding?: boolean | null; binding_note?: string }[];
   } | null;
 }
@@ -149,6 +150,16 @@ function GraphCard({ g, onOpen }: { g: NonNullable<Result["graph"]>; onOpen: (id
           </div>
         )}
       </div>
+      {g.reference && (
+        <div className="mt-3">
+          <Alert tone={g.reference.answered ? "info" : "warn"}>
+            Referred to a larger Bench in {g.reference.by} ({g.reference.year}).{" "}
+            {g.reference.answered
+              ? `Later ${g.reference.answer} by the Supreme Court in ${g.reference.answered_by} (${g.reference.answered_year}).`
+              : "No later Supreme Court judgment deciding the reference is in the library: check whether it is pending."}
+          </Alert>
+        </div>
+      )}
       {g.citing.length > 0 && (
         <ul className="mt-4 divide-y divide-line rounded-lg border border-line">
           {shown.map((c) => (

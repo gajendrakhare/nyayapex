@@ -43,7 +43,7 @@ SCAN_VERSION = 3  # 2: the sentence with the treatment word is kept as a quote; 
 QUOTE_CHARS = 220  # either side of the citation
 OVERLAP = 50  # words shared by consecutive passages (services/passages.py: WINDOW - STRIDE)
 SCAN_MINUTES = 20  # reading done by the nightly job; the rest waits for the next night
-LABELS = ("overruled", "doubted", "distinguished", "followed")  # strongest first
+LABELS = ("overruled", "doubted", "referred", "distinguished", "followed")  # strongest first; referred: to a larger bench
 # reporter order for the citation shown for a case
 SHOWN_FIRST = ("INSC", "SCR", "SCC", "SCC OnLine", "AIR", "MANU", "DHC")
 
@@ -89,7 +89,7 @@ AFTER = re.compile(r"^[\s\]\),;:]*(?:\(\s*(?P<p>overruled|doubted|distinguished|
                    r"(?:(?:is|are|was|were|has|had|have|stands|stand|stood|shall|must|would|should|be|and|came\s+to\s+be|being|"
                    r"got|been|hereby)\s+){1,5}(?P<n>not\s+|never\s+)?(?:(?:also|since|subsequently|later|thus|therefore|hereby|"
                    r"\w+ly)\s+){0,2}(?P<w>overruled|doubted|distinguished|distinguishable|followed|approved|per\s+incuriam|"
-                   r"referred\s+to\s+a\s+larger\s+bench|no\s+longer\s+(?:good|valid)\s+law|not\s+(?:good|correct)\s+law)"
+                   r"referred\s+to\s+(?:a\s+)?larger\s+bench|placed\s+before\s+(?:hon'?ble\s+)?(?:the\s+)?chief\s+justice|no\s+longer\s+(?:good|valid)\s+law|not\s+(?:good|correct)\s+law)"
                    r"|(?:,?\s*(?:\(supra\)\s*)?(?:which|it)\s+)?(?:does|did)\s+not\s+lay\s+down\s+(?:the\s+)?(?P<l>(?:correct|good)\s+law))",
                    re.I)
 
@@ -112,7 +112,9 @@ def _label(word: str) -> str:
     w = word.lower()
     if "overrul" in w or "over-rul" in w or "law" in w:  # "no longer good law", "not correct law", "does not lay down good law"
         return "overruled"
-    if w.startswith(("doubt", "referred")) or "incuriam" in w:
+    if w.startswith(("referred", "placed")):
+        return "referred"
+    if w.startswith("doubt") or "incuriam" in w:
         return "doubted"
     if w.startswith("distinguish"):
         return "distinguished"

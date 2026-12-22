@@ -217,7 +217,9 @@ def treatment_status(v: Counter) -> str:
 
 
 # citation-graph labels (app.citegraph) as validator statuses
-GRAPH_STATUS = {"overruled": "Overruled", "doubted": "Doubtful", "distinguished": "Distinguished", "followed": "Good Law"}
+GRAPH_STATUS = {"overruled": "Overruled", "doubted": "Doubtful", "referred": "Doubtful", "distinguished": "Distinguished",
+                "followed": "Good Law"}
+NEGATIVE = ("overruled", "doubted", "referred")
 
 
 
@@ -264,7 +266,7 @@ def judgment_citations(doc_id: int, _: User = Depends(member), db: Session = Dep
         .filter(CitationEdge.citing_id == d.id).all()
     # negative treatment is weighed by court and bench (as in the citator): an "overruled" written by a lower court or a
     # smaller bench reports a decision, it does not overrule
-    negative = [x for x, t, _ in cited_by if t in ("overruled", "doubted")]
+    negative = [x for x, t, _ in cited_by if t in NEGATIVE]
     sizes = citator.bench_sizes(db, [d, *negative]) if negative else {}
     weight = {x.id: citator.can_overrule(x, d, sizes) for x in negative}
     # authorities it cites that are not in the library, known only by their citations
@@ -281,13 +283,13 @@ def judgment_citations(doc_id: int, _: User = Depends(member), db: Session = Dep
             c["binding"], c["binding_note"] = weight[x.id]
         later.append(c)
     later.sort(key=lambda c: c["year"], reverse=True)
-    later.sort(key=lambda c: {"overruled": 0, "doubted": 1}.get(c["treatment"], 2))  # negative treatment first
+    later.sort(key=lambda c: {"overruled": 0, "doubted": 1, "referred": 1}.get(c["treatment"], 2))  # negative treatment first
     relies = sorted((card(x, t, q) for x, t, q in cites), key=lambda c: -c["cited_by"])
     # the other direction: what this judgment itself overrules or doubts (in the library or known only by citation)
     overrules = [{"id": c["id"], "title": c["title"], "year": c["year"], "citation": c["citation"], "treatment": c["treatment"],
-                  "quote": c["quote"]} for c in relies if c["treatment"] in ("overruled", "doubted")]
+                  "quote": c["quote"]} for c in relies if c["treatment"] in NEGATIVE]
     overrules += [{"id": None, "title": c.case_name or c.citation, "year": str(c.year or ""), "citation": c.citation,
-                   "treatment": t, "quote": q} for c, t, q in outside if t in ("overruled", "doubted")]
+                   "treatment": t, "quote": q} for c, t, q in outside if t in NEGATIVE]
     return {"judgment": head, "cited_by": later, "overrules": overrules,
             "cites": relies,
             "not_in_library": [{"citation": c.citation, "parallels": c.parallels, "case_name": c.case_name, "year": c.year,
@@ -523,7 +525,7 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
                    "year": ((m or {}).get("decision_date") or "")[:4], "treatment": sm["citing"][i], "quote": sm["quotes"].get(i)}
                   for i, m, f in db.query(Document.id, Document.meta, Document.filename).filter(Document.id.in_(list(sm["citing"])))]
         # "overruled" / "doubted" counts only from a court and bench that could overrule the cited judgment (citator rules)
-        neg = [c["id"] for c in citing if c["treatment"] in ("overruled", "doubted")]
+        neg = [c["id"] for c in citing if c["treatment"] in NEGATIVE]
         cited_doc = db.get(Document, sm["document_id"]) if sm["document_id"] else None
         if neg:
             docs = db.query(Document).filter(Document.id.in_(neg)).all()
@@ -540,14 +542,25 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
                 else:
                     c["binding"], c["binding_note"] = None, "The cited judgment is not in the library: bench strength not checked."
         citing.sort(key=lambda c: c["year"], reverse=True)
-        citing.sort(key=lambda c: {"overruled": 0, "doubted": 1}.get(c["treatment"], 2 if c["treatment"] else 3))
+        citing.sort(key=lambda c: {"overruled": 0, "doubted": 1, "referred": 1}.get(c["treatment"], 2 if c["treatment"] else 3))
         graph = {"citation": sm["citation"], "parallels": sm["parallels"], "case_name": sm["case_name"], "year": sm["year"],
                  "cited_by": sm["cited_by"], "treatments": sm["treatments"], "in_library": bool(sm["document_id"]),
                  "citing": citing[:40]}
         citing_docs |= set(sm["citing"])
+        # a reference to a larger bench: answered when a later Supreme Court judgment overrules or follows it, else
+        # possibly pending - the larger bench's judgment may not be in the library yet
+        refs_lb = sorted((c for c in citing if c["treatment"] == "referred" and c["court"] == "SC"), key=lambda c: c["year"])
+        if refs_lb:
+            r0 = refs_lb[0]
+            after = [c for c in citing if c["court"] == "SC" and c["year"] > r0["year"] and c["treatment"] in ("overruled", "followed")
+                     and c.get("binding") is not False]
+            graph["reference"] = {"by": r0["title"], "year": r0["year"], "document_id": r0["id"], "answered": bool(after),
+                                  "answered_by": after[0]["title"] if after else None,
+                                  "answered_year": after[0]["year"] if after else None,
+                                  "answer": after[0]["treatment"] if after else None}
         # graph statuses: negative ones only where they bind; the others stay visible in the list with the reason
         graph_found = {GRAPH_STATUS[c["treatment"]] for c in citing if c["treatment"]
-                       and (c["treatment"] not in ("overruled", "doubted") or c.get("binding") is not False)}
+                       and (c["treatment"] not in NEGATIVE or c.get("binding") is not False)}
         if not any(c.get("binding") is True and c["treatment"] == "overruled" for c in citing) \
                 and any(c.get("binding") is None and c["treatment"] == "overruled" for c in citing):
             graph_found.discard("Overruled")
@@ -593,8 +606,15 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
         status = "Unverified"
     loose = [c for c in check if c["status"].startswith("Check")]
 
+    ref_lb = (graph or {}).get("reference")
+    pending = ref_lb if ref_lb and not ref_lb["answered"] else None
+    if pending and status in ("Good Law", "Distinguished", "Unverified"):
+        status = "Doubtful"
     risk = None
-    if status in ("Good Law", "Distinguished", "Unverified") and loose_binding:
+    if pending:
+        risk = (f"Referred to a larger Bench in {pending['by']} ({pending['year']}); no later Supreme Court judgment deciding "
+                f"the reference was found in the library. Check whether the reference is pending before relying on it.")
+    elif status in ("Good Law", "Distinguished", "Unverified") and loose_binding:
         risk = (f"\"Overruled\" appears near this judgment in {loose_binding} later judgment(s) of a court or bench that could "
                 f"overrule it, though not plainly said of it. Read them (listed first below) or run the proposition-level "
                 f"check before relying on it.")
