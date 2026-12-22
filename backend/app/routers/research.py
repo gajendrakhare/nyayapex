@@ -28,7 +28,7 @@ from .. import citegraph
 from ..db import IS_PG
 from ..models import CitationEdge, CitationRef, CitedCase, Document, SavedCitation, UsageLog, User
 from ..services import access, ai_log, citation_intel, citator, legal_hindi, llm, ratelimit, tribunal
-from ..services.citations import TREATMENT_WORDS, find_citations, normalize
+from ..services.citations import find_citations, ident, normalize
 from ..services.prompts import CITIZEN_RESEARCH_SYSTEM, COURTROOM_SYSTEM, RESEARCH_SYSTEM
 from ..services.retrieval import SearchFilters, passages_citing, provision_variants, search
 from .law import lookup_references
@@ -220,8 +220,6 @@ def treatment_status(v: Counter) -> str:
 GRAPH_STATUS = {"overruled": "Overruled", "doubted": "Doubtful", "distinguished": "Distinguished", "followed": "Good Law"}
 
 
-NEAR = 150  # characters either side of a case name in which a treatment word counts
-OTHER_CASE = re.compile(r"\s(?:v\.|vs\.?|versus)\s", re.I)
 
 
 def _treatments_by_name(db: Session, d: Document, citing_ids: list[int]) -> Counter:
@@ -238,15 +236,12 @@ def _treatments_by_name(db: Session, d: Document, citing_ids: list[int]) -> Coun
                            "AND tsv @@ phraseto_tsquery('english', :n) LIMIT 400"), {"ids": citing_ids[:200], "n": " ".join(words)}).all()
     found: dict[int, set] = {}
     for did, body in rows:
-        for hit in name_rx.finditer(body):
-            before = body[max(0, hit.start() - NEAR): hit.start()]
-            after = body[hit.end(): hit.end() + NEAR]
-            for status, rx in TREATMENT_WORDS.items():
-                for side, chunk in (("before", before), ("after", after)):
-                    for m in rx.finditer(chunk):
-                        between = chunk[m.end():] if side == "before" else chunk[:m.start()]
-                        if not OTHER_CASE.search(between):
-                            found.setdefault(did, set()).add(status)
+        flat = re.sub(r"\s+", " ", body)
+        for hit in name_rx.finditer(flat):
+            # the graph's rule: the word must act on this name ("X, which overruled Y" does not mark X)
+            label = citegraph.label_near_name(flat, hit.start(), hit.end())
+            if label:
+                found.setdefault(did, set()).add(GRAPH_STATUS[label])
     return Counter(s for statuses in found.values() for s in statuses)  # one vote per citing judgment and status
 
 
@@ -307,13 +302,18 @@ def research_validity(body: ValidityIn, user: User = Depends(member), db: Sessio
         m = d.meta or {}
         cites = [c for c in (m.get("neutral_citation"), m.get("scr_citation")) if c]
         treatments, citing = [], set()
+        idents = {ident(c) for c in cites}
+        voted: set[tuple[int, str]] = set()
         for cite in cites:
             pattern = re.compile(r"\W*".join(re.escape(t) for t in re.findall(r"[A-Za-z0-9]+", cite)), re.I)
             for c in passages_citing(db, cite, user.workspace_id, d.id):
-                for hit in pattern.finditer(c.text):
+                if pattern.search(c.text):
                     citing.add(c.document_id)
-                    window = c.text[max(0, hit.start() - 400): hit.end() + 400]
-                    treatments += [st for st, rx in TREATMENT_WORDS.items() if rx.search(window)]
+                # only a word acting on this judgment's citation counts (graph rule), one vote per citing judgment
+                for label, _, _ in citegraph.labels_for(c.text, idents):
+                    if label and (c.document_id, GRAPH_STATUS[label]) not in voted:
+                        voted.add((c.document_id, GRAPH_STATUS[label]))
+                        treatments.append(GRAPH_STATUS[label])
         graph = [i for (i,) in db.query(CitationEdge.citing_id).filter(CitationEdge.cited_id == d.id)]
         by_name = _treatments_by_name(db, d, graph)
         labelled = Counter(GRAPH_STATUS[t] for (t,) in db.query(CitationEdge.treatment)
@@ -361,24 +361,38 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
     hits = search(db, target, user.workspace_id, k=80)
     own = {d.id for d in db.query(Document).filter(Document.id.in_({p.document_id for p, _ in hits}))
            if target in ((d.meta or {}).get("scr_citation"), (d.meta or {}).get("neutral_citation"))}
+    # the citation graph's record of this case (all its parallel citations), if it has one
+    case = citation_intel.cited_case(db, target) if norm else None
+    idents = ({ident(target)} | {ident(p) for p in (case.parallels or [])} if case else {ident(target)}) if norm else set()
+
+    # Treatment read in each citing passage by the graph's rule: only a word acting on THIS case counts, within its
+    # sentence and with no other citation in between ("X, which overruled Y" or "Y was overruled in X" never marks X).
     treatments: list[dict] = []
     citing_docs: set[int] = set()
+    seen: set[tuple[int, str]] = set()  # one entry per citing judgment and status
     for c, _ in hits:
         if c.document_id in own:  # the judgment itself is not "subsequent treatment"
             continue
-        for m in pattern.finditer(c.text):
+        flat = re.sub(r"\s+", " ", c.text)
+        if norm:
+            found = [(label, quote, at) for label, quote, at in citegraph.labels_for(flat, idents)]
+        else:  # a case name: read the word next to the name
+            found = [(citegraph.label_near_name(flat, m.start(), m.end()), None, m.start()) for m in pattern.finditer(flat)]
+        if found or pattern.search(flat):
             citing_docs.add(c.document_id)
-            window = c.text[max(0, m.start() - 400): m.end() + 400]
-            for status, rx in TREATMENT_WORDS.items():
-                if rx.search(window):
-                    page = re.findall(r"\[p\.(\d+)\]", c.text[: m.start()])
-                    treatments.append({"status": status, "document_id": c.document_id,
-                                       "page": int(page[-1]) if page else c.page_start,
-                                       "context": re.sub(r"\s+", " ", window).strip()[:500]})
-                    break
+        for label, quote, at in found:
+            if not label:
+                continue
+            status = GRAPH_STATUS[label]
+            if (c.document_id, status) in seen:
+                continue
+            seen.add((c.document_id, status))
+            page = re.findall(r"\[p\.(\d+)\]", flat[:at])
+            treatments.append({"status": status, "document_id": c.document_id,
+                               "page": int(page[-1]) if page else c.page_start,
+                               "context": (quote or flat[max(0, at - 250): at + 250]).strip()[:500]})
 
     # the citation graph: every library judgment citing this case under any of its citations, with the word used
-    case = citation_intel.cited_case(db, target) if norm else None
     graph = None
     if case:
         sm = citation_intel.case_summary(db, case)

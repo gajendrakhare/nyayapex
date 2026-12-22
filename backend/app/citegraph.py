@@ -161,16 +161,38 @@ def scan(body: str, forum: str = "SC") -> tuple[list[list], str | None]:
     printed on its first page (Delhi HC: "Neutral Citation Number: 2024:DHC:1234"). The quote is kept only with a
     treatment word: the passage that says "followed" / "overruled", so the label can be checked at a glance."""
     body = re.sub(r"\s+", " ", body)
-    cits, end = [], -1
-    for c in sorted(find_citations(body), key=lambda c: c["offset"]):
-        if c["offset"] >= end:  # one span, one citation
-            cits.append(c)
-            end = c["offset"] + len(c["raw"])
+    cits = _citations(body)
     own = None
     if forum == "DHC":  # only when printed as its own: "Neutral Citation Number: 2024:DHC:1234"
         own = next((c["citation"] for c in cits if c["reporter"] == "DHC" and c["offset"] < 1500
                     and re.search(r"neutral\s+citation(?:\s+(?:number|no\.?))?\s*[:\-]?\s*$", body[max(0, c["offset"] - 40): c["offset"]], re.I)), None)
         cits = [c for c in cits if c["citation"] != own]
+    refs: dict[frozenset, list] = {}
+    for chain, name, label, quote, _ in _labelled(body, cits):
+        cites = list(dict.fromkeys(c["citation"] for c in chain))
+        k = frozenset(ident(c) for c in cites)
+        if k in refs:
+            refs[k][1] = refs[k][1] or name[:160]
+            if strongest(refs[k][2], label) != refs[k][2]:
+                refs[k][2], refs[k][3] = label, quote
+        else:
+            refs[k] = [cites, name[:160], label, quote]
+    return list(refs.values()), own
+
+
+def _citations(body: str) -> list[dict]:
+    """The citations in `body` (whitespace already collapsed), in order, one per span."""
+    cits, end = [], -1
+    for c in sorted(find_citations(body), key=lambda c: c["offset"]):
+        if c["offset"] >= end:  # one span, one citation
+            cits.append(c)
+            end = c["offset"] + len(c["raw"])
+    return cits
+
+
+def _labelled(body: str, cits: list[dict]):
+    """Group citations written together (parallels) and read the treatment word acting on each group:
+    yields (chain, case name, label, quote, offset)."""
     chains: list[list[dict]] = []
     for c in cits:
         if chains:
@@ -181,7 +203,6 @@ def scan(body: str, forum: str = "SC") -> tuple[list[list], str | None]:
                 chains[-1].append(c)
                 continue
         chains.append([c])
-    refs: dict[frozenset, list] = {}
     for i, chain in enumerate(chains):
         start, end = chain[0]["offset"], chain[-1]["offset"] + len(chain[-1]["raw"])
         prev_end = chains[i - 1][-1]["offset"] + len(chains[i - 1][-1]["raw"]) if i else 0
@@ -193,15 +214,27 @@ def scan(body: str, forum: str = "SC") -> tuple[list[list], str | None]:
             name_start = at if at >= 0 else start
         label = treatment(body, name_start, end, prev_end, next_start)
         quote = quote_of(body, max(prev_end, name_start - QUOTE_CHARS), min(next_start, end + QUOTE_CHARS)) if label else None
-        cites = list(dict.fromkeys(c["citation"] for c in chain))
-        k = frozenset(ident(c) for c in cites)
-        if k in refs:
-            refs[k][1] = refs[k][1] or name[:160]
-            if strongest(refs[k][2], label) != refs[k][2]:
-                refs[k][2], refs[k][3] = label, quote
-        else:
-            refs[k] = [cites, name[:160], label, quote]
-    return list(refs.values()), own
+        yield chain, name, label, quote, start
+
+
+def labels_for(body: str, idents: set[str]) -> list[tuple[str | None, str | None, int]]:
+    """Wherever `body` cites the case (any of its citations, as ident()), the treatment word acting on it, by the same
+    rule as the graph: (label or None, quote, offset in the collapsed text). "X, which overruled Y" labels Y, not X;
+    "Y was overruled in X" labels Y, not X."""
+    body = re.sub(r"\s+", " ", body)
+    return [(label, quote, at) for chain, _, label, quote, at in _labelled(body, _citations(body))
+            if any(ident(c["citation"]) in idents for c in chain)]
+
+
+def label_near_name(body: str, start: int, end: int) -> str | None:
+    """The treatment word acting on a case named at body[start:end] (a name, not a citation), bounded by the citations
+    around it, by the same rule as the graph."""
+    cits = _citations(body)
+    following = next((c for c in cits if c["offset"] >= end and c["offset"] - end <= 80), None)
+    chain_end = following["offset"] + len(following["raw"]) if following else end
+    prev_end = max((c["offset"] + len(c["raw"]) for c in cits if c["offset"] + len(c["raw"]) <= start), default=0)
+    next_start = min((c["offset"] for c in cits if c["offset"] >= chain_end), default=len(body))
+    return treatment(body, start, chain_end, prev_end, next_start)
 
 
 def scan_pending(db, minutes: float = SCAN_MINUTES, batch: int = 100) -> dict:
