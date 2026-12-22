@@ -58,7 +58,15 @@ def cited_case(db: Session, citation: str) -> CitedCase | None:
     k = ident(citation)
     if not k:
         return None
-    return db.query(CitedCase).join(CitedCaseKey, CitedCaseKey.case_id == CitedCase.id).filter(CitedCaseKey.key == k).first()
+    case = db.query(CitedCase).join(CitedCaseKey, CitedCaseKey.case_id == CitedCase.id).filter(CitedCaseKey.key == k).first()
+    if case:
+        return case
+    # a library judgment's own citation that no later judgment writes (an old case's retro-assigned "1976 INSC 129"):
+    # the graph knows it under the citations it is cited by - SCC, AIR, SCR - grouped on the same judgment
+    j = _judgment(db, key(citation))
+    if j:
+        return db.query(CitedCase).filter(CitedCase.document_id == j.id).order_by(CitedCase.cited_by.desc()).first()
+    return None
 
 
 def case_summary(db: Session, case: CitedCase) -> dict:

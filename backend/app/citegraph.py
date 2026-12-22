@@ -29,7 +29,7 @@ from collections import Counter, defaultdict
 from sqlalchemy import text
 
 from .db import IS_PG, SessionLocal, prepare_database
-from .models import CitationEdge, CitationRef, CitationScan, CitedCase, CitedCaseKey, Document, Passage
+from .models import CitationEdge, CitationRef, CitationScan, CitedCase, CitedCaseKey, Document, Passage, ProvisionRef
 from .services.citations import find_citations, ident
 
 NOISE = set("""state union india of the and or ors anr another others through thr lrs lr dead by m s ms smt shri sri mr mrs dr
@@ -39,7 +39,7 @@ justice retd his holiness her highness sh kumari km son daughter wife alias othe
 WORD = re.compile(r"[a-z0-9]+")
 YEAR = re.compile(r"(?:19|20)\d{2}")
 
-SCAN_VERSION = 2  # 2: the sentence with the treatment word is kept as a quote
+SCAN_VERSION = 3  # 2: the sentence with the treatment word is kept as a quote; 3: overrulings written loosely
 QUOTE_CHARS = 220  # either side of the citation
 OVERLAP = 50  # words shared by consecutive passages (services/passages.py: WINDOW - STRIDE)
 SCAN_MINUTES = 20  # reading done by the nightly job; the rest waits for the next night
@@ -82,11 +82,16 @@ BEFORE = re.compile(r"\b(?P<w>overrul(?:ed|ing)|over-rul(?:ed|ing)|doubt(?:ed|in
                     r"supreme\s+court|of\s+(?:a|the)\s+(?:coordinate|division|full)\s+bench)\s+)?(?:in|of)\s+)?(?:the\s+case\s+of\s+)?"
                     r"(?:the\s+)?$", re.I)
 # "(1990) 1 SCC 1 (overruled)", "..., which was overruled", "... is per incuriam", "... is distinguishable"
+# also the looser forms of an overruling: "must be and is accordingly overruled", "is hereby overruled", "stands impliedly
+# overruled", "does not lay down the correct law", "is no longer good law" (whether it binds is decided by court and bench)
 AFTER = re.compile(r"^[\s\]\),;:]*(?:\(\s*(?P<p>overruled|doubted|distinguished|followed|approved)\b|(?:\([^()]{0,60}\)\s*)?"
-                   r"(?:,?\s*(?:which|that|this decision|the said decision|it)\s+)?(?:(?:is|was|were|has|had|have|stands|stood|"
-                   r"came\s+to\s+be|being|got|been)\s+){1,2}(?P<n>not\s+|never\s+)?(?:(?:also|since|subsequently|later|expressly|"
-                   r"specifically|thus|therefore|rightly|clearly|completely|partly)\s+)?(?P<w>overruled|doubted|distinguished|"
-                   r"distinguishable|followed|approved|per\s+incuriam|referred\s+to\s+a\s+larger\s+bench))", re.I)
+                   r"(?:,?\s*(?:\(supra\)\s*)?(?:which|that|this decision|the said decision|it)\s+)?"
+                   r"(?:(?:is|are|was|were|has|had|have|stands|stand|stood|shall|must|would|should|be|and|came\s+to\s+be|being|"
+                   r"got|been|hereby)\s+){1,5}(?P<n>not\s+|never\s+)?(?:(?:also|since|subsequently|later|thus|therefore|hereby|"
+                   r"\w+ly)\s+){0,2}(?P<w>overruled|doubted|distinguished|distinguishable|followed|approved|per\s+incuriam|"
+                   r"referred\s+to\s+a\s+larger\s+bench|no\s+longer\s+(?:good|valid)\s+law|not\s+(?:good|correct)\s+law)"
+                   r"|(?:,?\s*(?:\(supra\)\s*)?(?:which|it)\s+)?(?:does|did)\s+not\s+lay\s+down\s+(?:the\s+)?(?P<l>(?:correct|good)\s+law))",
+                   re.I)
 
 
 # e-SCR headnotes write the treatment after the citation: "(2017) 7 SCC 678 – followed", "[1997] 3 SCR 1050 stood
@@ -105,7 +110,7 @@ def clean_name(name: str) -> str:
 
 def _label(word: str) -> str:
     w = word.lower()
-    if "overrul" in w or "over-rul" in w:
+    if "overrul" in w or "over-rul" in w or "law" in w:  # "no longer good law", "not correct law", "does not lay down good law"
         return "overruled"
     if w.startswith(("doubt", "referred")) or "incuriam" in w:
         return "doubted"
@@ -132,7 +137,7 @@ def treatment(body: str, name_start: int, chain_end: int, prev_end: int, next_st
     after = body[chain_end: min(next_start, chain_end + 140)]
     m = AFTER.match(after)
     if m and not m.group("n"):
-        found.append(_label(m.group("p") or m.group("w")))
+        found.append(_label(m.group("p") or m.group("w") or m.group("l")))
     m = LISTED.match(after)
     if m:
         found.append(_label(m.group("d") or m.group("q")))
@@ -238,7 +243,10 @@ def label_near_name(body: str, start: int, end: int) -> str | None:
 
 
 def scan_pending(db, minutes: float = SCAN_MINUTES, batch: int = 100) -> dict:
-    """Read library judgments not read yet (newest first), for up to `minutes`."""
+    """Read library judgments not read yet (newest first), for up to `minutes`: the authorities they cite and the
+    statutory provisions they refer to."""
+    from .services import statutes as S
+
     t0 = time.time()
     ids = [i for (i,) in db.execute(text(
         "SELECT d.id FROM documents d LEFT JOIN citation_scans s ON s.document_id = d.id "
@@ -257,11 +265,14 @@ def scan_pending(db, minutes: float = SCAN_MINUTES, batch: int = 100) -> dict:
         db.query(CitationScan).filter(CitationScan.document_id.in_(part)).delete(synchronize_session=False)
         for d in part:
             forum, stored = info.get(d, ("SC", []))
+            provisions = None
             if d in texts:
-                found, own = scan(read_text(texts[d]), forum)
+                body = read_text(texts[d])
+                found, own = scan(body, forum)
+                provisions = [list(p) for p in sorted(set(S.find_references(re.sub(r"\s+", " ", body))))][:400]
             else:  # no text to read: keep the citations found when it was imported
                 found, own = [[[c["citation"]], c.get("case_name") or "", None] for c in stored or [] if c.get("citation")], None
-            db.add(CitationScan(document_id=d, refs=found, version=SCAN_VERSION, own_citation=own))
+            db.add(CitationScan(document_id=d, refs=found, version=SCAN_VERSION, own_citation=own, provisions=provisions))
             done, refs, labelled = done + 1, refs + len(found), labelled + sum(1 for r in found if r[2])
         db.commit()
     return {"read": done, "left": len(ids) - done, "citations": refs, "with_treatment": labelled,
@@ -501,6 +512,15 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
             db.execute(table.__table__.insert(), part)
     if IS_PG and case_rows:
         db.execute(text("SELECT setval(pg_get_serial_sequence('cited_cases', 'id'), :n)"), {"n": len(case_rows)})
+    # provisions: which judgments refer to each section, from the scans (streamed: no list of all of them in memory)
+    db.query(ProvisionRef).delete()
+    provision_rows = ({"document_id": did, "code": c[:12], "number": n[:16]}
+                      for did, ps in db.query(CitationScan.document_id, CitationScan.provisions)
+                      .filter(CitationScan.provisions.isnot(None)).yield_per(2000) for c, n in ps or [])
+    provisions = 0
+    for part in chunks(provision_rows, 5000):
+        db.execute(ProvisionRef.__table__.insert(), part)
+        provisions += len(part)
     db.execute(text("UPDATE documents SET cited_by = 0 WHERE kind = 'judgment' AND workspace_id IS NULL"))
     if IS_PG:
         db.execute(text("UPDATE documents d SET cited_by = x.n FROM (SELECT cited_id, count(*) n FROM citation_edges "
@@ -515,7 +535,7 @@ def build(scan_minutes: float = SCAN_MINUTES) -> dict:
     return {"read": scanned, "judgments": len(rows), "judgments_read": len(read_ids), "edges": len(edges),
             "edges_with_treatment": sum(1 for v in edges.values() if v[0]), "cases": len(case_rows),
             "cases_not_in_library": sum(1 for c in case_rows if not c["document_id"]),
-            "parallel_joins": joined, "matched_by": dict(how),
+            "parallel_joins": joined, "matched_by": dict(how), "provision_refs": provisions,
             "cited_at_least_once": len({b for _, b in edges}), "seconds": round(time.time() - t0, 1),
             "match_seconds": round(t1 - t0, 1),
             "top": [((m or {}).get("title", "")[:50], (m or {}).get("decision_date", "")[:4], n) for _, m, n in top],

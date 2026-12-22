@@ -665,6 +665,19 @@ class CitationScan(Base):
     refs: Mapped[list] = mapped_column(JSON, default=list)
     version: Mapped[int] = mapped_column(Integer, default=1)
     own_citation: Mapped[str | None] = mapped_column(String(40))  # its own neutral citation read from its first page
+    provisions: Mapped[list | None] = mapped_column(JSON)  # [[statute code, section], ...] it refers to (scan version 3)
+
+
+class ProvisionRef(Base):
+    """A library judgment refers to a provision of a Bare Act ("section 138 of the NI Act", "Article 21"): rebuilt with
+    the citation graph from citation_scans, for "judgments on this section"."""
+
+    __tablename__ = "provision_refs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(12), index=True)
+    number: Mapped[str] = mapped_column(String(16), index=True)
 
 
 class CitedCase(Base):

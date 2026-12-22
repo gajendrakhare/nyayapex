@@ -12,7 +12,8 @@ interface Node {
   quote?: string | null; court?: string; binding?: boolean | null; binding_note?: string;
 }
 interface Outside { citation: string; parallels: string[]; case_name: string; year: number | null; cited_by: number; treatment: Treatment; quote?: string | null }
-interface Graph { judgment: Node; cited_by: Node[]; cites: Node[]; not_in_library?: Outside[]; unlinked_citations: number; note: string }
+interface Overruled { id: number | null; title: string; year: string; citation: string | null; treatment: Treatment; quote?: string | null }
+interface Graph { judgment: Node; cited_by: Node[]; cites: Node[]; not_in_library?: Outside[]; overrules?: Overruled[]; unlinked_citations: number; note: string }
 
 /** The word written next to the citation in the citing judgment: a quick label, the citator confirms it. */
 export function TreatmentBadge({ t }: { t?: Treatment }) {
@@ -70,6 +71,23 @@ export function CitationGraph({ docId, onOpen }: { docId: number; onOpen: (n: No
           <div className="text-xs text-ink-2">{g.judgment.year}{g.judgment.citation && ` · ${g.judgment.citation}`}</div>
           {also.length > 0 && <div className="text-xs text-muted">also {also.slice(0, 3).join(" · ")}</div>}
           <Badge tone="accent">cited by {g.cited_by.length} in the library</Badge>
+          {(g.overrules ?? []).length > 0 && (
+            <div className="mt-2 w-full text-left">
+              <div className="text-xs font-medium uppercase tracking-wide text-ink-2">This judgment overrules / doubts</div>
+              <ul className="mt-1 space-y-1">
+                {(g.overrules ?? []).slice(0, 8).map((o, i) => (
+                  <li key={i} className="text-xs">
+                    <span className="flex items-start justify-between gap-1">
+                      {o.id ? <button onClick={() => onOpen({ id: o.id!, title: o.title, year: o.year, citation: o.citation, cited_by: 0 })} className="truncate text-left text-brand hover:underline dark:text-accent">{o.title}</button>
+                        : <Link href={`/precedent?q=${encodeURIComponent(o.citation ?? o.title)}`} className="truncate text-brand hover:underline dark:text-accent">{o.title}</Link>}
+                      <TreatmentBadge t={o.treatment} />
+                    </span>
+                    <TreatmentProof quote={o.quote} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {rows.length > 0 && (
             <ul className="mt-2 w-full space-y-1" aria-label="Later citations by decade">
               {rows.map(([d, n]) => (

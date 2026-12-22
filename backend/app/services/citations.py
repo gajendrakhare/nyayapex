@@ -9,6 +9,8 @@ import re
 PATTERNS: list[tuple[str, re.Pattern, str]] = [
     # (2017) 10 SCC 1
     ("SCC", re.compile(r"\(\s*((?:19|20)\d{2})\s*\)\s*(\d{1,2})\s*S\.?\s*C\.?\s*C\.?\s+(\d{1,4})", re.I), "({0}) {1} SCC {2}"),
+    # supplementary volumes: (1985) Supp SCC 137 | 1992 Supp (3) SCC 217 | (1992) Supp (1) SCC 335
+    ("SCC", re.compile(r"\(?\s*((?:19|20)\d{2})\s*\)?\s*Supp\.?\s*(?:\(\s*(\d)\s*\)\s*)?S\.?\s*C\.?\s*C\.?\s+(\d{1,4})", re.I), "SUPP"),
     # 2023 SCC OnLine SC 123
     ("SCC OnLine", re.compile(r"\b((?:19|20)\d{2})\s+SCC\s+On\s*Line\s+(SC|[A-Z][A-Za-z&]{1,6})\s+(\d{1,6})", re.I), "{0} SCC OnLine {1} {2}"),
     # AIR 1973 SC 1461
@@ -47,6 +49,9 @@ def _party(name: str) -> str:
 
 def _fmt(reporter: str, template: str, groups: tuple) -> str:
     g = [x.strip() if x else "" for x in groups]
+    if template == "SUPP":
+        year, vol, page = g
+        return f"({year}) Supp ({vol}) SCC {page}" if vol else f"({year}) Supp SCC {page}"
     if reporter == "AIR" and g[1].replace(".", "").upper() == "SC":
         g[1] = "SC"
     if reporter == "MANU":

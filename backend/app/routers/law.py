@@ -7,12 +7,12 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from ..auth import member
 from ..db import IS_PG, get_db
-from ..models import Chunk, Document, SectionMap, Statute, StatuteSection, User
+from ..models import Chunk, Document, ProvisionRef, SectionMap, Statute, StatuteSection, User
 from ..services import access, ai_log, legal_hindi, llm
 from ..services import statutes as S
 from ..services.retrieval import search
@@ -151,10 +151,27 @@ def section(code: str, number: str, user: User = Depends(member), db: Session = 
 
 @router.get("/law/{code}/{number}/judgments")
 def judgments(code: str, number: str, user: User = Depends(member), db: Session = Depends(get_db)):
-    """Supreme Court judgments in the library that discuss this provision (or its old/new counterpart)."""
+    """Judgments in the library on this provision (or its old/new counterpart): first those that refer to it, most cited
+    first (provision_refs, from the citation graph's reading of every judgment), then passages found by search."""
     code, number = code.upper(), S.base_number(number)
     names = [(code, number)] + [(c["code"], c["section"]) for c in correspondence(db, code, number) if c["section"]]
     seen, out = set(), []
+    for c, n in names[:3]:
+        total = db.query(func.count(func.distinct(ProvisionRef.document_id))).filter(ProvisionRef.code == c, ProvisionRef.number == n).scalar() or 0
+        if not total:
+            continue
+        ids = select(ProvisionRef.document_id).where(ProvisionRef.code == c, ProvisionRef.number == n)
+        rows = db.query(Document).filter(Document.id.in_(ids), Document.workspace_id.is_(None)) \
+            .order_by(Document.cited_by.desc().nullslast()).limit(12).all()
+        for d in rows:
+            if d.id in seen:
+                continue
+            seen.add(d.id)
+            m = d.meta or {}
+            out.append({"document_id": d.id, "title": m.get("title") or d.filename,
+                        "citation": m.get("neutral_citation") or m.get("scr_citation"), "decision_date": m.get("decision_date"),
+                        "source_url": m.get("source_url"), "pages": None, "via": f"{c} {n}", "mentions_provision": True,
+                        "snippet": "", "cited_by": d.cited_by or 0, "court": m.get("forum") or "SC", "total": total})
     for c, n in names[:3]:
         unit = "Article" if c == "COI" else "Section"
         sec = _section(db, c, n)
@@ -172,7 +189,7 @@ def judgments(code: str, number: str, user: User = Depends(member), db: Session 
                         "source_url": m.get("source_url"), "pages": [p.page_start, p.page_end], "via": f"{c} {n}",
                         "mentions_provision": mentions, "snippet": re.sub(r"\[p\.\d+\]\s*", "", body[:350]).strip()})
     out.sort(key=lambda j: not j["mentions_provision"])
-    return out[:8]
+    return out[:20]
 
 
 # ---------------------------------------------------------------- search & references

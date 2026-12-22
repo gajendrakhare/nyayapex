@@ -282,8 +282,14 @@ def judgment_citations(doc_id: int, _: User = Depends(member), db: Session = Dep
         later.append(c)
     later.sort(key=lambda c: c["year"], reverse=True)
     later.sort(key=lambda c: {"overruled": 0, "doubted": 1}.get(c["treatment"], 2))  # negative treatment first
-    return {"judgment": head, "cited_by": later,
-            "cites": sorted((card(x, t, q) for x, t, q in cites), key=lambda c: -c["cited_by"]),
+    relies = sorted((card(x, t, q) for x, t, q in cites), key=lambda c: -c["cited_by"])
+    # the other direction: what this judgment itself overrules or doubts (in the library or known only by citation)
+    overrules = [{"id": c["id"], "title": c["title"], "year": c["year"], "citation": c["citation"], "treatment": c["treatment"],
+                  "quote": c["quote"]} for c in relies if c["treatment"] in ("overruled", "doubted")]
+    overrules += [{"id": None, "title": c.case_name or c.citation, "year": str(c.year or ""), "citation": c.citation,
+                   "treatment": t, "quote": q} for c, t, q in outside if t in ("overruled", "doubted")]
+    return {"judgment": head, "cited_by": later, "overrules": overrules,
+            "cites": relies,
             "not_in_library": [{"citation": c.citation, "parallels": c.parallels, "case_name": c.case_name, "year": c.year,
                                 "cited_by": c.cited_by, "treatment": t, "quote": q} for c, t, q in outside[:80]],
             "unlinked_citations": len(outside) if refs else max(0, len(d.citations or []) - len(cites)),

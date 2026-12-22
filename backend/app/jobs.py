@@ -4,6 +4,7 @@
     python -m app.jobs reminders    # evening reminders: tomorrow's hearings, limitation, tasks due (once a day)
     python -m app.jobs citegraph    # rebuild the citation graph (once a day, after 10 pm: reads new judgments for up to 20 min, then rebuilds)
     python -m app.jobs corpus       # new Supreme Court judgments from the open dataset (Sundays after 8 pm, before the graph)
+    python -m app.jobs hc           # new Delhi High Court judgments of this year (Saturdays after 8 pm, up to 200)
     python -m app.jobs all
 """
 
@@ -21,6 +22,9 @@ from .services import access, causelist, notify
 REMINDER_HOUR_IST = 17  # evening reminders go out on the first run after 5 pm
 CORPUS_WEEKDAY, CORPUS_HOUR_IST = 6, 20  # Sunday evening, so that night's citation-graph rebuild links the new judgments
 CORPUS_LIMIT = 400  # judgments per weekly run (about 15 minutes); the rest come the next week
+# Delhi High Court: new judgments of this year from the High Court dataset, Saturday evening, keyword search only (the
+# embedding model does not fit in the jobs service's memory: run embed_backfill for meaning search)
+HC_WEEKDAY, HC_HOUR_IST, HC_LIMIT, HC_DB_LIMIT_GB = 5, 20, 200, 13.0  # 200 fit in the 40-minute job
 LIMITATION_WARN_DAYS = (7, 3, 1, 0)
 
 
@@ -87,6 +91,14 @@ def main(argv: list[str]) -> None:
 
             # this year and last: the dataset adds judgments in batches, some months after they are delivered
             out["corpus"] = import_corpus.run(now.year - 1, now.year, CORPUS_LIMIT, workers=3)
+        if what == "hc" or (what == "all" and now.weekday() == HC_WEEKDAY and now.hour >= HC_HOUR_IST and _once_today(db, "hc")):
+            from pathlib import Path
+
+            from . import import_hc
+
+            import_hc.run("DHC", now.year, now.year, embed_from=now.year + 1, limit=HC_LIMIT, workers=3,
+                          db_limit_gb=HC_DB_LIMIT_GB, dry_run=False, skip_file=Path.home() / "logs" / "hc_not_judgments.txt")
+            out["hc"] = "Delhi High Court: this year checked"
         if what == "citegraph" or (what == "all" and now.hour >= 22 and not _ran_today(db, "citegraph")):
             from . import citegraph
 

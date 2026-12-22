@@ -20,7 +20,8 @@ export interface ProvisionData {
 }
 interface JudgmentHit {
   document_id: number; title: string; citation: string | null; decision_date: string | null; source_url: string | null;
-  pages: number[]; via: string; mentions_provision: boolean; snippet: string;
+  pages: number[] | null; via: string; mentions_provision: boolean; snippet: string;
+  cited_by?: number; court?: string; total?: number;  // judgments that refer to the provision (from the citation graph)
 }
 
 export const CODE_LABEL: Record<string, string> = {
@@ -130,12 +131,15 @@ export function Provision({ p, compact = false }: { p: ProvisionData; compact?: 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span>{p.version}{p.source_name ? ` · ${p.source_name}` : ""}{p.page ? ` · PDF p.${p.page}` : ""}{p.status ? ` · ${p.status}` : ""}</span>
             {judgments === null && (
-              <Button variant="secondary" onClick={loadJudgments} loading={loadingJ}><Gavel className="h-4 w-4" />Supreme Court judgments on this</Button>
+              <Button variant="secondary" onClick={loadJudgments} loading={loadingJ}><Gavel className="h-4 w-4" />Judgments on this</Button>
             )}
           </div>
           {judgments !== null && (
             <div className="mt-3">
-              <div className="mb-1.5 text-xs font-medium text-ink-2">Judgments in the library that discuss this provision</div>
+              <div className="mb-1.5 text-xs font-medium text-ink-2">
+                Judgments in the library that discuss this provision
+                {judgments.find((j) => j.total)?.total ? ` · ${judgments.find((j) => j.total)!.total} refer to it, most cited first` : ""}
+              </div>
               {judgments.length ? (
                 <ul className="space-y-1.5">
                   {judgments.map((j) => (
@@ -144,11 +148,13 @@ export function Provision({ p, compact = false }: { p: ProvisionData; compact?: 
                         <span className="font-medium text-ink">{j.title}</span>
                         {j.citation && <span className="font-mono text-xs text-ink-2">{j.citation}</span>}
                         {j.decision_date && <span className="text-xs text-muted">{fmtDate(j.decision_date)}</span>}
-                        <span className="text-xs text-muted">· p.{j.pages[0]}{j.pages[1] !== j.pages[0] ? `-${j.pages[1]}` : ""}</span>
+                        {j.court && <span className="text-xs text-muted">{j.court === "DHC" ? "Delhi HC" : j.court === "SC" ? "Supreme Court" : j.court}</span>}
+                        {j.pages && <span className="text-xs text-muted">· p.{j.pages[0]}{j.pages[1] !== j.pages[0] ? `-${j.pages[1]}` : ""}</span>}
+                        {!!j.cited_by && <span className="text-xs text-muted">· cited {j.cited_by}×</span>}
                         {j.mentions_provision ? <Badge tone="good">cites {j.via}</Badge> : <Badge>related</Badge>}
                         {j.source_url && <a href={j.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand hover:underline dark:text-accent"><ExternalLink className="h-3 w-3" />PDF</a>}
                       </div>
-                      <p className="mt-1 line-clamp-2 text-xs text-ink-2">{j.snippet}</p>
+                      {j.snippet && <p className="mt-1 line-clamp-2 text-xs text-ink-2">{j.snippet}</p>}
                     </li>
                   ))}
                 </ul>
