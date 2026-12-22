@@ -26,7 +26,7 @@ from sqlalchemy import text
 
 from .. import citegraph
 from ..db import IS_PG
-from ..models import CitationEdge, CitationRef, CitedCase, Document, SavedCitation, UsageLog, User
+from ..models import CitationEdge, CitationRef, CitedCase, Document, Passage, SavedCitation, UsageLog, User
 from ..services import access, ai_log, citation_intel, citator, legal_hindi, llm, ratelimit, tribunal
 from ..services.citations import find_citations, ident, normalize
 from ..services.prompts import CITIZEN_RESEARCH_SYSTEM, COURTROOM_SYSTEM, RESEARCH_SYSTEM
@@ -348,6 +348,123 @@ class PrecedentQuery(BaseModel):
     query: str
 
 
+NEG_NEAR = re.compile(r"\bover-?rul(?:ed|ing)\b|\bper\s+incuriam\b|\bdoubted\b|\blarger\s+bench\b", re.I)
+STRONG_NEAR = re.compile(r"\bover-?rul(?:ed|ing)\b|\bper\s+incuriam\b", re.I)
+# e-SCR headnote lists ("(1994) 4 SCC 260 referred to Para 3.1 ...") label each authority themselves: the graph reads them
+HEADNOTE_LIST = re.compile(r"\b(?:referred\s+to|relied\s+(?:up)?on|followed|distinguished|overruled|approved)\s+Para\b", re.I)
+BEFORE_CHARS, AFTER_CHARS = 120, 220  # how far from the citation or name a loose "overruled" is looked for
+
+
+def _cite_rx(citation: str) -> re.Pattern:
+    return re.compile(r"\W*".join(re.escape(t) for t in re.findall(r"[A-Za-z0-9]+", citation)), re.I)
+
+
+def _name_words(name: str) -> list[str]:
+    """The first party's distinctive words (at most two), or [] when too common to search with."""
+    pet = citegraph.split_parties(name or "")[0]
+    words = [w for w in re.findall(r"[a-z0-9]+", pet.lower()) if w not in citegraph.NOISE and len(w) > 1][:2]
+    return words if words and max(len(w) for w in words) >= 4 else []
+
+
+def _name_rx(name: str) -> re.Pattern | None:
+    """The first party's distinctive words, spaces optional ("Golak Nath" also finds "Golaknath")."""
+    words = _name_words(name)
+    return re.compile(r"\b" + r"\W*".join(re.escape(w) for w in words) + r"\b", re.I) if words else None
+
+
+OTHER_PARTY = re.compile(r"\s(?:v\.?|vs\.?|versus)\s", re.I)
+# a citation-shaped ending, also when OCR spoils the reporter ("(2013) 6 sec 195 ", "[1964] SCR 332 - ")
+CITE_SHAPE_END = re.compile(r"(?:\(\d{4}\)|\[\d{4}\]|\b(?:AIR\s+)?\d{4})\s*\d{0,3}\s*[A-Za-z][A-Za-z.\s]{0,15}?\s*\d+[\s\-–—:,]*$")
+
+
+def _cite_ends(text_: str) -> list[int]:
+    return [c["offset"] + len(c["raw"]) for c in find_citations(text_)]
+
+
+def _loose_words(flat: str, start: int, end: int) -> list[str]:
+    """Negative words near the case at flat[start:end] that are not another case's: none with another case named
+    between ("Kharak Singh ... [1964] SCR 332 - partly overruled. Maneka Gandhi v. ..." is Kharak Singh's), none
+    written straight after another citation (a headnote label), and not inside an e-SCR headnote list."""
+    lo, hi = max(0, start - BEFORE_CHARS), min(len(flat), end + AFTER_CHARS)
+    if len(HEADNOTE_LIST.findall(flat[lo:hi])) >= 2:
+        return []
+    out = []
+    before = flat[lo:start]
+    for w in NEG_NEAR.finditer(before):
+        between = before[w.end():]
+        head = before[: w.start()]
+        if OTHER_PARTY.search(between) or _cite_ends(between):
+            continue
+        tail = head[-120:]
+        ends = _cite_ends(tail)
+        if (ends and len(tail) - max(ends) <= 25) or CITE_SHAPE_END.search(tail):
+            continue  # "(2013) 6 SCC 195 per incuriam": the previous citation's label
+        out.append(w.group(0))
+    after = flat[end:hi]
+    for w in NEG_NEAR.finditer(after):
+        between = after[: w.start()]
+        cites_between = find_citations(between)
+        # this case's own citation chain may follow its name; any other case named in between ends it
+        if OTHER_PARTY.search(between) or any(c["offset"] > 90 for c in cites_between):
+            continue
+        out.append(w.group(0))
+    return out
+
+
+def _negative_nearby(db: Session, citing_ids: set[int], cite_rxs: list[re.Pattern], name_rxs: list[re.Pattern],
+                     likes: list[str], cited_doc: Document | None, skip: set[int]) -> list[dict]:
+    """Later judgments that say "overruled" / "doubted" near this case, one entry each:
+    - kind "precise": the word acts on the case's NAME by the graph's rule ("Golak Nath (supra) was overruled by ...");
+      label "overruled" / "doubted";
+    - kind "loose": the word only stands near its citation or name; strong when it is "overruled" / "per incuriam".
+    Each with whether that judgment could overrule it (citator rules: later, higher court or larger bench)."""
+    ids = [i for i in citing_ids if i not in skip][:400]
+    if not ids or not (cite_rxs or name_rxs) or not likes:
+        return []
+    if IS_PG:
+        rows = db.execute(text("SELECT document_id, text, page_start FROM passages WHERE document_id = ANY(:ids) "
+                               "AND text ~* :neg AND text ILIKE ANY(:likes) LIMIT 3000"),
+                          {"ids": ids, "neg": r"over-?rul|per incuriam|doubted|larger bench", "likes": likes}).all()
+    else:
+        rows = [r for r in db.query(Passage.document_id, Passage.text, Passage.page_start)
+                .filter(Passage.document_id.in_(ids)).all() if NEG_NEAR.search(r[1] or "")]
+    out: dict[int, dict] = {}
+    for did, body, page0 in rows:
+        if out.get(did, {}).get("kind") == "precise":
+            continue
+        flat = re.sub(r"\s+", " ", body or "")
+
+        def entry(kind: str, at: int, end: int, **kw) -> dict:
+            page = re.findall(r"\[p\.(\d+)\]", flat[:at])
+            return {"kind": kind, "document_id": did, "page": int(page[-1]) if page else page0,
+                    "context": flat[max(0, at - 250): end + 250].strip()[:500], **kw}
+
+        for rx in name_rxs:  # the graph's rule, on the name
+            for m in rx.finditer(flat):
+                label = citegraph.label_near_name(flat, m.start(), m.end())
+                if label in ("overruled", "doubted"):
+                    out[did] = entry("precise", m.start(), m.end(), label=label)
+                    break
+            if out.get(did, {}).get("kind") == "precise":
+                break
+        if did in out:
+            continue
+        for rx in cite_rxs + name_rxs:
+            for m in rx.finditer(flat):
+                words = _loose_words(flat, m.start(), m.end())
+                if words:
+                    out[did] = entry("loose", m.start(), m.end(), strong=any(STRONG_NEAR.match(w) for w in words))
+                    break
+            if did in out:
+                break
+    if out and cited_doc:
+        docs = db.query(Document).filter(Document.id.in_(list(out))).all()
+        sizes = citator.bench_sizes(db, docs + [cited_doc])
+        for x in docs:
+            out[x.id]["binding"], out[x.id]["binding_note"] = citator.can_overrule(x, cited_doc, sizes)
+    return sorted(out.values(), key=lambda c: (c["kind"] != "precise", c.get("binding") is not True))
+
+
 @router.post("/precedent")
 def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: Session = Depends(get_db)):
     norm = normalize(body.query)
@@ -433,8 +550,52 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
     status = next((s for s in ("Overruled", "Doubtful", "Distinguished", "Good Law") if s in found), "Unverified")
     n = len(citing_docs)
     strength = "Frequently cited" if n >= 5 else "Moderately cited" if n >= 2 else "Rarely cited" if n == 1 else "Not in library"
+
+    # The rule above only counts a word plainly said of this case, so an overruling written loosely ("the decision of
+    # the majority in Golaknath that ... is erroneous and is overruled") is missed. Later judgments with "overruled" /
+    # "doubted" near this case's citation or name are listed to read; where one could overrule it (later, higher court
+    # or larger bench) the status is not shown as settled.
+    check: list[dict] = []  # shown first in the list
+    loose_binding = 0
+    if status != "Overruled":
+        names = [graph["case_name"]] if graph and graph.get("case_name") else [] if norm else [target]
+        cites = ([target] + list((graph or {}).get("parallels") or [])) if norm else []
+        name_rxs = [r for r in map(_name_rx, names) if r]
+        # SQL pre-filter: passages naming the case (its first word) or carrying its citation's last two tokens
+        likes = [f"%{_name_words(n)[0]}%" for n in names if _name_words(n)]
+        likes += ["%" + "%".join(re.findall(r"[A-Za-z0-9]+", c)[-2:]) + "%" for c in cites]
+        cited_doc = db.get(Document, case.document_id) if case and case.document_id else None
+        found_more = _negative_nearby(db, citing_docs - own, [_cite_rx(c) for c in cites], name_rxs, likes, cited_doc,
+                                      {t["document_id"] for t in treatments if t["status"] in ("Overruled", "Doubtful")})
+        for e in found_more:
+            b = e.get("binding")
+            if e["kind"] == "precise":
+                if b is False:
+                    st = f"Not binding: {e['label']} by a court or bench that cannot overrule it"
+                elif e["label"] == "overruled" and b is True:
+                    st = "Overruled"
+                else:
+                    st = "Doubtful"  # doubted, or overruling indicated with the bench not confirmed
+            else:
+                st = "Check: \"overruled\" / \"doubted\" nearby"
+                loose_binding += bool(e.get("strong") and b is True)
+            check.append({"status": st, "document_id": e["document_id"], "page": e["page"], "context": e["context"],
+                          "binding_note": e.get("binding_note")})
+        precise = {c["status"] for c in check if c["status"] in ("Overruled", "Doubtful")}
+        status = next((s for s in ("Overruled", "Doubtful") if s in precise), status)
+    if loose_binding and status in ("Good Law", "Distinguished"):
+        status = "Unverified"
+    loose = [c for c in check if c["status"].startswith("Check")]
+
     risk = None
-    if status == "Overruled":
+    if status in ("Good Law", "Distinguished", "Unverified") and loose_binding:
+        risk = (f"\"Overruled\" appears near this judgment in {loose_binding} later judgment(s) of a court or bench that could "
+                f"overrule it, though not plainly said of it. Read them (listed first below) or run the proposition-level "
+                f"check before relying on it.")
+    elif status in ("Good Law", "Distinguished") and loose:
+        risk = (f"\"Overruled\" or \"doubted\" appears near this judgment in {len(loose)} later judgment(s), not plainly said of "
+                f"it. Listed below to read.")
+    elif status == "Overruled":
         risk = ("Wording in a later judgment in your library suggests this authority was overruled - possibly only on one "
                 "point. Open the proposition-level check and read the later judgment before relying on it.")
     elif status == "Doubtful":
@@ -446,7 +607,7 @@ def validate_precedent(body: PrecedentQuery, user: User = Depends(member), db: S
         (d.id for d in db.query(Document).filter(Document.id.in_(own), Document.kind == "judgment", Document.workspace_id.is_(None))), None)
     return {"query": body.query, "citation": norm, "status": status, "strength": strength, "citing_documents": n,
             "judgment_id": judgment_id, "graph": graph,
-            "treatments": treatments[:20], "risk": risk,
+            "treatments": (check[:8] + treatments)[:24], "risk": risk,
             "note": "Derived from the Nyay Apex library (public SC judgments + your documents). Treatment is detected "
                     "from wording near the citation - confirm by reading the citing judgment."}
 

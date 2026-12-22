@@ -29,7 +29,7 @@ interface Result {
 /** Whole-judgment signal only: the proposition-level check below says which holding was treated how. */
 const SHOWN: Record<Result["status"], string> = {
   "Good Law": "Followed in later judgments", "Overruled": "Overruling indicated", "Distinguished": "Distinguished",
-  "Doubtful": "Doubted / referred", "Unverified": "No treatment found",
+  "Doubtful": "Doubted / referred", "Unverified": "Could not be confirmed",
 };
 
 const META = {
