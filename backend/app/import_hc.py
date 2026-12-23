@@ -8,7 +8,8 @@ https://registry.opendata.aws/indian-high-court-judgments/ . Every judgment keep
 
 Only judgments go in, not the many short orders ("list on ...", adjournments). Two passes decide:
   1. the dataset's first lines (title page) must show a judgment: "JUDGMENT", "Reserved on / Pronounced on",
-     a neutral citation (2024:DHC:1234) or at least 5 pages;
+     a neutral citation (2024:DHC:1234) or at least 5 pages (what marks a judgment differs by court, see COURT_MARKS;
+     Madhya Pradesh's first lines are only the letterhead, so there the PDF must be 100 KB or more, see MIN_PDF_KB);
   2. the PDF itself must then read as a judgment (same words on its first two pages, or 8+ pages) and carry text
      (scanned copies with no text layer are left out).
 Years from --embed-from onwards get meaning (and Hindi) search; older years are text-only (keyword, citation, case name).
@@ -39,6 +40,9 @@ BUCKET = "https://indian-high-court-judgments.s3.ap-south-1.amazonaws.com"
 COURTS = {"DHC": {"code": "7_26"}, "AHC": {"code": "9_13"}, "PHHC": {"code": "3_22"}, "MPHC": {"code": "23_23"},
           "BHC": {"code": "27_1"}, "RHC": {"code": "8_9"}, "GHC": {"code": "24_17"}, "UKHC": {"code": "5_15"}}
 CHUNK = 150  # PDFs held in memory at a time
+# Madhya Pradesh's "description" is only the letterhead, so nothing in it tells a judgment from an order. The PDF's
+# size does: in 2023, files under 100 KB were mostly 2-4 page orders, while 85-100% of those over 150 KB were judgments.
+MIN_PDF_KB = {"MPHC": 100}
 
 PAGES_RE = re.compile(r"Page\s*1\s*of\s*(\d+)", re.I)
 JUDGMENT_RE = re.compile(r"\bJ\s?U\s?D\s?G\s?E?\s?M\s?E\s?N\s?T\b|Reserved\s+on|Pronounced\s+on|Date\s+of\s+Decision", re.I)
@@ -54,8 +58,10 @@ COURT_MARKS = {
 }
 
 
-def looks_like_judgment(description: str, forum: str = "DHC") -> bool:
+def looks_like_judgment(description: str, forum: str = "DHC", size: int | None = None) -> bool:
     d = description or ""
+    if forum in MIN_PDF_KB:
+        return size is not None and size >= MIN_PDF_KB[forum] * 1024
     if forum in COURT_MARKS:
         return bool(COURT_MARKS[forum].search(d))
     m = PAGES_RE.search(d)
@@ -93,6 +99,23 @@ def year_rows(court: str, year: int, client: httpx.Client) -> list[dict]:
                 row["bench"], row["year"] = bench, year
                 rows.append(row)
     return rows
+
+
+def pdf_sizes(court: str, year: int, benches, client: httpx.Client) -> dict[str, int]:
+    """File name -> size in bytes, from the bucket listing (nothing is downloaded)."""
+    sizes = {}
+    for bench in benches:
+        params = {"list-type": "2", "prefix": f"data/pdf/year={year}/court={court}/bench={bench}/"}
+        while True:
+            r = client.get(f"{BUCKET}/", params=params)
+            r.raise_for_status()
+            for key, size in re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>", r.text):
+                sizes[key.rsplit("/", 1)[-1]] = int(size)
+            m = re.search(r"<NextContinuationToken>([^<]+)</NextContinuationToken>", r.text)
+            if not m:
+                break
+            params["continuation-token"] = m.group(1)
+    return sizes
 
 
 def pdf_url(court: str, row: dict) -> str:
@@ -153,7 +176,11 @@ def run(forum: str, year_from: int, year_to: int, embed_from: int, limit: int | 
         for year in range(year_to, year_from - 1, -1):
             embed = year >= embed_from
             rows = year_rows(court, year, client)
-            cand = [r for r in rows if looks_like_judgment(r.get("description"), forum)]
+            if forum in MIN_PDF_KB:
+                sizes = pdf_sizes(court, year, {r["bench"] for r in rows}, client)
+                for r in rows:
+                    r["size"] = sizes.get(Path(r["pdf_link"]).name)
+            cand = [r for r in rows if looks_like_judgment(r.get("description"), forum, r.get("size"))]
             todo = [r for r in cand if key_of(r) not in have and key_of(r) not in rejected]
             print(f"{year}: {len(rows)} listed, {len(cand)} look like judgments, {len(cand) - len(todo)} done before, "
                   f"{len(todo)} to check ({'with' if embed else 'without'} meaning search)", flush=True)
