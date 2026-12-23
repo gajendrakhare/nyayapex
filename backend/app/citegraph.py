@@ -39,7 +39,7 @@ justice retd his holiness her highness sh kumari km son daughter wife alias othe
 WORD = re.compile(r"[a-z0-9]+")
 YEAR = re.compile(r"(?:19|20)\d{2}")
 
-SCAN_VERSION = 3  # 2: the sentence with the treatment word is kept as a quote; 3: overrulings written loosely
+SCAN_VERSION = 4  # 2: the sentence with the treatment word is kept as a quote; 3: overrulings written loosely; 4: Central Acts in provisions
 QUOTE_CHARS = 220  # either side of the citation
 OVERLAP = 50  # words shared by consecutive passages (services/passages.py: WINDOW - STRIDE)
 SCAN_MINUTES = 20  # reading done by the nightly job; the rest waits for the next night

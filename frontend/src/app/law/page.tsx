@@ -17,8 +17,10 @@ interface StatuteRow {
 }
 const AREAS: { key: string; label: string }[] = [
   { key: "criminal", label: "Criminal" }, { key: "civil", label: "Civil & procedure" }, { key: "family", label: "Family" },
-  { key: "state", label: "State laws (DL · UP · HR · UK)" },
-  { key: "labour", label: "Labour & employment" }, { key: "constitution", label: "Constitution" },
+  { key: "property", label: "Property & recovery" }, { key: "corporate", label: "Corporate & finance" }, { key: "tax", label: "Tax" },
+  { key: "tech", label: "IT & IPR" }, { key: "regulatory", label: "Environment, health & regulatory" },
+  { key: "state", label: "State laws" },
+  { key: "labour", label: "Labour & employment" }, { key: "constitution", label: "Constitution & public law" },
 ];
 interface Contents { code: string; title: string; version: string; chapter_unit?: string; sections: { number: string; title: string; chapter: string; chapter_title: string }[] }
 interface SearchRes { references: ProvisionData[]; results: { code: string; number: string; title: string; snippet: string; chapter_title: string }[]; notes?: string[] }

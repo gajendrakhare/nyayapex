@@ -99,7 +99,7 @@ def statutes(_: User = Depends(member), db: Session = Depends(get_db)):
     out = []
     for code, info in S.CATALOGUE.items():
         st = have.get(code)
-        if info.get("area") == "labour" and not st:  # labour acts are listed once their text is in the library
+        if (info.get("area") == "labour" or info.get("listed") == "when_imported") and not st:  # listed once their text is in the library
             continue
         out.append({"code": code, "title": info["title"], "act": info["act"], "available": bool(st),
                     "sections": st.sections_count if st else 0, "version": st.version if st else None,
