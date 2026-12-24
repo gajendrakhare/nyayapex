@@ -609,6 +609,12 @@ HC_FORMATS = {
     },
 }
 
+# which tribunal each format is filed before: the drafting page asks for the tribunal first, then lists only its formats
+TRIBUNAL_OF = {"consumer_complaint": "Consumer Commission", "ibc_7": "NCLT", "ibc_9": "NCLT", "nclt_241": "NCLT",
+               "drt_oa": "DRT", "sarfaesi_17": "DRT", "cat_oa": "CAT", "rera_complaint": "RERA"}
+for _k, _t in TRIBUNAL_OF.items():
+    TRIBUNAL_FORMATS[_k]["tribunal"] = _t
+
 EXTRA_FORMATS: dict[str, dict] = {**SC_FORMATS, **COMMERCIAL_FORMATS, **DISTRICT_FORMATS, **TRIBUNAL_FORMATS, **HC_FORMATS}
 
 EXTRA_GROUP_HI = {"Supreme Court": "सर्वोच्च न्यायालय", "Commercial": "वाणिज्यिक", "Arbitration": "माध्यस्थम्",

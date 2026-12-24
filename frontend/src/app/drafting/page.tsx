@@ -9,16 +9,24 @@ import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, S
 import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
 import { levelOf } from "@/lib/courts";
 
-type Forum = "DISTRICT" | "HC" | "SC";
+type Forum = "DISTRICT" | "TRIBUNAL" | "HC" | "SC";
 type Lang = "en" | "hi";
 interface Template {
-  id: string; court: Forum; group: string; group_hi: string; label: string; label_hi: string;
+  id: string; court: Forum; tribunal?: string | null; group: string; group_hi: string; label: string; label_hi: string;
   languages: Lang[]; sections: string[]; sections_hi: string[]; notes: Record<Lang, string[]>;
 }
 const FORUMS: { key: Forum; label: string }[] = [
-  { key: "DISTRICT", label: "District / Tribunal" }, { key: "HC", label: "High Court" }, { key: "SC", label: "Supreme Court" },
+  { key: "DISTRICT", label: "District" }, { key: "TRIBUNAL", label: "Tribunal" }, { key: "HC", label: "High Court" }, { key: "SC", label: "Supreme Court" },
 ];
-const forumOf = (level: string | null | undefined): Forum => (level === "SC" ? "SC" : level === "HC" ? "HC" : "DISTRICT");
+const forumOf = (level: string | null | undefined): Forum =>
+  level === "SC" ? "SC" : level === "HC" ? "HC" : level === "TRIBUNAL" ? "TRIBUNAL" : "DISTRICT";
+/** The tribunal a matter's court name points to ("NCLT Mumbai Bench" -> "NCLT"), among those with formats. */
+const tribunalOf = (court: string | null | undefined, names: string[]) => {
+  const c = (court || "").toLowerCase();
+  if (/consumer|cdrc|ncdrc/.test(c)) return names.find((n) => n.startsWith("Consumer"));
+  if (/sarfaesi|debts? recovery|\bdrt\b/.test(c)) return names.find((n) => n === "DRT");
+  return names.find((n) => new RegExp(`\\b${n.toLowerCase()}\\b`).test(c));
+};
 const BLANK_NOTE = "Standard format - no AI used, no charge. Fill every [TO BE FILLED] / [भरें] placeholder; the advocate in charge must verify and approve before filing.";
 interface DraftRes { draft: string; flags: LintFlag[]; disclaimer: string; ai_log_id?: number | null }
 interface Readiness { ready: boolean; checks: { key: string; ok: boolean; label: string; detail: string }[]; flags: number; citations: { total: number; unknown: number } }
@@ -34,6 +42,7 @@ export default function DraftingPage() {
   const [aiUsed, setAiUsed] = useState(false);
   const [blanking, setBlanking] = useState(false);
   const [form, setForm] = useState({ template: "", case_id: "", document_id: "", impugned_order: "", facts: "", statutes: "" });
+  const [tribunal, setTribunal] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -52,7 +61,9 @@ export default function DraftingPage() {
     setForum(f);
     api<Template[]>("/api/drafting/templates").then((t) => {
       setTemplates(t);
-      setForm((x) => ({ ...x, template: x.template || t.find((y) => y.court === f)?.id || t[0]?.id || "" }));
+      const first = t.find((y) => y.court === f);
+      if (first?.tribunal) setTribunal(first.tribunal);
+      setForm((x) => ({ ...x, template: x.template || first?.id || t[0]?.id || "" }));
     }).catch((e) => setError(e.message));
     api<Case[]>("/api/cases").then(setCases).catch(() => {});
     api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
@@ -60,20 +71,33 @@ export default function DraftingPage() {
 
   // a format can be listed for more than one forum (caveat, condonation of delay, appeals): prefer the current forum's entry
   const tpl = templates.find((t) => t.id === form.template && t.court === forum) ?? templates.find((t) => t.id === form.template);
-  const shown = templates.filter((t) => t.court === forum);
+  const tribunals = [...new Set(templates.filter((t) => t.court === "TRIBUNAL" && t.tribunal).map((t) => t.tribunal as string))];
+  const shown = templates.filter((t) => t.court === forum && (forum !== "TRIBUNAL" || t.tribunal === tribunal));
   const groups = [...new Set(shown.map((t) => t.group))];
   const hindi = lang === "hi" && !!tpl?.languages.includes("hi");
   const tplLabel = tpl ? (hindi ? tpl.label_hi : tpl.label) : "Draft";
 
-  function pickForum(f: Forum) {
+  function pickForum(f: Forum, trib?: string) {
     setForum(f);
+    if (f === "TRIBUNAL") {
+      const t = trib || tribunal || tribunals[0] || "";
+      setTribunal(t);
+      setForm((x) => ({ ...x, template: templates.some((y) => y.id === x.template && y.court === f && y.tribunal === t) ? x.template
+        : templates.find((y) => y.court === f && y.tribunal === t)?.id ?? "" }));
+      return;
+    }
     if (!templates.some((t) => t.id === form.template && t.court === f)) setForm((x) => ({ ...x, template: templates.find((t) => t.court === f)?.id ?? "" }));
+  }
+
+  function pickTribunal(t: string) {
+    setTribunal(t);
+    setForm((x) => ({ ...x, template: templates.find((y) => y.court === "TRIBUNAL" && y.tribunal === t)?.id ?? "" }));
   }
 
   function pickCase(id: string) {
     setForm((x) => ({ ...x, case_id: id }));
     const c = cases.find((x) => String(x.id) === id);
-    if (c) pickForum(forumOf(levelOf(c)));
+    if (c) { const f = forumOf(levelOf(c)); pickForum(f, f === "TRIBUNAL" ? tribunalOf(c.court_name, tribunals) : undefined); }
   }
 
   function loadText(text: string, f: LintFlag[], note: string, ai: boolean, log: number | null) {
@@ -137,7 +161,7 @@ export default function DraftingPage() {
 
   return (
     <>
-      <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />
+      <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />
 
       <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
         <div className="space-y-6">
@@ -155,13 +179,22 @@ export default function DraftingPage() {
               )}
               <div>
                 <Label>Court</Label>
-                <div className="grid grid-cols-3 gap-1 rounded-lg border border-line p-1">
+                <div className="grid grid-cols-4 gap-1 rounded-lg border border-line p-1">
                   {FORUMS.map((f) => (
                     <button key={f.key} type="button" onClick={() => pickForum(f.key)}
                       className={`rounded-md px-2 py-1.5 text-xs font-medium ${forum === f.key ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2"}`}>{f.label}</button>
                   ))}
                 </div>
               </div>
+              {forum === "TRIBUNAL" && (
+                <div>
+                  <Label>Tribunal / commission</Label>
+                  <Select value={tribunal} onChange={(e) => pickTribunal(e.target.value)}>
+                    {tribunals.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </Select>
+                  <p className="mt-1 text-xs text-muted">Formats for NCLAT, ITAT, NGT, CESTAT, AFT and other tribunals are being added.</p>
+                </div>
+              )}
               <div>
                 <Label>Document type</Label>
                 <Select value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })}>
@@ -196,7 +229,7 @@ export default function DraftingPage() {
                 </Select>
                 <p className="mt-1 text-xs text-muted">Only the extracted chronology &amp; issues are sent — not the whole record.</p>
               </div>
-              {forum !== "DISTRICT" && <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the … in …" /></div>}
+              {(forum === "HC" || forum === "SC") && <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the … in …" /></div>}
               <div><Label>Additional facts</Label><Textarea value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} className="min-h-28" /></div>
               <div><Label hint="if known">Statutes</Label><Input value={form.statutes} onChange={(e) => setForm({ ...form, statutes: e.target.value })} placeholder="e.g. Land Acquisition Act, 1894 – s. 4, 6" /></div>
               {error && <Alert tone="bad">{error}</Alert>}

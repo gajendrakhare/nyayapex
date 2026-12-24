@@ -1403,7 +1403,9 @@ def listing() -> list[dict]:
     for k, f in FORMATS.items():
         for court in _courts(f):
             g = _group(f, court)
-            out.append({"id": k, "court": court, "group": g, "group_hi": GROUP_HI[g], "label": f["label"]["en"],
+            if f.get("tribunal"):  # filed before a tribunal or commission: listed under "Tribunal" on the drafting page
+                court = "TRIBUNAL"
+            out.append({"id": k, "court": court, "tribunal": f.get("tribunal"), "group": g, "group_hi": GROUP_HI[g], "label": f["label"]["en"],
                         "label_hi": f["label"]["hi"], "languages": list(f.get("langs", LANGS)), "sections": sections(k, "en"),
                         "sections_hi": sections(k, "hi"), "notes": f["notes"]})
     return out
