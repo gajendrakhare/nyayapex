@@ -10,7 +10,44 @@ interface Report {
   status: FilingStatus; pages: number; body_font_size: number; body_font: string;
   annexures_found: string[]; defects: Defect[]; note: string;
 }
-interface LimitType { id: string; group?: string; label: string; period: string; basis?: string; start: string; copy: boolean }
+/** A provision in the Bare Acts library: opens /law?code=…&s=… */
+interface LawRef { code: string; s: string }
+interface LimitType {
+  id: string; group?: string; label: string; period: string; basis?: string; start: string; copy: boolean;
+  court?: string; tribunal?: string | null; ref?: LawRef | null;
+}
+
+/** Where a proceeding is filed: the calculators pick this first, then show only its proceedings. */
+const LIMIT_FORUMS: [string, string][] = [["DISTRICT", "District courts"], ["TRIBUNAL", "Tribunals"], ["HC", "High Court"],
+  ["SC", "Supreme Court"], ["ADR", "Arbitration & mediation"]];
+
+function ForumTabs({ forums, value, onPick }: { forums: [string, string][]; value: string; onPick: (v: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Court or tribunal">
+      {forums.map(([v, label]) => (
+        <button key={v} type="button" role="tab" aria-selected={value === v} onClick={() => onPick(v)}
+          className={clsx("rounded-lg border px-3 py-1.5 text-sm", value === v ? "border-brand bg-brand/10 font-medium text-ink" : "border-line text-ink-2 hover:border-brand/50")}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function LawLink({ r }: { r?: LawRef | null }) {
+  if (!r) return null;
+  const name = r.s.startsWith("ART") ? `Art. ${r.s.slice(3)}` : `s. ${r.s}`;
+  return (
+    <a href={`/law?code=${encodeURIComponent(r.code)}&s=${encodeURIComponent(r.s)}`} target="_blank" rel="noopener noreferrer"
+      className="font-medium text-brand underline-offset-2 hover:underline">Read {name} in Bare Acts ↗</a>
+  );
+}
+
+/** Words typed in the search box, matched against the label, the tribunal and the basis. */
+function matches(words: string[], ...fields: (string | null | undefined)[]) {
+  const text = fields.filter(Boolean).join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
+}
 interface LimitRes {
   label: string; basis: string; last_date: string | null; status: string; steps: string[]; warnings: string[];
   days_left?: number; delay_days?: number; condonation: { possible: boolean | null; text: string; outer_date?: string } | null;
@@ -111,23 +148,51 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
   const [articles, setArticles] = useState<LimitType[] | null>(null);
   const [mode, setMode] = useState<"common" | "schedule">("common");
   const [q, setQ] = useState("");
-  const [f, setF] = useState({ kind: "slp_judgment", order_date: "", copy_applied: "", copy_ready: "", filing_date: "", case_id: "" });
+  const [f, setF] = useState({ kind: "", order_date: "", copy_applied: "", copy_ready: "", filing_date: "", case_id: "" });
+  const [court, setCourt] = useState("DISTRICT");
+  const [tribunal, setTribunal] = useState("");
+  const [find, setFind] = useState("");
   const [res, setRes] = useState<LimitRes | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { api<LimitType[]>("/api/compliance/limitation/types").then(setTypes).catch(() => {}); }, []);
+  useEffect(() => {
+    api<LimitType[]>("/api/compliance/limitation/types").then((t) => {
+      setTypes(t);
+      const first = t.find((x) => x.court === "DISTRICT") ?? t[0];
+      if (first) setF((x) => ({ ...x, kind: first.id }));
+    }).catch(() => {});
+  }, []);
 
+  const tribunals = [...new Set(types.filter((t) => t.court === "TRIBUNAL" && t.tribunal).map((t) => t.tribunal as string))].sort();
+  const inForum = (t: LimitType, c: string, tr: string) => t.court === c && (c !== "TRIBUNAL" || t.tribunal === tr);
+
+  function pick(id: string) { setF((x) => ({ ...x, kind: id })); setRes(null); }
+  function pickForum(c: string, tr = "") {
+    const t = c === "TRIBUNAL" ? (tr || tribunal || tribunals[0] || "") : "";
+    setCourt(c); setTribunal(t); setFind("");
+    const first = types.find((x) => inForum(x, c, t));
+    if (first) pick(first.id);
+  }
+  function pickFound(id: string) {  // a search result: show it in its own forum
+    const t = types.find((x) => x.id === id);
+    if (!t) return;
+    setCourt(t.court ?? "DISTRICT"); setTribunal(t.tribunal ?? ""); setFind(""); pick(id);
+  }
   function pickSchedule() {
     setMode("schedule"); setRes(null);
     if (!articles) api<LimitType[]>("/api/compliance/limitation/articles").then((a) => { setArticles(a); if (a[0]) setF((x) => ({ ...x, kind: a[0].id })); }).catch((e) => setError(e.message));
     else if (articles[0]) setF((x) => ({ ...x, kind: articles[0].id }));
   }
-  function pickCommon() { setMode("common"); setRes(null); setF((x) => ({ ...x, kind: types[0]?.id ?? "slp_judgment" })); }
+  function pickCommon() { setMode("common"); pickForum(court, tribunal); }
 
-  const groups = [...new Set(types.map((t) => t.group))];
+  const shown = types.filter((t) => inForum(t, court, tribunal));
+  const groups = [...new Set(shown.map((t) => t.group))];
+  const findWords = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = findWords.length ? types.filter((t) => matches(findWords, t.label, t.tribunal, t.basis, t.group)) : [];
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shownArticles = (articles ?? []).filter((a) => words.every((w) => a.label.toLowerCase().includes(w)));
   const chosen = (mode === "common" ? types : articles ?? []).find((t) => t.id === f.kind);
+  const forumName = (t: LimitType) => t.tribunal ?? LIMIT_FORUMS.find(([v]) => v === t.court)?.[1] ?? "";
 
   async function calc() {
     setError(null);
@@ -147,15 +212,47 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Label>Proceeding</Label>
             {mode === "common" ? (
-              <Select value={f.kind} onChange={(e) => { setF({ ...f, kind: e.target.value }); setRes(null); }}>
-                {groups.map((g) => (
-                  <optgroup key={g} label={g}>
-                    {types.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label} — {t.period}</option>)}
-                  </optgroup>
-                ))}
-              </Select>
+              <>
+                <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search any court or tribunal: NCLAT, s. 37, cheque, ITAT…" className="mb-3" aria-label="Search proceedings" />
+                {findWords.length > 0 ? (
+                  found.length ? (
+                    <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+                      {found.map((t) => (
+                        <li key={t.id}>
+                          <button type="button" onClick={() => pickFound(t.id)} className="w-full px-3 py-2 text-left hover:bg-surface-2">
+                            <span className="text-sm text-ink">{t.label}</span>
+                            <span className="block text-xs text-muted">{forumName(t)} · {t.period}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-sm text-muted">Nothing found. Try another word, or pick the court or tribunal below.</p>
+                ) : (
+                  <>
+                    <Label>Court or tribunal</Label>
+                    <ForumTabs forums={LIMIT_FORUMS} value={court} onPick={(c) => pickForum(c)} />
+                    {court === "TRIBUNAL" && (
+                      <div className="mt-3">
+                        <Label>Tribunal / commission</Label>
+                        <Select value={tribunal} onChange={(e) => pickForum("TRIBUNAL", e.target.value)}>
+                          {tribunals.map((t) => <option key={t} value={t}>{t}</option>)}
+                        </Select>
+                      </div>
+                    )}
+                    <div className="mt-3">
+                      <Label>Proceeding</Label>
+                      <Select value={f.kind} onChange={(e) => pick(e.target.value)}>
+                        {groups.length > 1 ? groups.map((g) => (
+                          <optgroup key={g} label={g}>
+                            {shown.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label} — {t.period}</option>)}
+                          </optgroup>
+                        )) : shown.map((t) => <option key={t.id} value={t.id}>{t.label} — {t.period}</option>)}
+                      </Select>
+                    </div>
+                  </>
+                )}
+              </>
             ) : (
               <>
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: specific performance, 116, ex parte, execution…" className="mb-2" />
@@ -165,7 +262,9 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
                 </Select>
               </>
             )}
-            {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.period}{chosen.basis ? ` · ${chosen.basis}` : ""}</p>}
+            {chosen && !findWords.length && (
+              <p className="mt-1.5 text-xs text-muted">{chosen.period}{chosen.basis ? ` · ${chosen.basis}` : ""}{chosen.ref && <> · <LawLink r={chosen.ref} /></>}</p>
+            )}
           </div>
           <div>
             <Label>{chosen?.start ? "Date the period runs from" : "Date of judgment / order"}</Label>
@@ -203,7 +302,7 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
           {c && <div className="mt-3"><Alert tone={c.possible === false ? "bad" : "warn"}>{c.text}{c.possible && " Use the Drafting Assistant to prepare the application."}</Alert></div>}
           <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-          <p className="mt-3 text-xs text-muted">Basis: {res.basis}</p>
+          <p className="mt-3 text-xs text-muted">Basis: {res.basis}{chosen?.ref && <> · <LawLink r={chosen.ref} /></>}</p>
           {res.warnings.map((w, i) => <div key={i} className="mt-2"><Alert tone="warn">{w}</Alert></div>)}
         </Card>
       )}
@@ -211,7 +310,11 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
   );
 }
 
-interface FeeType { id: string; group: string; label: string; basis: string; input: string; verified: boolean }
+interface FeeType {
+  id: string; group: string; label: string; basis: string; input: string; verified: boolean;
+  court?: string; tribunal?: string | null; state?: string | null; ref?: LawRef | null;
+}
+const FEE_FORUMS: [string, string][] = [["TRIBUNAL", "Tribunals"], ["DISTRICT", "State court fees"]];
 interface FeeRes { label: string; group: string; fee: number; basis: string; steps: string[]; verified: boolean; warnings: string[] }
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -224,11 +327,37 @@ function CourtFeeCalc() {
   const [res, setRes] = useState<FeeRes | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [court, setCourt] = useState("TRIBUNAL");
+  const [place, setPlace] = useState("");  // the tribunal, or the State for State court fees
+  const [find, setFind] = useState("");
+
   useEffect(() => {
-    api<FeeType[]>("/api/compliance/court-fee/types").then((t) => { setTypes(t); if (t[0]) setKind(t[0].id); }).catch((e) => setError(e.message));
+    api<FeeType[]>("/api/compliance/court-fee/types").then((t) => {
+      setTypes(t);
+      const first = t.find((x) => x.court === "TRIBUNAL") ?? t[0];
+      if (first) { setKind(first.id); setPlace(first.tribunal ?? first.state ?? ""); }
+    }).catch((e) => setError(e.message));
   }, []);
 
-  const groups = [...new Set(types.map((t) => t.group))];
+  const placeOf = (t: FeeType) => (t.court === "DISTRICT" ? t.state : t.tribunal) ?? "Other";
+  const places = (c: string) => [...new Set(types.filter((t) => t.court === c).map(placeOf))].sort();
+  function pick(id: string) { setKind(id); setRes(null); }
+  function pickForum(c: string, p = "") {
+    const where = p || (places(c).includes(place) ? place : places(c)[0] ?? "");
+    setCourt(c); setPlace(where); setFind("");
+    const first = types.find((t) => t.court === c && placeOf(t) === where);
+    if (first) pick(first.id);
+  }
+  function pickFound(id: string) {
+    const t = types.find((x) => x.id === id);
+    if (!t) return;
+    setCourt(t.court ?? "TRIBUNAL"); setPlace(placeOf(t)); setFind(""); pick(id);
+  }
+
+  const shown = types.filter((t) => t.court === court && placeOf(t) === place);
+  const groups = [...new Set(shown.map((t) => t.group))];
+  const findWords = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = findWords.length ? types.filter((t) => matches(findWords, t.label, t.tribunal, t.state, t.basis, t.group)) : [];
   const chosen = types.find((t) => t.id === kind);
 
   async function calc() {
@@ -241,17 +370,45 @@ function CourtFeeCalc() {
     <div className="grid gap-6 xl:grid-cols-2">
       <Card title="Court fee calculator">
         <div className="space-y-3">
-          <div>
-            <Label>Proceeding</Label>
-            <Select value={kind} onChange={(e) => { setKind(e.target.value); setRes(null); }}>
-              {groups.map((g) => (
-                <optgroup key={g} label={g}>
-                  {types.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}{t.verified ? "" : " (check)"}</option>)}
-                </optgroup>
-              ))}
-            </Select>
-            {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.basis}</p>}
-          </div>
+          <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search: NCLT 241, ITAT, CESTAT, DRT, Maharashtra plaint…" aria-label="Search fees" />
+          {findWords.length > 0 ? (
+            found.length ? (
+              <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+                {found.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" onClick={() => pickFound(t.id)} className="w-full px-3 py-2 text-left hover:bg-surface-2">
+                      <span className="text-sm text-ink">{t.label}{t.verified ? "" : " (check)"}</span>
+                      <span className="block text-xs text-muted">{placeOf(t)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-muted">Nothing found. Try another word, or pick below.</p>
+          ) : (
+            <>
+              <div>
+                <Label>Where</Label>
+                <ForumTabs forums={FEE_FORUMS} value={court} onPick={(c) => pickForum(c)} />
+              </div>
+              <div>
+                <Label>{court === "DISTRICT" ? "State" : "Tribunal / commission"}</Label>
+                <Select value={place} onChange={(e) => pickForum(court, e.target.value)}>
+                  {places(court).map((p) => <option key={p} value={p}>{p}</option>)}
+                </Select>
+              </div>
+              <div>
+                <Label>Proceeding</Label>
+                <Select value={kind} onChange={(e) => pick(e.target.value)}>
+                  {groups.length > 1 ? groups.map((g) => (
+                    <optgroup key={g} label={g}>
+                      {shown.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}{t.verified ? "" : " (check)"}</option>)}
+                    </optgroup>
+                  )) : shown.map((t) => <option key={t.id} value={t.id}>{t.label}{t.verified ? "" : " (check)"}</option>)}
+                </Select>
+                {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.basis}{chosen.ref && <> · <LawLink r={chosen.ref} /></>}</p>}
+              </div>
+            </>
+          )}
           {chosen?.input && (
             <div>
               <Label>{chosen.input}</Label>
@@ -276,7 +433,7 @@ function CourtFeeCalc() {
           </div>
           <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-          <p className="mt-3 text-xs text-muted">Basis: {res.basis}</p>
+          <p className="mt-3 text-xs text-muted">Basis: {res.basis}{chosen?.ref && <> · <LawLink r={chosen.ref} /></>}</p>
           {res.warnings.map((w, i) => <div key={i} className="mt-2"><Alert tone="warn">{w}</Alert></div>)}
         </Card>
       )}

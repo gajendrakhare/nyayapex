@@ -11,13 +11,14 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
 from ..services import ai_log, articles, court_fees, district_formats, limitation, llm
+from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf
 from ..services.lint import lint
 from ..services.prompts import DRAFT_SYSTEM, TEMPLATES
@@ -252,10 +253,26 @@ class LimitationIn(BaseModel):
     case_id: int | None = None
 
 
+def _refs(db: Session, bases: list[str]) -> dict[str, dict]:
+    """basis -> {"code", "s"} for the provisions that are in the Bare Acts library (so that the link opens a text)."""
+    found = {b: r for b in set(bases) if (r := statute_lib.basis_ref(b))}
+    if not found:
+        return {}
+    have = {(c, n) for c, n in db.execute(
+        select(Statute.code, StatuteSection.number).join(StatuteSection, StatuteSection.statute_id == Statute.id)
+        .where(tuple_(Statute.code, StatuteSection.number).in_(list(set(found.values())))))}
+    return {b: {"code": r[0], "s": r[1]} for b, r in found.items() if r in have}
+
+
 @router.get("/compliance/limitation/types")
-def limitation_types(_: User = Depends(professional)):
-    return [{"id": k, "group": v["group"], "label": v["label"], "period": limitation.period_text(v), "basis": v["basis"],
-             "start": v["start"], "copy": v["copy"]} for k, v in limitation.PERIODS.items()]
+def limitation_types(_: User = Depends(professional), db: Session = Depends(get_db)):
+    refs = _refs(db, [v["basis"] for v in limitation.PERIODS.values()])
+    out = []
+    for k, v in limitation.PERIODS.items():
+        court, tribunal = limitation.forum_of(k)
+        out.append({"id": k, "group": v["group"], "label": v["label"], "period": limitation.period_text(v), "basis": v["basis"],
+                    "start": v["start"], "copy": v["copy"], "court": court, "tribunal": tribunal, "ref": refs.get(v["basis"])})
+    return out
 
 
 def _schedule(db: Session) -> list[dict]:
@@ -296,9 +313,15 @@ class CourtFeeIn(BaseModel):
 
 
 @router.get("/compliance/court-fee/types")
-def court_fee_types(_: User = Depends(professional)):
-    return [{"id": k, "group": v["group"], "label": v["label"], "basis": v["basis"], "input": v["input"],
-             "verified": v["verified"]} for k, v in court_fees.FEES.items()]
+def court_fee_types(_: User = Depends(professional), db: Session = Depends(get_db)):
+    refs = _refs(db, [v["basis"] for v in court_fees.FEES.values()])
+    out = []
+    for k, v in court_fees.FEES.items():
+        court, tribunal, state = court_fees.forum_of(k)
+        out.append({"id": k, "group": v["group"], "label": v["label"], "basis": v["basis"], "input": v["input"],
+                    "verified": v["verified"], "court": court, "tribunal": tribunal, "state": state,
+                    "ref": refs.get(v["basis"])})
+    return out
 
 
 @router.post("/compliance/court-fee")

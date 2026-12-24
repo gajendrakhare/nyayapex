@@ -148,6 +148,28 @@ FEES: dict[str, dict] = {
                      note="No fee for an application by the Commissioner."),
 }
 
+# where each fee is paid: the calculator page picks the forum (or the State) first
+TRIBUNAL_OF = {"consumer_complaint": "Consumer Commission", "drt_oa": "DRT", "drt_review": "DRT", "drt_ia": "DRT",
+               "drat_appeal": "DRAT", "sarfaesi_borrower": "DRT", "sarfaesi_other": "DRT", "sarfaesi_misc": "DRT",
+               "sarfaesi_appeal_borrower": "DRAT", "sarfaesi_appeal_other": "DRAT", "nclat_421": "NCLAT",
+               "ngt_no_comp": "NGT", "ngt_comp": "NGT", "ngt_ma": "NGT", "cat_oa": "CAT"}
+STATE_OF_GROUP = {GJ: "Gujarat", MH: "Maharashtra", HR: "Haryana"}
+
+
+def forum_of(kind: str) -> tuple[str, str | None, str | None]:
+    """(court, tribunal, state) for a FEES entry."""
+    g = FEES[kind]["group"]
+    if g in STATE_OF_GROUP:
+        return "DISTRICT", None, STATE_OF_GROUP[g]
+    if kind in TRIBUNAL_OF:
+        return "TRIBUNAL", TRIBUNAL_OF[kind], None
+    if g in (IBC, NCL):
+        return "TRIBUNAL", "NCLT", None
+    if g == TAX:
+        return "TRIBUNAL", "ITAT" if kind.startswith("itat") else "CESTAT", None
+    return "TRIBUNAL", None, None
+
+
 CONSUMER_SLABS = [(5 * LAKH, 0), (10 * LAKH, 200), (20 * LAKH, 400), (50 * LAKH, 1000), (100 * LAKH, 2000),
                   (200 * LAKH, 2500), (400 * LAKH, 3000), (600 * LAKH, 4000), (800 * LAKH, 5000), (1000 * LAKH, 6000)]
 

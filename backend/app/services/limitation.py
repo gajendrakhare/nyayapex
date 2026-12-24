@@ -332,6 +332,31 @@ PERIODS: dict[str, dict] = {
                            condone_text="Sec. 5 does not apply to election petitions."),
 }
 
+# ---------- where each proceeding is filed: the calculator page picks the forum first, then the proceeding ----------
+# court: DISTRICT / HC / SC / TRIBUNAL / ADR; tribunal: the same names as the drafting page (formats_extra.TRIBUNAL_OF)
+_COURT_OF_GROUP = {SC: "SC", HC: "HC", CIV: "DISTRICT", CRI: "DISTRICT", FAM: "DISTRICT", ADR: "ADR"}
+TRIBUNAL_OF = {
+    "consumer_complaint": "Consumer Commission", "consumer_appeal_state": "Consumer Commission",
+    "consumer_appeal_national": "Consumer Commission", "consumer_appeal_sc": "Consumer Commission",
+    "ibc_nclat": "NCLAT", "ibc_sc": "NCLAT", "companies_nclat": "NCLAT", "companies_sc": "NCLAT",
+    "sarfaesi_drt": "DRT", "sarfaesi_drat": "DRAT", "rdb_drat": "DRAT", "ngt_appeal": "NGT", "ngt_application": "NGT",
+    "cat": "CAT", "rera_appeal": "RERA Appellate Tribunal", "aptel": "APTEL", "itat": "ITAT", "itat_2025": "ITAT",
+    "cestat_customs": "CESTAT", "cestat_excise": "CESTAT", "gst_appeal": "GST (Appellate Authority / GSTAT)",
+    "gstat": "GST (Appellate Authority / GSTAT)", "sat": "SAT", "mact": "Motor Accident Claims Tribunal",
+    "aft_oa": "AFT", "aft_leave": "AFT", "aft_sc": "AFT", "tdsat_appeal": "TDSAT", "tdsat_sc": "TDSAT",
+    "rct_accident": "Railway Claims Tribunal", "rct_goods": "Railway Claims Tribunal", "rct_refund": "Railway Claims Tribunal",
+    "rct_hc_appeal": "Railway Claims Tribunal",
+}
+COURT_OF = {"election_petition": "HC"}  # listed with the special laws, filed in the High Court
+
+
+def forum_of(kind: str) -> tuple[str, str | None]:
+    """(court, tribunal) for a PERIODS entry."""
+    if kind in TRIBUNAL_OF:
+        return "TRIBUNAL", TRIBUNAL_OF[kind]
+    return COURT_OF.get(kind) or _COURT_OF_GROUP.get(PERIODS[kind]["group"], "TRIBUNAL"), None
+
+
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
          "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "sixty": 60, "ninety": 90}
 

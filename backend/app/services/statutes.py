@@ -908,6 +908,28 @@ ARTICLE_REF = re.compile(r"\bArt(?:icle|s?\.)?s?\s+(?P<nums>\d{1,3}[A-Z]?(?:\s?\
                          r"(?:\s+of\s+the\s+Constitution)?", re.I)
 
 
+_BASIS_SEC = re.compile(r"\b(?:s|ss|sec)\.\s*(\d{1,3}[A-Z]{0,2})|\bArt\.\s*(\d{1,3}[A-Z]?)", re.I)
+
+
+def basis_ref(basis: str) -> tuple[str, str] | None:
+    """The first provision a calculator's basis names, e.g. 'Income-tax Act, 2025, s. 362(3)' -> ('ITA25', '362') and
+    'Limitation Act, 1963, Sch. Art. 116(a)' -> ('LIM', 'ART116'). The Act is named first, the section after it."""
+    basis = basis or ""
+    m = re.search(_ACT, basis, re.I)
+    if m:
+        code, end = next(k for k in ACT_ALIASES if m.group(k)), m.end()
+    else:  # an Act with no citation alias, named by its catalogue title ("Mediation Act, 2023, s. 18(1)")
+        titles = {c: t.removeprefix("The ") for c, _a, t, *_ in _CENTRAL_ROWS}
+        code = next((c for c, t in titles.items() if basis.lower().startswith(t.lower())), None)
+        if not code:
+            return None
+        end = len(titles[code])
+    s = _BASIS_SEC.search(basis, end)
+    if not s or -1 < basis.find(";", end) < s.start():  # the section belongs to another rule named after a ";"
+        return None
+    return (code, "ART" + s.group(2).upper()) if s.group(2) else (code, s.group(1).upper())
+
+
 def find_references(text: str) -> list[tuple[str, str]]:
     """[(code, base section number)] in order of appearance, e.g. 'u/s 302/34 IPC' -> [('IPC','302'), ('IPC','34')]."""
     out = []
