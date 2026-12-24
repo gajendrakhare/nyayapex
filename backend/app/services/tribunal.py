@@ -41,7 +41,7 @@ HC_DATASET = ("via the Indian High Court Judgments dataset (eCourts) by Dattam L
               "registry.opendata.aws/indian-high-court-judgments")
 ATTRIBUTION = {
     "NCLAT": "Order of the National Company Law Appellate Tribunal (nclat.nic.in), reproduced under its copyright policy.",
-    "NCLT": "Order of the National Company Law Tribunal (nclt.gov.in), reproduced under its copyright policy.",
+    "NCLT": "Order of the National Company Law Tribunal (orders from ibbi.gov.in/orders/nclt, reproduced under IBBI's copyright policy).",
     "DHC": f"Judgment of the High Court of Delhi {HC_DATASET}",
     "AHC": f"Judgment of the High Court of Judicature at Allahabad {HC_DATASET}",
     "PHHC": f"Judgment of the High Court of Punjab and Haryana {HC_DATASET}",
