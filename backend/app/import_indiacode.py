@@ -45,9 +45,11 @@ CENTRAL_RECORD = {"BAACCA"}
 
 # Repealed Acts India Code no longer lists as Acts: it keeps the last updated text as a PDF in its repealed-Acts records,
 # with an Arrangement of Sections. Checked 17.12.2026: these are the updated texts (amendment footnotes, State amendments
-# marked). The Code of Criminal Procedure record (1974-2.pdf) is the 1974 Gazette as enacted and the old labour Acts'
-# records are Gazette scans as enacted - not used.
-REPEALED_PDFS = {"IPC": "123456789/488475", "IEA": "123456789/488783", "EPFA": "123456789/620181"}
+# marked). The Code of Criminal Procedure's repealed record (1974-2.pdf) is the 1974 Gazette as enacted; its updated
+# text (amendments up to Act 22 of 2018) is filed with a Chhattisgarh record, used here. The old labour Acts' records
+# are Gazette scans as enacted - not used.
+REPEALED_PDFS = {"IPC": "123456789/488475", "IEA": "123456789/488783", "EPFA": "123456789/620181",
+                 "CRPC": "123456789/549163"}
 
 # Acts India Code has no Act record for yet: imported from the Gazette of India as enacted. The PDF is not fetched here
 # (egazette.gov.in refuses the server): download it and save it as raw/<CODE>.pdf.
@@ -429,7 +431,7 @@ def import_repealed(only: list[str], dry_run: bool) -> None:
             db = I.SessionLocal()
             I.prepare_database()
             I.import_act(db, code, f)
-            for old, new in [*I.LABOUR_MAP, ("IEA", "BSA")]:
+            for old, new in [*I.LABOUR_MAP, ("IEA", "BSA"), ("CRPC", "BNSS")]:
                 if code in (old, new):
                     I.auto_map(db, old, new)
             db.close()
