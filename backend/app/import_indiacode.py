@@ -8,6 +8,7 @@ marked as printed) and the amendment footnotes. This reads those records, so no 
     python -m app.import_indiacode LIM HMA MRCA         # only these
     python -m app.import_indiacode LIM --force          # re-import an act already in the library
     python -m app.import_indiacode --repealed           # IPC, Evidence Act, EPF Act from India Code's repealed-Acts PDFs
+    python -m app.import_indiacode --constitution [--dry-run]   # the Constitution, article by article (services/constitution.py)
 
 Matching is strict: an act is imported only when India Code has an Act record with the same title (ignoring case,
 "The" and punctuation) for the right government (CENTRAL, or the State the catalogue names). Anything else is reported
@@ -265,9 +266,10 @@ def write(db, S, code: str, built: dict) -> int:
     return len(rows)
 
 
-def fetch_repealed(code: str, raw_dir) -> bytes:
-    """The PDF of a repealed Act's India Code record (REPEALED_PDFS), saved as raw/<CODE>.pdf for import_statutes."""
-    handle = REPEALED_PDFS[code]
+def fetch_repealed(code: str, raw_dir, handle: str | None = None, name: str | None = None) -> bytes:
+    """The PDF of a repealed Act's India Code record (REPEALED_PDFS), saved as raw/<CODE>.pdf for import_statutes
+    (or of another record: handle, saved as raw/<name>)."""
+    handle = handle or REPEALED_PDFS[code]
     objs = [o["_embedded"]["indexableObject"] for o in _search(f'handle:"{handle}"', size=5)["_embedded"]["objects"]]
     item = next(o for o in objs if o.get("handle") == handle)
     time.sleep(PAUSE_S)
@@ -280,9 +282,28 @@ def fetch_repealed(code: str, raw_dir) -> bytes:
             if not data.startswith(b"%PDF"):
                 raise RuntimeError(f"{code}: India Code did not return a PDF")
             raw_dir.mkdir(parents=True, exist_ok=True)
-            (raw_dir / f"{code}.pdf").write_bytes(data)
+            (raw_dir / (name or f"{code}.pdf")).write_bytes(data)
             return data
     raise RuntimeError(f"{code}: no PDF on India Code record {handle}")
+
+
+def import_constitution(dry_run: bool) -> None:
+    """The Constitution from the Legislative Department's English edition India Code files (services/constitution.py).
+    Saved as raw/COI-edition.pdf, not raw/COI.pdf, so import_statutes' general Act parser never picks it up."""
+    from . import import_statutes as I
+    from .services import constitution as C
+
+    f = I.RAW / "COI-edition.pdf"
+    data = f.read_bytes() if f.exists() else fetch_repealed("COI", I.RAW, handle=C.HANDLE, name=f.name)
+    rows = C.parse(data)
+    arts = [r for r in rows if r["sort"] is None]
+    print(f"  COI: {len(arts)} articles, preamble {'yes' if any(r['number'] == 'PREAMBLE' for r in rows) else 'no'}, "
+          f"{sum(r['number'].startswith('SCH') for r in rows)} schedules", flush=True)
+    if not dry_run:
+        I.prepare_database()
+        db = I.SessionLocal()
+        print(f"  COI: imported {C.write(db, rows)} parts", flush=True)
+        db.close()
 
 
 def import_repealed(only: list[str], dry_run: bool) -> None:
@@ -311,7 +332,10 @@ def main(argv: list[str]) -> None:
     p.add_argument("--dry-run", action="store_true", help="fetch and report; write nothing")
     p.add_argument("--force", action="store_true", help="re-import acts already in the library")
     p.add_argument("--repealed", action="store_true", help="import the repealed Acts in REPEALED_PDFS from their PDFs")
+    p.add_argument("--constitution", action="store_true", help="import the Constitution of India, article by article")
     a = p.parse_args(argv)
+    if a.constitution:
+        return import_constitution(a.dry_run)
     if a.repealed:
         return import_repealed([c.upper() for c in a.codes], a.dry_run)
 
