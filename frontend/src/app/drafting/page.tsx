@@ -14,6 +14,7 @@ type Lang = "en" | "hi";
 interface Template {
   id: string; court: Forum; tribunal?: string | null; group: string; group_hi: string; label: string; label_hi: string;
   languages: Lang[]; sections: string[]; sections_hi: string[]; notes: Record<Lang, string[]>;
+  limitation?: string[]; fees?: string[];  // calculator entries for this format
 }
 const FORUMS: { key: Forum; label: string }[] = [
   { key: "DISTRICT", label: "District" }, { key: "TRIBUNAL", label: "Tribunal" }, { key: "HC", label: "High Court" }, { key: "SC", label: "Supreme Court" },
@@ -57,13 +58,17 @@ export default function DraftingPage() {
   const [hints, setHints] = useState<ArticleHint[] | null>(null);
 
   useEffect(() => {
-    const f = forumOf(typeof window !== "undefined" ? localStorage.getItem("nyay.lastCourtLevel") || "DISTRICT" : "DISTRICT");
-    setForum(f);
+    // opened from a calculator: /drafting?format=…&forum=…&tribunal=…&case=…
+    const q = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+    const f = forumOf(q.get("forum") || (typeof window !== "undefined" ? localStorage.getItem("nyay.lastCourtLevel") : null) || "DISTRICT");
     api<Template[]>("/api/drafting/templates").then((t) => {
+      setForum(f);
+      if (q.get("case")) setForm((x) => ({ ...x, case_id: q.get("case") as string }));
       setTemplates(t);
-      const first = t.find((y) => y.court === f);
+      const asked = t.find((y) => y.id === q.get("format") && y.court === f && (!q.get("tribunal") || y.tribunal === q.get("tribunal")));
+      const first = asked ?? t.find((y) => y.court === f);
       if (first?.tribunal) setTribunal(first.tribunal);
-      setForm((x) => ({ ...x, template: x.template || first?.id || t[0]?.id || "" }));
+      setForm((x) => ({ ...x, template: asked?.id || x.template || first?.id || t[0]?.id || "" }));
     }).catch((e) => setError(e.message));
     api<Case[]>("/api/cases").then(setCases).catch(() => {});
     api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
@@ -192,7 +197,7 @@ export default function DraftingPage() {
                   <Select value={tribunal} onChange={(e) => pickTribunal(e.target.value)}>
                     {tribunals.map((t) => <option key={t} value={t}>{t}</option>)}
                   </Select>
-                  <p className="mt-1 text-xs text-muted">Formats for AFT, TDSAT and the remaining tribunals are being added.</p>
+                  <p className="mt-1 text-xs text-muted">Formats for {tribunals.length} tribunals and commissions.</p>
                 </div>
               )}
               <div>
@@ -204,6 +209,13 @@ export default function DraftingPage() {
                     </optgroup>
                   ))}
                 </Select>
+                {tpl && (!!tpl.limitation?.length || !!tpl.fees?.length) && (
+                  <p className="mt-1.5 text-xs text-muted">
+                    {!!tpl.limitation?.length && <Link href={`/compliance?limit=${tpl.limitation[0]}`} className="font-medium text-brand underline-offset-2 hover:underline">Check limitation</Link>}
+                    {!!tpl.limitation?.length && !!tpl.fees?.length && " · "}
+                    {!!tpl.fees?.length && <Link href={`/compliance?fee=${tpl.fees[0]}#court-fee`} className="font-medium text-brand underline-offset-2 hover:underline">Work out the court fee</Link>}
+                  </p>
+                )}
               </div>
               {tpl?.languages.includes("hi") && (
                 <div>

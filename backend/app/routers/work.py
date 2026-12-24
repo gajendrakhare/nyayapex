@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
-from ..services import ai_log, articles, court_fees, district_formats, limitation, llm
+from ..services import ai_log, articles, calc_links, court_fees, district_formats, limitation, llm
 from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf
 from ..services.lint import lint
@@ -30,12 +30,23 @@ professional = require_types("advocate", "firm", "corporate", "student")
 
 # ---------- Drafting ----------
 
-@router.get("/drafting/templates")
-def templates(_: User = Depends(professional)):
+def _template_list() -> list[dict]:
     sc = [{"id": k, "court": "SC", "group": "Supreme Court", "group_hi": "सर्वोच्च न्यायालय", "label": v["label"],
            "label_hi": v["label"], "languages": ["en"], "sections": v["sections"], "sections_hi": v["sections"],
            "notes": {"en": [], "hi": []}} for k, v in TEMPLATES.items() if k not in district_formats.FORMATS]  # now in court form
     return district_formats.listing() + sc
+
+
+def _formats() -> dict[tuple[str, str], dict]:
+    return {(t["id"], t["court"]): t for t in _template_list()}
+
+
+@router.get("/drafting/templates")
+def templates(_: User = Depends(professional)):
+    out = _template_list()
+    for t in out:  # links to the limitation and court fee calculators for this format
+        t["limitation"], t["fees"] = calc_links.calculators_for(t["id"], t["court"])
+    return out
 
 
 def _own_case(db: Session, user: User, case_id: int | None) -> Case | None:
@@ -267,11 +278,13 @@ def _refs(db: Session, bases: list[str]) -> dict[str, dict]:
 @router.get("/compliance/limitation/types")
 def limitation_types(_: User = Depends(professional), db: Session = Depends(get_db)):
     refs = _refs(db, [v["basis"] for v in limitation.PERIODS.values()])
+    formats = _formats()
     out = []
     for k, v in limitation.PERIODS.items():
         court, tribunal = limitation.forum_of(k)
         out.append({"id": k, "group": v["group"], "label": v["label"], "period": limitation.period_text(v), "basis": v["basis"],
-                    "start": v["start"], "copy": v["copy"], "court": court, "tribunal": tribunal, "ref": refs.get(v["basis"])})
+                    "start": v["start"], "copy": v["copy"], "court": court, "tribunal": tribunal, "ref": refs.get(v["basis"]),
+                    "drafts": calc_links.drafts(calc_links.LIMITATION_DRAFTS, k, formats)})
     return out
 
 
@@ -315,12 +328,13 @@ class CourtFeeIn(BaseModel):
 @router.get("/compliance/court-fee/types")
 def court_fee_types(_: User = Depends(professional), db: Session = Depends(get_db)):
     refs = _refs(db, [v["basis"] for v in court_fees.FEES.values()])
+    formats = _formats()
     out = []
     for k, v in court_fees.FEES.items():
         court, tribunal, state = court_fees.forum_of(k)
         out.append({"id": k, "group": v["group"], "label": v["label"], "basis": v["basis"], "input": v["input"],
                     "verified": v["verified"], "court": court, "tribunal": tribunal, "state": state,
-                    "ref": refs.get(v["basis"])})
+                    "ref": refs.get(v["basis"]), "drafts": calc_links.drafts(calc_links.FEE_DRAFTS, k, formats)})
     return out
 
 

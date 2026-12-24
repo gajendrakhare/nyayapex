@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { Calculator, CalendarClock, FileCheck2, UploadCloud } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, upload, type Case, type Defect, type FilingStatus } from "@/lib/api";
@@ -12,9 +13,11 @@ interface Report {
 }
 /** A provision in the Bare Acts library: opens /law?code=…&s=… */
 interface LawRef { code: string; s: string }
+/** A format in the Drafting Assistant that goes with a calculator entry. */
+interface DraftRef { id: string; court: string; tribunal?: string | null; label: string }
 interface LimitType {
   id: string; group?: string; label: string; period: string; basis?: string; start: string; copy: boolean;
-  court?: string; tribunal?: string | null; ref?: LawRef | null;
+  court?: string; tribunal?: string | null; ref?: LawRef | null; drafts?: DraftRef[];
 }
 
 /** Where a proceeding is filed: the calculators pick this first, then show only its proceedings. */
@@ -43,6 +46,32 @@ function LawLink({ r }: { r?: LawRef | null }) {
   );
 }
 
+function draftHref(d: { id: string; court: string; tribunal?: string | null }, caseId?: string) {
+  const q = new URLSearchParams({ format: d.id, forum: d.court });
+  if (d.tribunal) q.set("tribunal", d.tribunal);
+  if (caseId) q.set("case", caseId);
+  return `/drafting?${q}`;
+}
+
+function DraftLinks({ drafts, caseId }: { drafts?: DraftRef[]; caseId?: string }) {
+  if (!drafts?.length) return null;
+  return (
+    <p className="mt-1.5 text-xs text-muted">
+      Draft it:{" "}
+      {drafts.map((d, i) => (
+        <span key={`${d.id}-${d.court}`}>{i > 0 && " · "}
+          <Link href={draftHref(d, caseId)} className="font-medium text-brand underline-offset-2 hover:underline">{d.label}</Link>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** The calculator entry named in the address (?limit=… or ?fee=…), when the page is opened from a draft. */
+function wanted(param: string) {
+  return typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(param);
+}
+
 /** Words typed in the search box, matched against the label, the tribunal and the basis. */
 function matches(words: string[], ...fields: (string | null | undefined)[]) {
   const text = fields.filter(Boolean).join(" ").toLowerCase();
@@ -64,7 +93,7 @@ export default function CompliancePage() {
         <FormatCheck cases={cases} />
         <LimitationCalc cases={cases} />
       </div>
-      <div className="mt-6"><CourtFeeCalc /></div>
+      <div id="court-fee" className="mt-6 scroll-mt-20"><CourtFeeCalc /></div>
     </>
   );
 }
@@ -158,7 +187,9 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
   useEffect(() => {
     api<LimitType[]>("/api/compliance/limitation/types").then((t) => {
       setTypes(t);
-      const first = t.find((x) => x.court === "DISTRICT") ?? t[0];
+      const asked = t.find((x) => x.id === wanted("limit"));
+      const first = asked ?? t.find((x) => x.court === "DISTRICT") ?? t[0];
+      if (asked) { setCourt(asked.court ?? "DISTRICT"); setTribunal(asked.tribunal ?? ""); }
       if (first) setF((x) => ({ ...x, kind: first.id }));
     }).catch(() => {});
   }, []);
@@ -203,6 +234,8 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
 
   const barred = res?.status === "TIME-BARRED" || res?.status === "BEYOND CONDONABLE LIMIT";
   const c = res?.condonation;
+  // the condonation format is for district courts and High Courts; elsewhere the forum's own rules apply
+  const condoneIn = chosen?.court === "HC" || chosen?.court === "DISTRICT" ? chosen.court : null;
   return (
     <div className="space-y-6">
       <Card title="Limitation calculator">
@@ -263,7 +296,10 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
               </>
             )}
             {chosen && !findWords.length && (
-              <p className="mt-1.5 text-xs text-muted">{chosen.period}{chosen.basis ? ` · ${chosen.basis}` : ""}{chosen.ref && <> · <LawLink r={chosen.ref} /></>}</p>
+              <>
+                <p className="mt-1.5 text-xs text-muted">{chosen.period}{chosen.basis ? ` · ${chosen.basis}` : ""}{chosen.ref && <> · <LawLink r={chosen.ref} /></>}</p>
+                <DraftLinks drafts={chosen.drafts} caseId={f.case_id} />
+              </>
             )}
           </div>
           <div>
@@ -299,10 +335,11 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
               {res.status}{res.days_left != null && ` · ${res.days_left} day(s) left`}{res.delay_days != null && ` · delay of ${res.delay_days} day(s)`}
             </div>
           </div>
-          {c && <div className="mt-3"><Alert tone={c.possible === false ? "bad" : "warn"}>{c.text}{c.possible && " Use the Drafting Assistant to prepare the application."}</Alert></div>}
+          {c && <div className="mt-3"><Alert tone={c.possible === false ? "bad" : "warn"}>{c.text}{c.possible && condoneIn && <> <Link href={draftHref({ id: "condonation_5", court: condoneIn }, f.case_id)} className="font-medium underline">Draft the condonation application</Link>.</>}{c.possible && !condoneIn && " Use the Drafting Assistant to prepare the application."}</Alert></div>}
           <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           <p className="mt-3 text-xs text-muted">Basis: {res.basis}{chosen?.ref && <> · <LawLink r={chosen.ref} /></>}</p>
+          <DraftLinks drafts={chosen?.drafts} caseId={f.case_id} />
           {res.warnings.map((w, i) => <div key={i} className="mt-2"><Alert tone="warn">{w}</Alert></div>)}
         </Card>
       )}
@@ -312,7 +349,7 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
 
 interface FeeType {
   id: string; group: string; label: string; basis: string; input: string; verified: boolean;
-  court?: string; tribunal?: string | null; state?: string | null; ref?: LawRef | null;
+  court?: string; tribunal?: string | null; state?: string | null; ref?: LawRef | null; drafts?: DraftRef[];
 }
 const FEE_FORUMS: [string, string][] = [["TRIBUNAL", "Tribunals"], ["DISTRICT", "State court fees"]];
 interface FeeRes { label: string; group: string; fee: number; basis: string; steps: string[]; verified: boolean; warnings: string[] }
@@ -334,7 +371,9 @@ function CourtFeeCalc() {
   useEffect(() => {
     api<FeeType[]>("/api/compliance/court-fee/types").then((t) => {
       setTypes(t);
-      const first = t.find((x) => x.court === "TRIBUNAL") ?? t[0];
+      const asked = t.find((x) => x.id === wanted("fee"));
+      if (asked) setCourt(asked.court ?? "TRIBUNAL");
+      const first = asked ?? t.find((x) => x.court === "TRIBUNAL") ?? t[0];
       if (first) { setKind(first.id); setPlace(first.tribunal ?? first.state ?? ""); }
     }).catch((e) => setError(e.message));
   }, []);
@@ -406,6 +445,7 @@ function CourtFeeCalc() {
                   )) : shown.map((t) => <option key={t.id} value={t.id}>{t.label}{t.verified ? "" : " (check)"}</option>)}
                 </Select>
                 {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.basis}{chosen.ref && <> · <LawLink r={chosen.ref} /></>}</p>}
+                <DraftLinks drafts={chosen?.drafts} />
               </div>
             </>
           )}
@@ -434,6 +474,7 @@ function CourtFeeCalc() {
           <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           <p className="mt-3 text-xs text-muted">Basis: {res.basis}{chosen?.ref && <> · <LawLink r={chosen.ref} /></>}</p>
+          <DraftLinks drafts={chosen?.drafts} />
           {res.warnings.map((w, i) => <div key={i} className="mt-2"><Alert tone="warn">{w}</Alert></div>)}
         </Card>
       )}
