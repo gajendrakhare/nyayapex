@@ -94,6 +94,7 @@ export default function CompliancePage() {
         <LimitationCalc cases={cases} />
       </div>
       <div id="court-fee" className="mt-6 scroll-mt-20"><CourtFeeCalc /></div>
+      <div id="pre-deposit" className="mt-6 scroll-mt-20"><PreDepositCalc /></div>
     </>
   );
 }
@@ -473,6 +474,95 @@ function CourtFeeCalc() {
           </div>
           <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+          <p className="mt-3 text-xs text-muted">Basis: {res.basis}{chosen?.ref && <> · <LawLink r={chosen.ref} /></>}</p>
+          <DraftLinks drafts={chosen?.drafts} />
+          {res.warnings.map((w, i) => <div key={i} className="mt-2"><Alert tone="warn">{w}</Alert></div>)}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+interface DepositType {
+  id: string; group: string; label: string; basis: string; verified: boolean;
+  inputs: { key: string; label: string }[]; ref?: LawRef | null; drafts?: DraftRef[];
+}
+interface DepositRes {
+  label: string; deposit: number; minimum: number | null; basis: string; steps: string[]; verified: boolean; warnings: string[];
+}
+
+/** The amount to deposit before an appeal is heard (GST, Customs, SARFAESI, RDB, Consumer, MSMED, RERA, NI Act). */
+function PreDepositCalc() {
+  const [types, setTypes] = useState<DepositType[]>([]);
+  const [kind, setKind] = useState("");
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [res, setRes] = useState<DepositRes | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<DepositType[]>("/api/compliance/pre-deposit/types").then((t) => {
+      setTypes(t);
+      const asked = t.find((x) => x.id === wanted("deposit"));
+      if (asked ?? t[0]) setKind((asked ?? t[0]).id);
+    }).catch((e) => setError(e.message));
+  }, []);
+
+  const groups = [...new Set(types.map((t) => t.group))];
+  const chosen = types.find((t) => t.id === kind);
+
+  function pick(id: string) { setKind(id); setVals({}); setRes(null); setError(null); }
+
+  async function calc() {
+    setError(null);
+    const values = Object.fromEntries(Object.entries(vals).filter(([, v]) => v !== "").map(([k, v]) => [k, Number(v)]));
+    try { setRes(await api<DepositRes>("/api/compliance/pre-deposit", { method: "POST", json: { kind, values } })); }
+    catch (e) { setError((e as Error).message); setRes(null); }
+  }
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-2">
+      <Card title="Pre-deposit before appeal">
+        <div className="space-y-3">
+          <div>
+            <Label>Appeal</Label>
+            <Select value={kind} onChange={(e) => pick(e.target.value)}>
+              {groups.map((g) => (
+                <optgroup key={g} label={g}>
+                  {types.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}{t.verified ? "" : " (check)"}</option>)}
+                </optgroup>
+              ))}
+            </Select>
+            {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.basis}{chosen.ref && <> · <LawLink r={chosen.ref} /></>}</p>}
+            <DraftLinks drafts={chosen?.drafts} />
+          </div>
+          {chosen?.inputs.map((i) => (
+            <div key={`${kind}-${i.key}`}>
+              <Label>{i.label}</Label>
+              <Input type="number" min={0} inputMode="numeric" value={vals[i.key] ?? ""} placeholder="0"
+                onChange={(e) => { setVals({ ...vals, [i.key]: e.target.value }); setRes(null); }} />
+              {Number(vals[i.key]) > 0 && <p className="mt-1 text-xs text-muted">{inr(Number(vals[i.key]))}</p>}
+            </div>
+          ))}
+        </div>
+        {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
+        <Button className="mt-4 w-full" onClick={calc} disabled={!chosen || !Object.values(vals).some((v) => Number(v) > 0)}>
+          <Calculator className="h-4 w-4" />Work out the deposit
+        </Button>
+        <p className="mt-3 text-xs text-muted">Read from each section&apos;s text in the Bare Acts library. Income-tax appeals have no deposit in the Act (stay terms are set by the authority), so they are not listed.</p>
+      </Card>
+
+      {res && (
+        <Card>
+          <div className="rounded-lg border-2 border-line p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-medium uppercase tracking-wide text-ink-2">{res.label}</div>
+              {res.verified ? <Badge tone="good">from the official text</Badge> : <Badge tone="warn">check before filing</Badge>}
+            </div>
+            <div className="mt-1 text-2xl font-semibold text-ink">{inr(res.deposit)}</div>
+            {res.minimum != null && <div className="mt-1 text-sm text-ink-2">Tribunal may reduce it to {inr(res.minimum)} at the least</div>}
+          </div>
+          <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-2">Working</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">{res.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
           <p className="mt-3 text-xs text-muted">Basis: {res.basis}{chosen?.ref && <> · <LawLink r={chosen.ref} /></>}</p>
           <DraftLinks drafts={chosen?.drafts} />
           {res.warnings.map((w, i) => <div key={i} className="mt-2"><Alert tone="warn">{w}</Alert></div>)}

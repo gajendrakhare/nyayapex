@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
-from ..services import ai_log, articles, calc_links, court_fees, district_formats, limitation, llm
+from ..services import ai_log, articles, calc_links, court_fees, district_formats, limitation, llm, predeposit
 from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf
 from ..services.lint import lint
@@ -336,6 +336,30 @@ def court_fee_types(_: User = Depends(professional), db: Session = Depends(get_d
                     "verified": v["verified"], "court": court, "tribunal": tribunal, "state": state,
                     "ref": refs.get(v["basis"]), "drafts": calc_links.drafts(calc_links.FEE_DRAFTS, k, formats)})
     return out
+
+
+class PreDepositIn(BaseModel):
+    kind: str
+    values: dict[str, float] = Field(default_factory=dict)
+
+
+@router.get("/compliance/pre-deposit/types")
+def pre_deposit_types(_: User = Depends(professional), db: Session = Depends(get_db)):
+    refs = _refs(db, [v["basis"] for v in predeposit.RULES.values()])
+    formats = _formats()
+    return [{"id": k, "group": v["group"], "label": v["label"], "basis": v["basis"], "verified": v["verified"],
+             "inputs": [{"key": a, "label": b} for a, b in v["inputs"]], "ref": refs.get(v["basis"]),
+             "drafts": calc_links.drafts(calc_links.PREDEPOSIT_DRAFTS, k, formats)} for k, v in predeposit.RULES.items()]
+
+
+@router.post("/compliance/pre-deposit")
+def pre_deposit_calc(body: PreDepositIn, _: User = Depends(professional)):
+    if any(not 0 <= x <= 1e13 for x in body.values.values()):
+        raise HTTPException(400, "Enter amounts between 0 and Rs 10 lakh crore.")
+    try:
+        return predeposit.calculate(body.kind, body.values)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @router.post("/compliance/court-fee")

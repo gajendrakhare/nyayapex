@@ -92,6 +92,21 @@ FEE_DRAFTS: dict[str, list[tuple[str, str]]] = {
 }
 
 
+PREDEPOSIT_DRAFTS: dict[str, list[tuple[str, str]]] = {
+    "gst_112": [("gstat_112", T)],
+    "gst_penalty_112": [("gstat_112", T)],
+    "cus_129a_a": [("cestat_customs", T)],
+    "cus_129a_b": [("cestat_customs", T)],
+    "sarfaesi_18": [("drat_sarfaesi_18", T)],
+    "rdb_21": [("drat_20", T)],
+    "con_41": [("consumer_appeal_41", T)],
+    "con_51": [("consumer_appeal_51", T)],
+    "rera_43": [("reat_44", T)],
+    "msmed_19": [("arb_34", D), ("arb_34", H)],
+    "ni_148": [("crl_appeal_415", D)],
+}
+
+
 def drafts(table: dict, key: str, formats: dict[tuple[str, str], dict]) -> list[dict]:
     """The formats for one calculator entry, keeping only those the Drafting Assistant lists."""
     out = []
