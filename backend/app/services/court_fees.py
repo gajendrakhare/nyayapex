@@ -13,8 +13,8 @@ import math
 
 LAKH = 100_000
 
-CON, DRT, IBC, NCL, OTH = ("Consumer Commissions", "Debts Recovery Tribunals (DRT / DRAT)", "NCLT and NCLAT: insolvency (IBC)",
-                           "NCLT and NCLAT: Companies Act", "Other tribunals")
+CON, DRT, IBC, NCL, TAX, OTH = ("Consumer Commissions", "Debts Recovery Tribunals (DRT / DRAT)", "NCLT and NCLAT: insolvency (IBC)",
+                                "NCLT and NCLAT: Companies Act", "Tax tribunals (ITAT, CESTAT)", "Other tribunals")
 
 DRT_RULE = "Debts Recovery Tribunal (Procedure) Rules, 1993, r. 7(2) (table substituted by G.S.R. 328(E), 19.06.1997)"
 DRAT_RULE = "Debts Recovery Appellate Tribunal (Procedure) Rules, 1994, r. 8(2)"
@@ -124,10 +124,28 @@ FEES: dict[str, dict] = {
                 verified=False),
     "cat_oa": F(OTH, "Original application to the Central Administrative Tribunal",
                 "Central Administrative Tribunal (Procedure) Rules, 1987, r. 7", "fixed", 50, verified=False),
-    "itat_appeal": F(OTH, "Income-tax appeal to the ITAT (Income-tax Act, 1961)", "Income-tax Act, 1961, s. 253(6)", "itat",
+    # ---- Tax tribunals (read from the Acts in the Bare Acts library)
+    "itat_2025": F(TAX, "Income-tax appeal to the ITAT (Income-tax Act, 2025)", "Income-tax Act, 2025, s. 362(6)", "itat",
+                   input_label="Total income as computed by the Assessing Officer (Rs)",
+                   note="An appeal not related to total income: Rs 500 (s. 362(6)(d)). No fee for the Department's appeal "
+                        "or for cross-objections (s. 362(7))."),
+    "itat_2025_stay": F(TAX, "Stay of demand application to the ITAT (Income-tax Act, 2025)", "Income-tax Act, 2025, s. 362(8)",
+                        "fixed", 500),
+    "itat_appeal": F(TAX, "Income-tax appeal to the ITAT (Income-tax Act, 1961)", "Income-tax Act, 1961, s. 253(6)", "itat",
                      input_label="Total income as assessed (Rs)", verified=False,
-                     note="For appeals under the Income-tax Act, 2025 (in force from 1 April 2026), check its own fee "
-                          "provision. Stay applications and other appeals: Rs 500 (s. 253(6))."),
+                     note="For orders under the Income-tax Act, 2025 (in force from 1 April 2026), use the 2025 Act entry. "
+                          "Stay applications and other appeals: Rs 500 (s. 253(6))."),
+    "cestat_customs": F(TAX, "Customs appeal to the CESTAT", "Customs Act, 1962, s. 129A(6)", "cestat",
+                        input_label="Duty and interest demanded and penalty levied in the order (Rs)",
+                        note="No fee for the Department's appeal or for cross-objections (s. 129A(6) proviso). "
+                             "Pre-deposit of 7.5% / 10% under s. 129E is separate."),
+    "cestat_excise": F(TAX, "Central Excise appeal to the CESTAT", "Central Excise Act, 1944, s. 35B(6)", "cestat",
+                       input_label="Duty and interest demanded and penalty levied in the order (Rs)",
+                       note="No fee for the Department's appeal or for cross-objections (s. 35B(6) proviso). "
+                            "Pre-deposit under s. 35F is separate."),
+    "cestat_misc": F(TAX, "CESTAT application: rectification of mistake, restoration, or any other purpose in an appeal",
+                     "Customs Act, 1962, s. 129A(7); Central Excise Act, 1944, s. 35B(7)", "fixed", 500,
+                     note="No fee for an application by the Commissioner."),
 }
 
 CONSUMER_SLABS = [(5 * LAKH, 0), (10 * LAKH, 200), (20 * LAKH, 400), (50 * LAKH, 1000), (100 * LAKH, 2000),
@@ -203,6 +221,12 @@ def calc_half(paid: float) -> tuple[int, list[str]]:
 def calc_ngt(c: float) -> tuple[int, list[str]]:
     fee = max(1000, math.ceil(c / 100))
     return fee, [f"1% of the compensation claimed ({_rs(c)}) = {_rs(c / 100)}; minimum Rs 1,000 → {_rs(fee)}."]
+
+
+def calc_cestat(d: float) -> tuple[int, list[str]]:
+    fee = 1000 if d <= 5 * LAKH else 5000 if d <= 50 * LAKH else 10000
+    band = "Rs 5 lakh or less" if d <= 5 * LAKH else "above Rs 5 lakh, up to Rs 50 lakh" if d <= 50 * LAKH else "above Rs 50 lakh"
+    return fee, [f"Duty, interest and penalty {_rs(d)} is {band} → {_rs(fee)}."]
 
 
 def calc_itat(i: float) -> tuple[int, list[str]]:
@@ -289,7 +313,7 @@ def half_scale(key: str):
 
 CALCS = {"gj": lambda v: scale_fee("gj", v), "mh": lambda v: scale_fee("mh", v), "gj_half": half_scale("gj"),
          "mh_half": half_scale("mh"), "hr": calc_hr, "consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
-         "sie_other": calc_sie_other, "half": calc_half, "ngt": calc_ngt, "itat": calc_itat}
+         "sie_other": calc_sie_other, "half": calc_half, "ngt": calc_ngt, "itat": calc_itat, "cestat": calc_cestat}
 
 
 def calculate(kind: str, amount: float | None = None) -> dict:

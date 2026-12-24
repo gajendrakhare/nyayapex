@@ -1,6 +1,6 @@
 """Limitation calculator - pure date arithmetic, zero tokens.
 
-Covers the Supreme Court, High Courts, civil and criminal courts, family courts and the main tribunals and special laws
+Covers the Supreme Court, High Courts, civil and criminal courts, family courts, arbitration and mediation, and the main tribunals and special laws
 (PERIODS), and every Article of the Limitation Act's Schedule as stored in the Bare Acts library (article_rules()).
 
 Counting:
@@ -38,8 +38,8 @@ def P(group: str, label: str, n: int | None, unit: str, basis: str, start: str, 
             "condone": condone, "condone_text": condone_text, "note": note, "special": special}
 
 
-SC, HC, CIV, CRI, FAM, TRI = ("Supreme Court", "High Court", "Civil courts", "Criminal courts", "Family courts",
-                              "Tribunals and special laws")
+SC, HC, CIV, CRI, FAM, TRI, ADR = ("Supreme Court", "High Court", "Civil courts", "Criminal courts", "Family courts",
+                                   "Tribunals and special laws", "Arbitration, mediation and Lok Adalat")
 
 PERIODS: dict[str, dict] = {
     # ---- Supreme Court
@@ -152,11 +152,58 @@ PERIODS: dict[str, dict] = {
     "hma_appeal": P(FAM, "Appeal under the Hindu Marriage Act", 90, "days", "Hindu Marriage Act, 1955, s. 28(4)",
                     "The date of the decree or order."),
     # ---- Tribunals and special laws
-    "arb_34": P(TRI, "Set aside an arbitral award (Arbitration Act s. 34)", 3, "months",
+    "arb_34": P(ADR, "Set aside an arbitral award (Arbitration Act s. 34)", 3, "months",
                 "Arbitration and Conciliation Act, 1996, s. 34(3)", "The date the award (or the s. 33 decision) was "
                 "received.", copy=False, condone=30, condone_text="Up to 30 more days on sufficient cause, but not "
                 "beyond (s. 34(3) proviso); Sec. 5 does not apply.",
                 note="Sec. 4 (court closed on the last day) extends the three months, not the extra 30 days."),
+    "arb_11": P(ADR, "Petition for appointment of an arbitrator (Arbitration Act s. 11)", 3, "years",
+                "Limitation Act, 1963, Sch. Art. 137", "When the right to apply accrues: the other side's failure to "
+                "appoint after the s. 21 notice (30 days from its receipt, s. 11(4), (5)), or the failure of the agreed "
+                "procedure (s. 11(6)).", copy=False,
+                note="The limitation of the claims themselves is a separate question, ordinarily for the arbitral tribunal."),
+    "arb_9_commence": P(ADR, "Start the arbitration after a s. 9 order made before it began", 90, "days",
+                        "Arbitration and Conciliation Act, 1996, s. 9(2)", "The date of the court's order under s. 9.",
+                        copy=False, condone="act", condone_text="Or within such further time as the court fixes (s. 9(2)): "
+                        "ask the court for more time before the 90 days end.",
+                        note="The arbitration starts when the respondent receives the s. 21 notice."),
+    "arb_pleadings": P(ADR, "Complete the statements of claim and defence (Arbitration Act s. 23(4))", 6, "months",
+                       "Arbitration and Conciliation Act, 1996, s. 23(4)", "The date the arbitrator(s) received written "
+                       "notice of their appointment.", copy=False, condone=VERIFY,
+                       condone_text="s. 23(4) provides no extension; the tribunal's procedural orders govern late "
+                       "pleadings. The 12 months for the award run from completion of pleadings (s. 29A(1))."),
+    "arb_award": P(ADR, "Make the award in a domestic arbitration (Arbitration Act s. 29A)", 12, "months",
+                   "Arbitration and Conciliation Act, 1996, s. 29A(1)", "The date the pleadings were completed (s. 23(4)).",
+                   copy=False, condone="act", condone_text="The parties may extend by up to six months by consent "
+                   "(s. 29A(3)); after that only the court can extend the mandate, before or after the period ends, on "
+                   "an application for sufficient cause (s. 29A(4), (5)).",
+                   note="International commercial arbitration: the 12 months are only a target (s. 29A(1) proviso)."),
+    "arb_37_hc": P(ADR, "Appeal under Arbitration Act s. 37 to the High Court (not a commercial dispute)", 90, "days",
+                   "Limitation Act, 1963, Sch. Art. 116(a)", "The date of the order appealed against.",
+                   note="Commercial disputes of specified value: 60 days (Commercial Courts Act s. 13(1A)): use the "
+                        "commercial appeal entry. Delay is condoned only by way of exception (Government of Maharashtra "
+                        "v. Borse Brothers Engineers & Contractors, (2021) 6 SCC 460)."),
+    "arb_37_dc": P(ADR, "Appeal under Arbitration Act s. 37 to a court other than the High Court", 30, "days",
+                   "Limitation Act, 1963, Sch. Art. 116(b)", "The date of the order appealed against."),
+    "arb_36": P(ADR, "Enforce a domestic arbitral award as a decree (Arbitration Act s. 36)", 12, "years",
+                "Limitation Act, 1963, Sch. Art. 136 (as generally applied to awards)", "When the award becomes "
+                "enforceable: the end of the time for a s. 34 petition, or the dismissal of that petition.", copy=False,
+                condone=NONE, condone_text=ORDER21,
+                note="Foreign awards: three years under Art. 137 (Government of India v. Vedanta Ltd., (2020) 10 SCC 1)."),
+    "pims": P(ADR, "Pre-institution mediation in a commercial dispute (Commercial Courts Act s. 12A)", 3, "months",
+              "Commercial Courts Act, 2015, s. 12A(3)", "The date of the application for mediation.", copy=False,
+              condone="act", condone_text="Extendable by two months with the parties' consent (s. 12A(3) proviso).",
+              note="The time spent in pre-institution mediation is not counted in the limitation for the suit (s. 12A(3), "
+                   "second proviso)."),
+    "mediation": P(ADR, "Complete a mediation (Mediation Act s. 18)", 120, "days", "Mediation Act, 2023, s. 18(1)",
+                   "The date fixed for the first appearance before the mediator.", copy=False, condone="act",
+                   condone_text="The parties may agree to extend by up to 60 more days (s. 18(2)).",
+                   note="Check which provisions of the Mediation Act are in force on the date."),
+    "mediation_challenge": P(ADR, "Challenge a mediated settlement agreement (Mediation Act s. 28)", 90, "days",
+                             "Mediation Act, 2023, s. 28(3)", "The date a copy of the agreement was received (s. 19(3)).",
+                             copy=False, condone=90, condone_text="Up to 90 more days on sufficient cause, not beyond "
+                             "(s. 28(3) proviso).",
+                             note="Only for fraud, corruption, impersonation, or a dispute not fit for mediation (s. 28(2))."),
     "consumer_complaint": P(TRI, "Consumer complaint (District / State / National Commission)", 2, "years",
                             "Consumer Protection Act, 2019, s. 69(1)", "The date the cause of action arose.", copy=False,
                             condone="act", condone_text="May be admitted later on sufficient cause, recorded in writing "
@@ -212,11 +259,32 @@ PERIODS: dict[str, dict] = {
     "aptel": P(TRI, "Electricity appeal to the APTEL", 45, "days", "Electricity Act, 2003, s. 111(2)",
                "The date a copy of the order is received.", condone="act",
                condone_text="Later appeal on sufficient cause (s. 111(2) proviso)."),
-    "itat": P(TRI, "Income-tax appeal to the ITAT", 60, "days", "Income-tax Act, 1961, s. 253(3)",
+    "itat": P(TRI, "Income-tax appeal to the ITAT (Income-tax Act, 1961)", 60, "days", "Income-tax Act, 1961, s. 253(3)",
               "The date the order is communicated.", condone="act",
               condone_text="Later appeal on sufficient cause (s. 253(5)).",
-              note="For orders under the Income-tax Act, 2025 (in force from 1 April 2026), check its corresponding "
-                   "section and period."),
+              note="For orders under the Income-tax Act, 2025 (in force from 1 April 2026), use the 2025 Act entry."),
+    "itat_2025": P(TRI, "Income-tax appeal to the ITAT (Income-tax Act, 2025)", 2, "months",
+                   "Income-tax Act, 2025, s. 362(3)", "The end of the month in which the order is communicated.",
+                   condone="act", condone_text="Later appeal on sufficient cause (s. 362(5)).", special="month_end",
+                   note="Cross-objections: 30 days from receiving notice of the other side's appeal (s. 362(4))."),
+    "cestat_customs": P(TRI, "Customs appeal to the CESTAT", 3, "months", "Customs Act, 1962, s. 129A(3)",
+                        "The date the order is communicated.", condone="act",
+                        condone_text="Later appeal on sufficient cause (s. 129A(5)).",
+                        note="Pre-deposit: 7.5% of the duty or penalty (10% against an order of the Commissioner "
+                             "(Appeals)), up to Rs 10 crore (s. 129E)."),
+    "cestat_excise": P(TRI, "Central Excise appeal to the CESTAT", 3, "months", "Central Excise Act, 1944, s. 35B(3)",
+                       "The date the order is communicated.", condone="act",
+                       condone_text="Later appeal on sufficient cause (s. 35B(5)).",
+                       note="Pre-deposit under s. 35F. Cross-objections: 45 days from the notice of appeal (s. 35B(4))."),
+    "gstat": P(TRI, "GST appeal to the GST Appellate Tribunal", 3, "months", "CGST Act, 2017, s. 112(1)",
+               "The date the order is communicated, or the date notified for filing before the Tribunal, whichever is later.",
+               condone=90, condone_text="Up to three more months on sufficient cause, not beyond (s. 112(6)); computed "
+               "here as 90 days.",
+               note="Pre-deposit: the admitted amount and 10% of the remaining tax in dispute, up to Rs 20 crore (s. 112(8)). "
+                    "Cross-objections: 45 days from the notice of appeal (s. 112(5))."),
+    "sat": P(TRI, "Appeal to the Securities Appellate Tribunal (SEBI / IRDAI / PFRDA order)", 45, "days",
+             "SEBI Act, 1992, s. 15T(3)", "The date a copy of the order is received.", condone="act",
+             condone_text="Later appeal on sufficient cause (s. 15T(3) proviso)."),
     "gst_appeal": P(TRI, "GST appeal to the Appellate Authority", 3, "months", "CGST Act, 2017, s. 107(1)",
                     "The date the decision or order is communicated.", condone=30,
                     condone_text="Up to one more month on sufficient cause, not beyond (s. 107(4)); computed here as 30 days."),
@@ -320,6 +388,10 @@ def calculate(kind: str, order_date: date, copy_applied: date | None = None, cop
                 "condonation": None, "excluded_days": 0}
 
     start = order_date
+    if rule["special"] == "month_end":
+        start = date(order_date.year, order_date.month, calendar.monthrange(order_date.year, order_date.month)[1])
+        steps[0] = (f"Order communicated on {order_date:%d %b %Y}. The period runs from the end of that month, "
+                    f"{start:%d %b %Y}; that day is excluded (Sec. 12(1)).")
     if rule["special"] == "ni138":
         paid_by = order_date + timedelta(days=15)
         start = paid_by + timedelta(days=1)
