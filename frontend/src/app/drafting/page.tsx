@@ -192,7 +192,7 @@ export default function DraftingPage() {
                   <Select value={tribunal} onChange={(e) => pickTribunal(e.target.value)}>
                     {tribunals.map((t) => <option key={t} value={t}>{t}</option>)}
                   </Select>
-                  <p className="mt-1 text-xs text-muted">Formats for NCLAT, ITAT, NGT, CESTAT, AFT and other tribunals are being added.</p>
+                  <p className="mt-1 text-xs text-muted">Formats for AFT, TDSAT and the remaining tribunals are being added.</p>
                 </div>
               )}
               <div>

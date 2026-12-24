@@ -1307,6 +1307,15 @@ def fid_of(f: dict) -> str:
     return next((k for k, v in FORMATS.items() if v is f), "")
 
 
+def _forum_word(f: dict, text_: str) -> str:
+    """The fixed parts say "Hon'ble Court"; a tribunal's format says Tribunal, Commission or Authority instead."""
+    t = f.get("tribunal")
+    if not t:
+        return text_
+    word = "Commission" if t.startswith("Consumer") else "Authority" if t == "RERA" else "Tribunal"
+    return text_.replace("Hon'ble Court", f"Hon'ble {word}")
+
+
 def assemble(fid: str, lang: str, body: str, court_name: str | None = None, court_place: str | None = None) -> str:
     """The whole document in court form: fixed head, opening, the body, the prayer formula, signature and verification."""
     f = FORMATS[fid]
@@ -1318,14 +1327,14 @@ def assemble(fid: str, lang: str, body: str, court_name: str | None = None, cour
     out.append(body.strip())
     if f["group"] != "Notices":
         if f.get("prayer_formula", True):
-            out += ["", f"{' ' * 4}{GENERAL_PRAYER[lang]}", "", DUTY_BOUND[lang].format(party=party.upper() if lang == "en" else party)]
+            out += ["", f"{' ' * 4}{_forum_word(f, GENERAL_PRAYER[lang])}", "", DUTY_BOUND[lang].format(party=party.upper() if lang == "en" else party)]
         out += _sign(f, lang)
         if f.get("statement_of_truth"):
             doc = f["statement_of_truth"] if isinstance(f["statement_of_truth"], str) else "suit"
             out += ["", ""] + [l.format(doc=doc) for l in STATEMENT_OF_TRUTH]
         elif f.get("verification"):
             doc = f["verification"][lang] if isinstance(f["verification"], dict) else ("petition" if lang == "en" else "याचिका")
-            out += [""] + [l.format(doc=doc, party=party) for l in VERIFICATION[lang]]
+            out += [""] + [_forum_word(f, l.format(doc=doc, party=party)) for l in VERIFICATION[lang]]
         elif f.get("affidavit"):
             out += ["", AFFIDAVIT_NOTE[lang].format(party_l=party.lower())]
     return "\n".join(out).rstrip() + "\n"
