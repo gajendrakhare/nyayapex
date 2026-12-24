@@ -259,6 +259,7 @@ _CENTRAL_ROWS = [
     ("CEXA", "tax", "The Central Excise Act, 1944", "Act 1 of 1944", "Central Excise Act", r"Central Excise Act"),
     ("BMA", "tax", "The Black Money (Undisclosed Foreign Income and Assets) and Imposition of Tax Act, 2015", "Act 22 of 2015",
      "Black Money Act", r"Black Money \(Undisclosed Foreign Income and Assets\) and Imposition of Tax Act|Black Money Act"),
+    ("ITA25", "tax", "The Income-tax Act, 2025", "Act 30 of 2025", "Income-tax Act 2025", None),  # year required, see below
     # IT, telecom & IPR
     ("ITACT", "tech", "The Information Technology Act, 2000", "Act 21 of 2000", "IT Act", r"Information Technology Act|I\.?T\.? Act, 2000"),
     ("DPDP", "tech", "The Digital Personal Data Protection Act, 2023", "Act 22 of 2023", "DPDP Act",
@@ -890,6 +891,7 @@ ACT_ALIASES = {
 }
 # Central Acts: those whose name is the same as an older or newer Act's are matched only with their own year
 ACT_ALIASES["RPA50"] = r"(?:the\s+)?Representation of the People Act,?\s*1950\b"
+ACT_ALIASES["ITA25"] = r"(?:the\s+)?Income[-\s]?tax Act,?\s*2025\b"  # "the Income Tax Act" alone is still the 1961 Act
 ACT_ALIASES.update({code: _with_year(name, title) for code, _a, title, _n, _l, name in _CENTRAL_ROWS if name})
 _ACT = "|".join(f"(?P<{k}>{v})" for k, v in ACT_ALIASES.items())
 _NUMS = r"\d{1,3}\s?-?\s?[A-Z]{0,2}(?:\s?\(\w{1,4}\))*"

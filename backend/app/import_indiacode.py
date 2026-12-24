@@ -9,6 +9,7 @@ marked as printed) and the amendment footnotes. This reads those records, so no 
     python -m app.import_indiacode LIM --force          # re-import an act already in the library
     python -m app.import_indiacode --repealed           # IPC, Evidence Act, EPF Act from India Code's repealed-Acts PDFs
     python -m app.import_indiacode --constitution [--dry-run]   # the Constitution, article by article (services/constitution.py)
+    python -m app.import_indiacode --gazette [ITA25] [--dry-run]  # Acts India Code has no text for, from the Gazette (GAZETTE_PDFS)
 
 Matching is strict: an act is imported only when India Code has an Act record with the same title (ignoring case,
 "The" and punctuation) for the right government (CENTRAL, or the State the catalogue names). Anything else is reported
@@ -47,6 +48,17 @@ CENTRAL_RECORD = {"BAACCA"}
 # marked). The Code of Criminal Procedure record (1974-2.pdf) is the 1974 Gazette as enacted and the old labour Acts'
 # records are Gazette scans as enacted - not used.
 REPEALED_PDFS = {"IPC": "123456789/488475", "IEA": "123456789/488783", "EPFA": "123456789/620181"}
+
+# Acts India Code has no Act record for yet: imported from the Gazette of India as enacted. The PDF is not fetched here
+# (egazette.gov.in refuses the server): download it and save it as raw/<CODE>.pdf.
+GAZETTE_PDFS = {
+    "ITA25": {"url": "https://egazette.gov.in/WriteReadData/2025/265620.pdf",
+              "version": "As enacted: Gazette of India Extraordinary, Part II Section 1, No. 35 of 21.08.2025 "
+                         "(in force 01.04.2026; later amendments not shown)"},
+}
+# running heads left in the text: "Sec. 1]", "[Part II—", the Gazette title, and the column letters a table repeats on each page
+GAZETTE_HEAD = re.compile(r"[ \t]*(?:Sec\. 1\]|\[Part II\s*[—–-]|THE GAZETTE OF INDIA EXTRAORDINARY[^\n]*)(?:\s*A\nB(?:\nC)?(?:\nD)?(?:\nE)?(?=\s))?")
+GAZETTE_SCHEDULE = re.compile(r"^(?:\[?Part II\s*[—–-]\s*)?SCHEDULE ([IVXL]+)\s*$", re.M)
 
 TITLE_OVERRIDES: dict[str, str] = {
     "BRA": "The Bombay Rents, Hotel and Lodging House Rates Control Act, 1947",
@@ -163,6 +175,8 @@ def targets(catalogue: dict, only: list[str]) -> list[tuple[str, str, str]]:
         if only and code not in only:
             continue
         states = info.get("states") or []
+        if code in GAZETTE_PDFS:  # no India Code record: --gazette
+            continue
         if info.get("area") == "state" and code in CENTRAL_RECORD:
             gov = "CENTRAL"
         elif info.get("area") == "state":
@@ -244,16 +258,17 @@ def build(code: str, title: str, gov: str) -> dict:
             "empty": empty, "dup": dup}
 
 
-def write(db, S, code: str, built: dict) -> int:
+def write(db, S, code: str, built: dict, version: str | None = None, source: str | None = None,
+          url: str | None = None, sha: str | None = None) -> int:
     from .models import Statute, StatuteSection
 
     act, rows = built["act"], built["rows"]
     st = db.query(Statute).filter(Statute.code == code).first() or Statute(code=code)
     st.title, st.act_no = S.CATALOGUE[code]["title"][:200], S.CATALOGUE[code]["act"].split(" · ")[0][:40]
-    st.version = f"India Code updated text (amendments as shown there), fetched {date.today():%d.%m.%Y}"[:200]
-    st.source_name = "India Code (Legislative Department, Ministry of Law and Justice)"
-    st.source_url = f"{SITE}/handle/{act['handle']}" if act.get("handle") else SITE
-    st.sha256 = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+    st.version = (version or f"India Code updated text (amendments as shown there), fetched {date.today():%d.%m.%Y}")[:200]
+    st.source_name = source or "India Code (Legislative Department, Ministry of Law and Justice)"
+    st.source_url = url or (f"{SITE}/handle/{act['handle']}" if act.get("handle") else SITE)
+    st.sha256 = sha or hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
     st.sections_count = len(rows)
     db.add(st)
     db.flush()
@@ -306,6 +321,100 @@ def import_constitution(dry_run: bool) -> None:
         db.close()
 
 
+def _roman(s: str) -> int:
+    v = {"I": 1, "V": 5, "X": 10, "L": 50}
+    return sum(-v[a] if i + 1 < len(s) and v[a] < v[s[i + 1]] else v[a] for i, a in enumerate(s))
+
+
+def margin_titles(data: bytes) -> dict[str, str]:
+    """Section number -> the heading printed in the margin beside it (Gazette layout: number at the text's left edge,
+    heading in the outer margin at the same height)."""
+    import pymupdf
+
+    out: dict[str, str] = {}
+    for page in pymupdf.open(stream=data, filetype="pdf"):
+        blocks = page.get_text("blocks")
+        w = page.rect.width
+        for b in blocks:
+            m = re.match(r"^\s*(\d{1,3}[A-Z]{0,3})\.?\s", b[4])
+            if not m or not (0.15 * w < b[0] < 0.3 * w) or m.group(1) in out:
+                continue
+            side = [x for x in blocks if (x[2] < 0.2 * w or x[0] > 0.75 * w) and abs(x[1] - b[1]) < 35 and not re.match(r"^\s*[\d(]", x[4])]
+            if side:
+                out[m.group(1)] = " ".join(min(side, key=lambda x: abs(x[1] - b[1]))[4].split()).rstrip(".")
+    return out
+
+
+def gazette_rows(code: str, data: bytes) -> tuple[list[dict], list[str]]:
+    """Sections and Schedules of a Gazette PDF; also the section numbers the Act runs to but the text lacks."""
+    from . import import_statutes as I
+    from .services import statutes as S
+
+    seen, rows = set(), []
+    for s in S.parse_act_pdf(data, smart=True):
+        if s.number in seen:
+            continue
+        seen.add(s.number)
+        title, body = I.clean_section(code, s.number, s.title, s.text)
+        rows.append({"number": s.number, "title": title.rstrip(". ")[:400], "text": body, "sort": None,
+                     "chapter": s.chapter, "chapter_title": s.chapter_title})
+    # a section whose number stands on a line of its own ("32.") with its heading in the margin is read into the one before it
+    out = []
+    for r in rows:
+        out.append(r)
+        while r["number"].isdigit():
+            nxt = str(int(r["number"]) + 1)
+            if nxt in seen or not (m := re.search(rf"(?:^|\s){nxt}\.[ \t]*\n(?=\(1\)|[A-Z])|(?:^|\n|[.;:]\s+){nxt}[ \t]+(?=For |In |The )", r["text"])):
+                break
+            seen.add(nxt)
+            r = {**r, "number": nxt, "title": "", "text": r["text"][m.end():]}
+            out[-1]["text"] = out[-1]["text"][:m.start()].rstrip()
+            out.append(r)
+    rows = out
+    margin = margin_titles(data)
+    for r in rows:
+        r["title"] = r["title"] or margin.get(r["number"], "")
+    last = rows[-1]  # the Schedules are printed after the last section
+    parts = GAZETTE_SCHEDULE.split(last["text"])
+    last["text"] = parts[0]
+    for roman, body in zip(parts[1::2], parts[2::2]):
+        n = _roman(roman)
+        body = GAZETTE_HEAD.sub("", body).strip()
+        m = re.match(r"^(\[See[^\]]*\]|\(See[^)]*\))\s*((?:[A-Z][A-Z,&'()\-]*\s+)+)", body)
+        heading = " ".join(m.group(2).split()).rstrip(" ,") if m else ""
+        heading = re.sub(r"\s+(?:AND|OR|OF|IN|FOR|THE|TO)$", "", re.sub(r"\s+[A-Z]$", "", heading))
+        rows.append({"number": f"SCH{n}", "title": f"Schedule {roman}" + (f": {heading.title()}" if heading else ""),
+                     "text": body, "sort": 900_000_000 + n, "chapter": "", "chapter_title": "Schedules"})
+    for r in rows:
+        r["text"] = re.sub(r"\n{3,}", "\n\n", GAZETTE_HEAD.sub("", r["text"])).strip()
+    nums = {int(r["number"]) for r in rows if r["number"].isdigit()}
+    missing = [str(n) for n in range(1, max(nums) + 1) if n not in nums]
+    return rows, missing
+
+
+def import_gazette(only: list[str], dry_run: bool) -> None:
+    from . import import_statutes as I
+    from .services import statutes as S
+
+    for code in [c for c in GAZETTE_PDFS if not only or c in only]:
+        f = I.RAW / f"{code}.pdf"
+        if not f.exists():
+            print(f"  {code}: save {GAZETTE_PDFS[code]['url']} as {f} first - skipped", flush=True)
+            continue
+        data = f.read_bytes()
+        rows, missing = gazette_rows(code, data)
+        secs = [r for r in rows if r["sort"] is None]
+        print(f"  {code}: {len(secs)} sections, {len(rows) - len(secs)} schedules; numbers not found: {' '.join(missing) or '-'}", flush=True)
+        if not dry_run:
+            I.prepare_database()
+            db = I.SessionLocal()
+            n = write(db, S, code, {"act": {}, "rows": rows}, version=GAZETTE_PDFS[code]["version"],
+                      source="Gazette of India (Ministry of Law and Justice)", url=GAZETTE_PDFS[code]["url"],
+                      sha=hashlib.sha256(data).hexdigest())
+            print(f"  {code}: imported {n} parts", flush=True)
+            db.close()
+
+
 def import_repealed(only: list[str], dry_run: bool) -> None:
     from . import import_statutes as I
     from .services import statutes as S
@@ -333,9 +442,12 @@ def main(argv: list[str]) -> None:
     p.add_argument("--force", action="store_true", help="re-import acts already in the library")
     p.add_argument("--repealed", action="store_true", help="import the repealed Acts in REPEALED_PDFS from their PDFs")
     p.add_argument("--constitution", action="store_true", help="import the Constitution of India, article by article")
+    p.add_argument("--gazette", action="store_true", help="import the Acts in GAZETTE_PDFS from their Gazette PDFs in raw/")
     a = p.parse_args(argv)
     if a.constitution:
         return import_constitution(a.dry_run)
+    if a.gazette:
+        return import_gazette([c.upper() for c in a.codes], a.dry_run)
     if a.repealed:
         return import_repealed([c.upper() for c in a.codes], a.dry_run)
 
