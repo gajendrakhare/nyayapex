@@ -1294,7 +1294,7 @@ def _head(f: dict, lang: str, court_name: str | None, court_place: str | None) -
     hk = hc_key(court_name)
     if hk and fid_of(f) in CASE_TYPES.get(hk, {}) and title and "No. ____" in title[0]:  # the High Court's own case type
         title[0] = f"{CASE_TYPES[hk][fid_of(f)]} No. ____ of ______"
-    if court_name and f["group"] != "Notices" and "SC" not in _courts(f):
+    if court_name and not _plain(f) and not f.get("forum_word") and "SC" not in _courts(f):
         place = f", {court_place}" if court_place and court_place.lower() not in court_name.lower() else ""
         if court_name.lower().startswith(("high court", "the high court")):
             head = f"IN THE {court_name}{place}".upper() if lang == "en" else f"माननीय {court_name}{place}"
@@ -1312,8 +1312,14 @@ def _forum_word(f: dict, text_: str) -> str:
     t = f.get("tribunal")
     if not t:
         return text_
-    word = "Commission" if t.startswith("Consumer") else "Authority" if t == "RERA" else "Tribunal"
-    return text_.replace("Hon'ble Court", f"Hon'ble {word}")
+    word = f.get("forum_word") or ("Commission" if t.startswith("Consumer") else "Authority" if t == "RERA" else "Tribunal")
+    text_ = text_.replace("Hon'ble Court", f"Hon'ble {word}")
+    return text_.replace("माननीय न्यायालय", f["forum_word_hi"]) if f.get("forum_word_hi") else text_
+
+
+def _plain(f: dict) -> bool:
+    """A notice, form or agreement: no opening, prayer formula, signature block or verification is added."""
+    return f["group"] == "Notices" or bool(f.get("plain"))
 
 
 def assemble(fid: str, lang: str, body: str, court_name: str | None = None, court_place: str | None = None) -> str:
@@ -1322,10 +1328,10 @@ def assemble(fid: str, lang: str, body: str, court_name: str | None = None, cour
     party = _party(f, lang)
     out = _head(f, lang, court_name, court_place) + [""]
     opening = f.get("opening", OPENING)
-    if f["group"] != "Notices" and opening:
+    if not _plain(f) and opening:
         out += [opening[lang], ""]
     out.append(body.strip())
-    if f["group"] != "Notices":
+    if not _plain(f):
         if f.get("prayer_formula", True):
             out += ["", f"{' ' * 4}{_forum_word(f, GENERAL_PRAYER[lang])}", "", DUTY_BOUND[lang].format(party=party.upper() if lang == "en" else party)]
         out += _sign(f, lang)

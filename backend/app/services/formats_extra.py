@@ -859,9 +859,375 @@ TRIBUNAL_OF = {"consumer_complaint": "Consumer Commission", "consumer_appeal_41"
 for _k, _t in TRIBUNAL_OF.items():
     TRIBUNAL_FORMATS[_k]["tribunal"] = _t
 
-EXTRA_FORMATS: dict[str, dict] = {**SC_FORMATS, **COMMERCIAL_FORMATS, **DISTRICT_FORMATS, **TRIBUNAL_FORMATS, **HC_FORMATS}
+# ---------------------------------------------------------------- ADR: arbitration, mediation, Lok Adalat
+# Provisions as in the library texts of the Arbitration and Conciliation Act, 1996, the Mediation Act, 2023, the Legal
+# Services Authorities Act, 1987 and the Commercial Courts Act, 2015 (India Code, amendments as shown there).
 
-EXTRA_GROUP_HI = {"Supreme Court": "सर्वोच्च न्यायालय", "Commercial": "वाणिज्यिक", "Arbitration": "माध्यस्थम्",
+_ARB_COURT = _E("IN THE COURT OF THE [TO BE FILLED: Principal Civil Court of original jurisdiction / Commercial Court / "
+                "High Court (original side)], [TO BE FILLED: place]")
+_ARB_TRIBUNAL = _E("BEFORE THE ARBITRAL TRIBUNAL CONSISTING OF [TO BE FILLED: name(s) of the arbitrator(s)]")
+_ARB_MATTER = ["Arbitration Case No. [TO BE FILLED] (if numbered by the tribunal or institution)",
+               "IN THE MATTER OF AN ARBITRATION UNDER THE ARBITRATION AND CONCILIATION ACT, 1996",
+               "[TO BE FILLED] ... Claimant", "Versus", "[TO BE FILLED] ... Respondent"]
+
+ADR_FORMATS = {
+    "arb_21_notice": {
+        "court": "DISTRICT", "group": "Arbitration", "langs": EN, "plain": True, "party": _E("Sender"),
+        "label": _E("Notice invoking arbitration (Arbitration Act s. 21)"),
+        "court_line": _E("[TO BE FILLED: advocate's name, enrolment no., chamber address, phone, email]"),
+        "title": _E(["Ref. No. [TO BE FILLED]                                Date: [TO BE FILLED]",
+                     "By Registered Post A.D. / Speed Post / Email (as the contract's notice clause provides)", "To,",
+                     "[TO BE FILLED: respondent's name and address for notices under the contract]",
+                     "Subject: NOTICE INVOKING ARBITRATION UNDER SECTION 21 OF THE ARBITRATION AND CONCILIATION ACT, 1996 - "
+                     "[TO BE FILLED: agreement dated ____ between the parties]"]),
+        "sections": [
+            S("Opening", "Under instructions from and on behalf of my client [name, address], I serve upon you the following notice:"),
+            S("1. The contract and the arbitration clause", "the agreement, its date, and the arbitration clause quoted word for word: seat, number of arbitrators, appointment procedure, institution or rules"),
+            S("2. The disputes", "numbered facts, then each dispute and claim with the amount: every dispute to be referred must be named"),
+            S("3. Request for reference to arbitration", "that this notice is the request under s. 21 to refer the disputes stated above to arbitration"),
+            S("4. Appointment of the arbitrator", "the name proposed for a sole arbitrator, or the client's nominee; call upon the noticee to concur / appoint within 30 days of receipt, failing which an application under s. 11 will be made"),
+            S("5. Reservation of rights", "claims stated are not exhaustive; right to amend or add (s. 23(3)) and to seek interim measures (s. 9 / s. 17)"),
+            S("Signature", "Advocate for the client; copy retained in office")],
+        "notes": _E(["Arbitral proceedings commence on the date the respondent receives this request (s. 21); for limitation "
+                     "the arbitration is taken to have commenced on that date (s. 43(2)). Keep proof of delivery.",
+                     "Send it to the address and in the mode the contract's notice clause provides, and name every dispute: "
+                     "a claim outside the notice may be objected to later.",
+                     "If the other side does not appoint or agree within 30 days of receipt (s. 11(4), (5)), or the agreed "
+                     "procedure fails (s. 11(6)), apply to the High Court (Supreme Court in an international commercial "
+                     "arbitration) under s. 11.",
+                     "A person who is ineligible under s. 12(5) (Seventh Schedule) cannot act, or appoint, as arbitrator "
+                     "(Perkins Eastman Architects v. HSCC (India) Ltd., (2020) 20 SCC 760)."]),
+    },
+    "arb_8": {
+        "court": "DISTRICT", "courts": ["DISTRICT", "HC"], "group": "Arbitration", "langs": EN, "affidavit": True,
+        "party": _E("Applicant / Defendant"),
+        "label": _E("Application to refer the parties to arbitration (Arbitration Act s. 8)"),
+        "court_line": _E("IN THE COURT OF [TO BE FILLED: name of the court], [TO BE FILLED: place]"),
+        "title": _E(["[TO BE FILLED: Suit / Commercial Suit] No. ____ of ______", "[TO BE FILLED] ... Plaintiff", "Versus",
+                     "[TO BE FILLED] ... Defendant(s)",
+                     "APPLICATION UNDER SECTION 8 OF THE ARBITRATION AND CONCILIATION ACT, 1996 ON BEHALF OF DEFENDANT "
+                     "No. [TO BE FILLED] FOR REFERRING THE PARTIES TO ARBITRATION"]),
+        "sections": [
+            S("1. The suit", "what the plaintiff claims, and the date the applicant was served with the summons"),
+            S("2. The arbitration agreement", "the clause quoted word for word; the original or a certified copy is filed (s. 8(2)), or why it is with the plaintiff (proviso)"),
+            S("3. The dispute is covered by the agreement", "why the subject-matter of the suit falls within the clause"),
+            S("4. Application within time", "that the applicant has not yet submitted a first statement on the substance of the dispute"),
+            S("5. A valid arbitration agreement exists", "prima facie validity; no ground on which it could be held void"),
+            S("PRAYER", "(a) refer the parties to arbitration under s. 8 and dispose of the suit; (b) ...")],
+        "notes": _E(["File not later than the first statement on the substance of the dispute: before, or at the latest "
+                     "with, the written statement (s. 8(1)).",
+                     "Attach the original arbitration agreement or a duly certified copy (s. 8(2)); if the other side holds "
+                     "it, file a copy with a petition asking the court to call for the original (proviso).",
+                     "The court must refer unless it finds that prima facie no valid arbitration agreement exists (s. 8(1)); "
+                     "the arbitration may begin or go on while the application is pending (s. 8(3)).",
+                     "An order refusing to refer is appealable (s. 37(1)(a)); an order referring is not."]),
+    },
+    "arb_9": {
+        "court": "DISTRICT", "courts": ["DISTRICT", "HC"], "group": "Arbitration", "langs": EN, "affidavit": True,
+        "party": _E("Petitioner"),
+        "label": _E("Petition for interim measures (Arbitration Act s. 9)"),
+        "court_line": _ARB_COURT,
+        "title": _E(["Arbitration Petition / O.M.P. (I) (COMM.) No. ____ of ______ (as the court calls it)",
+                     "[TO BE FILLED] ... Petitioner", "Versus", "[TO BE FILLED] ... Respondent(s)",
+                     "PETITION UNDER SECTION 9 OF THE ARBITRATION AND CONCILIATION ACT, 1996 FOR INTERIM MEASURES OF PROTECTION"]),
+        "sections": [
+            S("1. The parties", "description of each party"),
+            S("2. The contract and the arbitration agreement", "the clause quoted; the seat; why this is the 'court' under s. 2(1)(e)"),
+            S("3. Stage of the arbitration", "not yet commenced / notice under s. 21 dated ... / tribunal constituted on ...; if constituted, why the remedy under s. 17 is not efficacious (s. 9(3))"),
+            S("4. Facts and the disputes", "numbered paragraphs"),
+            S("5. Prima facie case, balance of convenience and irreparable injury", "for each measure sought"),
+            S("6. Urgency", "why an ex parte ad interim order is needed, if one is sought"),
+            S("PRAYER", "lettered interim measures under s. 9(1)(ii)(a) to (e): securing the amount in dispute, injunction, receiver, preservation or inspection of property ...; ex parte ad interim relief")],
+        "notes": _E(["A s. 9 petition may be filed before, during or after the arbitration, until the award is enforced "
+                     "under s. 36 (s. 9(1)).",
+                     "If the court grants a measure before the arbitration begins, the arbitral proceedings must start within "
+                     "90 days of the order or such further time as the court fixes (s. 9(2)).",
+                     "Once the tribunal is constituted, the court will not entertain the petition unless the remedy under "
+                     "s. 17 would not be efficacious (s. 9(3)).",
+                     "An order granting or refusing a measure is appealable (s. 37(1)(b))."]),
+    },
+    "arb_11": {
+        "court": "HC", "group": "Arbitration", "langs": EN, "affidavit": True, "party": _E("Petitioner"),
+        "label": _E("Petition for appointment of an arbitrator (Arbitration Act s. 11)"),
+        "court_line": _E("IN THE HIGH COURT OF [TO BE FILLED] AT [TO BE FILLED]"),
+        "title": _E(["Arbitration Petition / ARB.P. No. ____ of ______ (as the High Court calls it)",
+                     "[TO BE FILLED] ... Petitioner", "Versus", "[TO BE FILLED] ... Respondent(s)",
+                     "PETITION UNDER SECTION 11([TO BE FILLED: 5 / 6]) OF THE ARBITRATION AND CONCILIATION ACT, 1996 FOR "
+                     "APPOINTMENT OF [TO BE FILLED: a sole arbitrator / the respondent's arbitrator / the presiding arbitrator]"]),
+        "sections": [
+            S("1. The parties", "description of each party"),
+            S("2. The arbitration agreement", "the clause quoted word for word: seat, number of arbitrators, appointment procedure"),
+            S("3. The disputes", "brief facts and the disputes to be referred"),
+            S("4. Notice invoking arbitration", "date of the s. 21 notice, date received, any reply"),
+            S("5. Failure of the appointment procedure", "no appointment / no agreement within 30 days of receipt (s. 11(4), (5)), or failure under the agreed procedure (s. 11(6))"),
+            S("6. Jurisdiction of this Court", "the High Court within whose limits the principal civil court under s. 2(1)(e) is situate (s. 11(12)(b))"),
+            S("7. Limitation", "petition within three years of the failure to appoint"),
+            S("PRAYER", "(a) appoint a sole arbitrator / the arbitrator ... to adjudicate the disputes between the parties; (b) costs")],
+        "notes": _E(["The High Court only examines whether an arbitration agreement exists (s. 11(6A)); objections on the "
+                     "merits, arbitrability and time-bar of the claims are ordinarily left to the arbitral tribunal (Vidya "
+                     "Drolia v. Durga Trading Corporation, (2021) 2 SCC 1).",
+                     "International commercial arbitration: the application lies to the Supreme Court (s. 11(12)(a)).",
+                     "Limitation for the petition: three years from when the right to apply accrues (Limitation Act, Art. "
+                     "137), i.e. after the notice and the failure to appoint (Arif Azim Co. Ltd. v. Aptech Ltd., Supreme "
+                     "Court, 2024).",
+                     "No appeal, including a Letters Patent Appeal, lies against the decision (s. 11(7)). The court seeks the "
+                     "arbitrator's disclosure under s. 12(1) before appointing (s. 11(8)).",
+                     "Attach the agreement, the s. 21 notice with proof of delivery, and any reply."]),
+    },
+    "arb_29a": {
+        "court": "DISTRICT", "courts": ["DISTRICT", "HC"], "group": "Arbitration", "langs": EN, "affidavit": True,
+        "party": _E("Applicant"),
+        "label": _E("Application to extend the arbitrator's mandate (Arbitration Act s. 29A)"),
+        "court_line": _ARB_COURT,
+        "title": _E(["Arbitration Application / O.M.P. (MISC.) (COMM.) No. ____ of ______ (as the court calls it)",
+                     "[TO BE FILLED] ... Applicant", "Versus", "[TO BE FILLED] ... Respondent(s)",
+                     "APPLICATION UNDER SECTION 29A(4) AND (5) OF THE ARBITRATION AND CONCILIATION ACT, 1996 FOR EXTENSION "
+                     "OF THE MANDATE OF THE ARBITRAL TRIBUNAL"]),
+        "sections": [
+            S("1. The arbitration", "the agreement, the tribunal and the date it entered upon the reference"),
+            S("2. Completion of pleadings", "the date the statements of claim and defence were completed (s. 23(4))"),
+            S("3. Time and extensions", "the 12 months under s. 29A(1) ended / will end on ...; any extension by consent under s. 29A(3)"),
+            S("4. Stage of the proceedings", "evidence and arguments done, and what remains"),
+            S("5. Sufficient cause", "why the award could not be made in time, and to whom the delay is attributable"),
+            S("PRAYER", "(a) extend the mandate of the arbitral tribunal by ____ months from ...; (b) ...")],
+        "notes": _E(["Domestic arbitration: the award is due within 12 months of completion of pleadings (s. 29A(1)); the "
+                     "parties may extend by consent for up to six months more (s. 29A(3)). Pleadings are due within six "
+                     "months of the arbitrators receiving notice of their appointment (s. 23(4)).",
+                     "After that the mandate ends unless the court extends it, before or after the period expires, on an "
+                     "application by a party, for sufficient cause (s. 29A(4), (5)); the mandate continues while the "
+                     "application is pending.",
+                     "If the delay is due to the tribunal, the court may reduce its fees by up to 5% for each month of delay, "
+                     "after hearing the arbitrator (s. 29A(4) provisos), or substitute the arbitrator(s) (s. 29A(6)).",
+                     "The court is to try to decide the application within 60 days of service of notice (s. 29A(9))."]),
+    },
+    "arb_claim": {
+        "court": "DISTRICT", "group": "Arbitration", "langs": EN, "tribunal": "Arbitral Tribunal", "forum": "tribunal",
+        "forum_word": "Arbitral Tribunal", "party": _E("Claimant"), "verification": _E("statement of claim"),
+        "opening": _E("THE CLAIMANT RESPECTFULLY SUBMITS AS UNDER:"),
+        "label": _E("Statement of claim (Arbitration Act s. 23)"),
+        "court_line": _ARB_TRIBUNAL,
+        "title": _E(_ARB_MATTER + ["STATEMENT OF CLAIM ON BEHALF OF THE CLAIMANT UNDER SECTION 23"]),
+        "sections": [
+            S("1. The parties", "description of each party"),
+            S("2. The contract and the arbitration agreement", "the agreement and the clause quoted"),
+            S("3. Constitution of the tribunal", "the s. 21 notice, the appointment, and the tribunal's jurisdiction over the disputes"),
+            S("4. Facts", "numbered paragraphs, with the documents relied on"),
+            S("5. Points at issue", "the questions the tribunal must decide"),
+            S("6. Claims", "claim-wise: the basis, the amount and how it is computed; pre-award and post-award interest (s. 31(7))"),
+            S("7. Limitation", "the arbitration commenced on receipt of the s. 21 notice (s. 43(2)); each claim is within time"),
+            S("8. Documents", "the documents filed with the claim and those to be filed later (s. 23(2))"),
+            S("9. Costs", "costs of the arbitration (s. 31A)"),
+            S("RELIEF SOUGHT", "lettered award prayers (a), (b) ...")],
+        "notes": _E(["The statement of claim sets out the facts, the points at issue and the relief sought (s. 23(1)); "
+                     "documents may be filed with it (s. 23(2)).",
+                     "Claim and defence must be completed within six months of the arbitrators receiving notice of their "
+                     "appointment (s. 23(4)); the 12 months for the award run from then (s. 29A(1)).",
+                     "Follow the tribunal's procedural order, or the institution's rules, where they say otherwise (s. 19)."]),
+    },
+    "arb_defence": {
+        "court": "DISTRICT", "group": "Arbitration", "langs": EN, "tribunal": "Arbitral Tribunal", "forum": "tribunal",
+        "forum_word": "Arbitral Tribunal", "party": _E("Respondent"), "verification": _E("statement of defence"),
+        "opening": _E("THE RESPONDENT RESPECTFULLY SUBMITS AS UNDER:"),
+        "label": _E("Statement of defence and counter-claim (Arbitration Act s. 23)"),
+        "court_line": _ARB_TRIBUNAL,
+        "title": _E(_ARB_MATTER + ["STATEMENT OF DEFENCE [AND COUNTER-CLAIM] ON BEHALF OF THE RESPONDENT UNDER SECTION 23"]),
+        "sections": [
+            S("1. Preliminary objections", "jurisdiction of the tribunal (s. 16), claims outside the arbitration agreement or the s. 21 notice, limitation, arbitrability"),
+            S("2. Reply on facts", "para-wise reply to the statement of claim: admitted, denied, not admitted"),
+            S("3. Reply to each claim", "claim-wise answer on liability and amount"),
+            S("4. Set-off and counter-claim", "the set-off or counter-claim, its basis and amount, and why it falls within the arbitration agreement (s. 23(2A))"),
+            S("5. Documents", "the documents relied on (s. 23(2))"),
+            S("6. Costs", "costs of the arbitration (s. 31A)"),
+            S("RELIEF SOUGHT", "(a) reject the claims; (b) award the counter-claim of Rs ____ with interest; (c) costs")],
+        "notes": _E(["A plea that the tribunal lacks jurisdiction must be raised not later than the statement of defence; a "
+                     "plea that it is exceeding its authority, as soon as the matter is raised (s. 16(2), (3)).",
+                     "If the tribunal accepts a jurisdiction plea, an appeal lies under s. 37(2)(a); if it rejects it, the "
+                     "tribunal goes on and the plea is taken in a s. 34 challenge to the award (s. 16(5), (6)).",
+                     "Counter-claim and set-off are decided by the tribunal if within the scope of the arbitration agreement "
+                     "(s. 23(2A))."]),
+    },
+    "arb_36": {
+        "court": "DISTRICT", "courts": ["DISTRICT", "HC"], "group": "Arbitration", "langs": EN,
+        "party": _E("Award-holder"), "verification": _E("execution petition"),
+        "label": _E("Petition to enforce an arbitral award (Arbitration Act s. 36, CPC Order XXI)"),
+        "court_line": _E("IN THE COURT OF [TO BE FILLED: court within whose jurisdiction the judgment-debtor's assets or person are], [TO BE FILLED: place]"),
+        "title": _E(["Execution Petition / O.M.P. (ENF.) (COMM.) No. ____ of ______ (as the court calls it)",
+                     "[TO BE FILLED] ... Award-holder / Decree-holder", "Versus", "[TO BE FILLED] ... Judgment-debtor",
+                     "PETITION UNDER SECTION 36 OF THE ARBITRATION AND CONCILIATION ACT, 1996 READ WITH ORDER XXI OF THE "
+                     "CODE OF CIVIL PROCEDURE, 1908 FOR ENFORCEMENT OF THE ARBITRAL AWARD DATED [TO BE FILLED]"]),
+        "sections": [
+            S("1. The award", "the tribunal, date of the award, date a signed copy was received (s. 31(5)), the operative part"),
+            S("2. The award is enforceable", "the time for a s. 34 petition has passed with none filed, or the s. 34 petition is pending without a stay (s. 36(2), (3))"),
+            S("3. Jurisdiction of this Court", "the judgment-debtor's assets or residence within its limits"),
+            S("4. Particulars (Order XXI Rule 11(2) CPC)", "amount awarded, interest to date, costs, payments received, amount now due"),
+            S("5. Mode of execution", "attachment and sale of the property described in the schedule / attachment of bank accounts / arrest and detention ..."),
+            S("PRAYER", "(a) enforce the award as a decree by ...; (b) costs of the execution")],
+        "notes": _E(["An award is enforced as a decree under the CPC once the time for a s. 34 challenge has passed (s. 36(1)); "
+                     "a pending s. 34 petition does not stop enforcement unless the court stays the award (s. 36(2), (3)).",
+                     "It can be filed in any court where the assets are; no transfer from the court of the seat is needed "
+                     "(Sundaram Finance Ltd. v. Abdul Samad, (2018) 3 SCC 622).",
+                     "Limitation: 12 years for execution of a decree (Limitation Act, Art. 136) is generally applied to a "
+                     "domestic award; for a foreign award, three years under Art. 137 (Government of India v. Vedanta Ltd., "
+                     "(2020) 10 SCC 1).",
+                     "File the signed copy of the award and a list of the judgment-debtor's assets."]),
+    },
+    "arb_37": {
+        "court": "HC", "group": "Arbitration", "langs": EN, "party": _E("Appellant"),
+        "label": _E("Appeal against an order in arbitration (Arbitration Act s. 37)"),
+        "court_line": _E("IN THE HIGH COURT OF [TO BE FILLED] AT [TO BE FILLED]"),
+        "title": _E(["[TO BE FILLED: COMMERCIAL APPELLATE DIVISION, in a commercial dispute]",
+                     "Arbitration Appeal / FAO (COMM.) / ARB. A. No. ____ of ______ (as the High Court calls it)",
+                     "[TO BE FILLED] ... Appellant", "Versus", "[TO BE FILLED] ... Respondent(s)",
+                     "APPEAL UNDER SECTION 37([TO BE FILLED: 1(a) / 1(b) / 1(c) / 2(a) / 2(b)]) OF THE ARBITRATION AND "
+                     "CONCILIATION ACT, 1996 [READ WITH SECTION 13(1A) OF THE COMMERCIAL COURTS ACT, 2015] AGAINST THE "
+                     "ORDER DATED [TO BE FILLED] PASSED BY [TO BE FILLED]"]),
+        "sections": [
+            S("1. The impugned order", "the court or tribunal, the date, and what it decided"),
+            S("2. The order is appealable", "the clause of s. 37 under which the appeal lies"),
+            S("3. Facts in brief", "numbered paragraphs"),
+            S("4. Limitation", "date of the order, date of the certified copy, and why the appeal is within time"),
+            S("5. Grounds", "lettered grounds (A), (B) ..."),
+            S("6. Valuation and court fee", "as under the court-fee law of the State"),
+            S("PRAYER", "(a) allow the appeal and set aside / modify the order dated ...; (b) stay of the order pending the appeal")],
+        "notes": _E(["Only the orders listed in s. 37 are appealable, and no second appeal lies (s. 37(3)); an appeal to the "
+                     "Supreme Court is not barred.",
+                     "Limitation: commercial disputes of specified value, 60 days (Commercial Courts Act, s. 13(1A)); other "
+                     "cases, 90 days to the High Court and 30 days to any other court (Limitation Act, Art. 116). Delay is "
+                     "condoned only by way of exception (Government of Maharashtra v. Borse Brothers Engineers & "
+                     "Contractors, (2021) 6 SCC 460).",
+                     "An appeal against an order under s. 34 is heard within the same limits as s. 34: the award is not "
+                     "re-appreciated on merits."]),
+    },
+    "med_12a": {
+        "court": "DISTRICT", "group": "Mediation & Lok Adalat", "langs": EN, "plain": True, "party": _E("Applicant"),
+        "label": _E("Application for pre-institution mediation (Commercial Courts Act s. 12A)"),
+        "court_line": _E("BEFORE THE [TO BE FILLED: District Legal Services Authority / State Legal Services Authority / Taluk Legal Services Committee], [TO BE FILLED: place]"),
+        "title": _E(["APPLICATION FOR PRE-INSTITUTION MEDIATION AND SETTLEMENT UNDER SECTION 12A OF THE COMMERCIAL COURTS "
+                     "ACT, 2015 READ WITH THE COMMERCIAL COURTS (PRE-INSTITUTION MEDIATION AND SETTLEMENT) RULES, 2018",
+                     "Date: [TO BE FILLED]"]),
+        "sections": [
+            S("1. Applicant", "name, address, email, phone; authorised signatory for a company; counsel"),
+            S("2. Opposite party", "name, address, email, phone of each opposite party"),
+            S("3. Nature of the commercial dispute", "the clause of s. 2(1)(c) of the Commercial Courts Act"),
+            S("4. Specified value", "the amount claimed and how it is computed"),
+            S("5. Brief facts and relief claimed", "short numbered facts and what the applicant seeks"),
+            S("6. Other proceedings", "whether any proceeding on the dispute is pending anywhere"),
+            S("7. Declaration and signature", "that the particulars are true; signature of the applicant / authorised signatory; fee paid")],
+        "notes": _E(["A commercial suit that seeks no urgent interim relief cannot be filed until pre-institution mediation "
+                     "is exhausted (s. 12A(1)); a suit filed without it is liable to be rejected (Patil Automation Pvt. Ltd. "
+                     "v. Rakheja Engineers Pvt. Ltd., (2022) 10 SCC 1).",
+                     "Mediation is to be completed within three months of the application, extendable by two months with "
+                     "consent; the time spent is excluded from limitation (s. 12A(3)).",
+                     "A settlement is signed by the parties and the mediator and has the effect of an arbitral award on "
+                     "agreed terms (s. 12A(4), (5)). If the other side does not appear or no settlement is reached, the "
+                     "Authority issues a non-starter / failure report: file it with the plaint.",
+                     "Use the form and fee in the Rules as amended and the Authority's own format, if it has one."]),
+    },
+    "med_settlement": {
+        "court": "DISTRICT", "group": "Mediation & Lok Adalat", "langs": EN, "plain": True, "party": _E("Parties"),
+        "label": _E("Mediated settlement agreement (Mediation Act s. 19 / CPC s. 89)"),
+        "court_line": _E("MEDIATED SETTLEMENT AGREEMENT"),
+        "title": _E(["(Under [TO BE FILLED: section 19 of the Mediation Act, 2023 / section 12A of the Commercial Courts Act, "
+                     "2015 / court-referred mediation under section 89 of the Code of Civil Procedure, 1908])",
+                     "Mediation reference: [TO BE FILLED: case no. / application no. / mediation centre reference]",
+                     "Date and place: [TO BE FILLED]"]),
+        "sections": [
+            S("1. Parties", "full names, descriptions, addresses; authorised signatories with authority"),
+            S("2. Recitals", "the dispute, how it came to mediation, the mediator"),
+            S("3. Terms of settlement", "numbered, precise terms: amounts, dates, mode of payment, acts to be done, possession, documents"),
+            S("4. Default", "what follows if a party defaults on any term"),
+            S("5. Pending proceedings", "cases to be withdrawn or disposed of in terms of this agreement"),
+            S("6. Full and final settlement; confidentiality", "the disputes settled; confidentiality of the mediation (Mediation Act, s. 22)"),
+            S("7. Signatures", "signatures of the parties and their advocates; authentication by the mediator")],
+        "notes": _E(["Under the Mediation Act, 2023 the agreement is written, signed by the parties and authenticated by the "
+                     "mediator (s. 19(2), (3)); it is binding and enforceable as a decree under the CPC (s. 27).",
+                     "It can be challenged only for fraud, corruption, impersonation, or a dispute not fit for mediation "
+                     "(s. 28(2)), within 90 days of receiving a copy, plus 90 more days for sufficient cause (s. 28(3)).",
+                     "Court-referred mediation in a pending case: file the agreement before the court so that the case is "
+                     "disposed of in its terms (CPC s. 89, Order XXIII Rule 3).",
+                     "Disputes in the First Schedule of the Mediation Act are not fit for mediation (s. 6). Check which "
+                     "provisions of the Act are in force on the date."]),
+    },
+    "lok_adalat_20": {
+        "court": "DISTRICT", "courts": ["DISTRICT", "HC"], "group": "Mediation & Lok Adalat", "party": _P("Applicant", "प्रार्थी"),
+        "label": _P("Application to refer a case to the Lok Adalat (Legal Services Authorities Act s. 20)",
+                    "मामला लोक अदालत को संदर्भित करने हेतु प्रार्थना पत्र (विधिक सेवा प्राधिकरण अधिनियम धारा 20)"),
+        "court_line": _P("IN THE COURT OF [TO BE FILLED: name of the court], [TO BE FILLED: place]",
+                         "न्यायालय [भरें: न्यायालय का नाम], [भरें: स्थान]"),
+        "title": _P(["[TO BE FILLED: case type] No. ____ of ______", "[TO BE FILLED] ... Plaintiff / Petitioner", "Versus",
+                     "[TO BE FILLED] ... Defendant / Respondent",
+                     "APPLICATION UNDER SECTION 20(1)(i)(b) OF THE LEGAL SERVICES AUTHORITIES ACT, 1987 FOR REFERRING THE "
+                     "CASE TO THE LOK ADALAT"],
+                    ["[भरें: वाद का प्रकार] संख्या ____ वर्ष ______", "[भरें] ... वादी / याची", "बनाम", "[भरें] ... प्रतिवादी / प्रत्यर्थी",
+                     "विधिक सेवा प्राधिकरण अधिनियम, 1987 की धारा 20(1)(i)(ख) के अंतर्गत मामला लोक अदालत को संदर्भित करने हेतु प्रार्थना पत्र"]),
+        "sections": [
+            ("1. The case and its stage", "what the case is about and the stage it has reached",
+             "1. मामला एवं उसकी स्थिति", "मामला किस बारे में है और किस चरण पर है"),
+            ("2. Chances of settlement", "talks or offers so far; for a criminal case, that the offence is compoundable",
+             "2. समझौते की संभावना", "अब तक की बातचीत या प्रस्ताव; आपराधिक मामले में, कि अपराध शमनीय है"),
+            ("3. Consent or hearing of the other side", "whether the other side agrees (s. 20(1)(i)(a)); if not, that it be heard (proviso)",
+             "3. विपक्ष की सहमति या सुनवाई", "क्या विपक्ष सहमत है (धारा 20(1)(i)(क)); यदि नहीं, तो उसे सुना जाए (परंतुक)"),
+            ("PRAYER", "(a) refer the case to the next Lok Adalat for settlement; (b) ...",
+             "प्रार्थना", "(क) मामला समझौते हेतु आगामी लोक अदालत को संदर्भित किया जाए; (ख) ...")],
+        "notes": _P(["The court refers the case on one party's application if it is prima facie satisfied that there are "
+                     "chances of settlement, after giving the other side a hearing (s. 20(1)(i)(b) and proviso).",
+                     "A Lok Adalat has no jurisdiction over an offence that is not compoundable (s. 19(5)).",
+                     "The Lok Adalat's award is deemed a decree of a civil court, is final, and no appeal lies; the court "
+                     "fee paid is refunded when a referred case is settled (s. 21).",
+                     "If no settlement is reached, the record returns to the court and the case goes on from the stage it "
+                     "had reached (s. 20(5), (7))."],
+                    ["एक पक्ष के प्रार्थना पत्र पर न्यायालय, समझौते की प्रथम दृष्टया संभावना होने पर और विपक्ष को सुनकर, मामला संदर्भित करता है (धारा 20(1)(i)(ख) एवं परंतुक)।",
+                     "अशमनीय अपराध के मामले में लोक अदालत को अधिकारिता नहीं है (धारा 19(5))।",
+                     "लोक अदालत का अधिनिर्णय सिविल न्यायालय की डिक्री माना जाता है, अंतिम है, उसकी अपील नहीं होती; संदर्भित मामले में समझौता होने पर न्याय शुल्क वापस होता है (धारा 21)।",
+                     "समझौता न होने पर अभिलेख न्यायालय को लौटता है और मामला उसी चरण से आगे चलता है (धारा 20(5), (7))।"]),
+    },
+    "pla_22c": {
+        "court": "DISTRICT", "group": "Mediation & Lok Adalat", "tribunal": "Permanent Lok Adalat", "forum": "tribunal",
+        "forum_word": "Permanent Lok Adalat", "forum_word_hi": "माननीय स्थायी लोक अदालत",
+        "party": _P("Applicant", "प्रार्थी"), "verification": _P("application", "प्रार्थना पत्र"),
+        "label": _P("Application to the Permanent Lok Adalat, public utility services (LSA Act s. 22C)",
+                    "स्थायी लोक अदालत (जनोपयोगी सेवाएँ) में प्रार्थना पत्र (विधिक सेवा प्राधिकरण अधिनियम धारा 22ग)"),
+        "court_line": _P("BEFORE THE PERMANENT LOK ADALAT (PUBLIC UTILITY SERVICES), [TO BE FILLED: place]",
+                         "समक्ष स्थायी लोक अदालत (जनोपयोगी सेवाएँ), [भरें: स्थान]"),
+        "title": _P(["Application No. ____ of ______", "[TO BE FILLED: name, address] ... Applicant", "Versus",
+                     "[TO BE FILLED: the service provider, e.g. electricity / water / telephone / transport / insurance / hospital, with address] ... Opposite Party",
+                     "APPLICATION UNDER SECTION 22C(1) OF THE LEGAL SERVICES AUTHORITIES ACT, 1987"],
+                    ["प्रार्थना पत्र संख्या ____ वर्ष ______", "[भरें: नाम, पता] ... प्रार्थी", "बनाम",
+                     "[भरें: सेवा प्रदाता, जैसे बिजली / पानी / टेलीफोन / परिवहन / बीमा / अस्पताल, पते सहित] ... विपक्षी",
+                     "विधिक सेवा प्राधिकरण अधिनियम, 1987 की धारा 22ग(1) के अंतर्गत प्रार्थना पत्र"]),
+        "sections": [
+            ("1. The public utility service", "which service under s. 22A(b) (transport, postal / telephone, power / water, sanitation, hospital, insurance, or a notified service)",
+             "1. जनोपयोगी सेवा", "धारा 22क(ख) की कौन सी सेवा (परिवहन, डाक / टेलीफोन, बिजली / पानी, स्वच्छता, अस्पताल, बीमा, या अधिसूचित सेवा)"),
+            ("2. Facts and nature of the dispute", "numbered, dated facts",
+             "2. तथ्य एवं विवाद की प्रकृति", "क्रमांकित, तिथिवार तथ्य"),
+            ("3. Points at issue", "the questions to be decided",
+             "3. विवादित बिंदु", "निर्णय हेतु प्रश्न"),
+            ("4. Value of the dispute", "the amount involved, within the pecuniary limit",
+             "4. विवाद का मूल्य", "राशि, आर्थिक सीमा के भीतर"),
+            ("5. No proceeding in any court", "that the dispute has not been brought before any court (s. 22C(1), (2))",
+             "5. किसी न्यायालय में कार्यवाही नहीं", "कि विवाद किसी न्यायालय के समक्ष नहीं लाया गया है (धारा 22ग(1), (2))"),
+            ("6. Documents", "bills, receipts, complaints made, replies",
+             "6. दस्तावेज़", "बिल, रसीदें, की गई शिकायतें, उत्तर"),
+            ("PRAYER", "(a) direct the opposite party to ...; (b) compensation of Rs ____; (c) costs",
+             "प्रार्थना", "(क) विपक्षी को निर्देशित किया जाए कि ...; (ख) रु. ____ प्रतिकर; (ग) वाद व्यय")],
+        "notes": _P(["Only for public utility services under s. 22A(b) or notified, and only before the dispute is taken to "
+                     "a court; not for an offence that is not compoundable (s. 22C(1)).",
+                     "Pecuniary limit: Rs 10 lakh in the Act, which the Central Government may raise by notification "
+                     "(s. 22C(1)); it was raised to Rs 1 crore in 2015: check the current notified limit.",
+                     "After the application, no party may go to a court on the same dispute (s. 22C(2)).",
+                     "The Permanent Lok Adalat first tries conciliation, and decides on merits if that fails (s. 22C(8)). "
+                     "Its award is final, deemed a decree of a civil court, and cannot be questioned in any suit or "
+                     "execution (s. 22E); the remedy against it is a writ petition."],
+                    ["केवल धारा 22क(ख) की या अधिसूचित जनोपयोगी सेवाओं हेतु, और विवाद न्यायालय में जाने से पहले; अशमनीय अपराध हेतु नहीं (धारा 22ग(1))।",
+                     "आर्थिक सीमा: अधिनियम में रु. 10 लाख, जिसे केंद्र सरकार अधिसूचना से बढ़ा सकती है (धारा 22ग(1)); 2015 में इसे रु. 1 करोड़ किया गया: वर्तमान अधिसूचित सीमा जाँच लें।",
+                     "प्रार्थना पत्र के बाद कोई पक्ष उसी विवाद पर न्यायालय नहीं जा सकता (धारा 22ग(2))।",
+                     "स्थायी लोक अदालत पहले सुलह का प्रयास करती है, विफल होने पर गुण-दोष पर निर्णय करती है (धारा 22ग(8))। उसका अधिनिर्णय अंतिम है, सिविल न्यायालय की डिक्री माना जाता है, किसी वाद या निष्पादन में प्रश्नगत नहीं हो सकता (धारा 22ङ); इसके विरुद्ध उपचार रिट याचिका है।"]),
+    },
+}
+
+EXTRA_FORMATS: dict[str, dict] = {**SC_FORMATS, **COMMERCIAL_FORMATS, **DISTRICT_FORMATS, **TRIBUNAL_FORMATS, **HC_FORMATS, **ADR_FORMATS}
+
+EXTRA_GROUP_HI = {"Supreme Court": "सर्वोच्च न्यायालय", "Commercial": "वाणिज्यिक", "Arbitration": "माध्यस्थम्", "Mediation & Lok Adalat": "मध्यस्थता एवं लोक अदालत",
                   "Tribunals": "अधिकरण एवं आयोग", "Affidavits": "शपथ पत्र", "Filing papers (High Court)": "दाखिला पत्र (उच्च न्यायालय)"}
 
 # ---------------------------------------------------------------- each High Court's name for the case type
