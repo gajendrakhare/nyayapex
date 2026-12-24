@@ -291,6 +291,12 @@ _CENTRAL_ROWS = [
      r"Forest \(Conservation\) Act|Van \(Sanrakshan Evam Samvardhan\) Adhiniyam"),
     ("IFOA", "regulatory", "The Indian Forest Act, 1927", "Act 16 of 1927", "Indian Forest Act", r"Indian Forest Act"),
     ("NGTA", "regulatory", "The National Green Tribunal Act, 2010", "Act 19 of 2010", "NGT Act", r"National Green Tribunal Act|NGT Act"),
+    # tribunals
+    ("ATA", "constitution", "The Administrative Tribunals Act, 1985", "Act 13 of 1985", "AT Act", r"Administrative Tribunals Act"),
+    ("AFTA", "constitution", "The Armed Forces Tribunal Act, 2007", "Act 55 of 2007", "AFT Act", r"Armed Forces Tribunal Act"),
+    ("RCTA", "civil", "The Railway Claims Tribunal Act, 1987", "Act 54 of 1987", "RCT Act", r"Railway Claims Tribunal Act"),
+    ("TRAIA", "tech", "The Telecom Regulatory Authority of India Act, 1997", "Act 24 of 1997", "TRAI Act",
+     r"Telecom Regulatory Authority of India Act|TRAI Act"),
     ("PLIA", "regulatory", "The Public Liability Insurance Act, 1991", "Act 6 of 1991", "Public Liability Insurance Act", None),
     ("ECNA", "regulatory", "The Energy Conservation Act, 2001", "Act 52 of 2001", "Energy Conservation Act", None),
     ("CAFA", "regulatory", "The Compensatory Afforestation Fund Act, 2016", "Act 38 of 2016", "CAF Act", None),
