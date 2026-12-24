@@ -292,6 +292,40 @@ PERIODS: dict[str, dict] = {
               "The date of the accident.", copy=False, condone=VERIFY,
               condone_text="s. 166(3) (inserted in 2019) has no proviso for condonation; check the current view of the "
                            "High Court and Supreme Court before relying on a late petition."),
+    "aft_oa": P(TRI, "Original application to the Armed Forces Tribunal (service matter)", 6, "months",
+                "Armed Forces Tribunal Act, 2007, s. 22(1)", "The date of the final order (where a representation was not "
+                "decided within six months: the end of those six months, s. 22(1)(b)).", copy=False, condone="act",
+                condone_text="Later application on sufficient cause (s. 22(2))."),
+    "aft_leave": P(TRI, "Application to the AFT for leave to appeal to the Supreme Court", 30, "days",
+                   "Armed Forces Tribunal Act, 2007, s. 31(2)", "The date of the Tribunal's decision.", condone=VERIFY,
+                   condone_text="s. 32 of the Act deals with condonation: read it before relying on a late application.",
+                   note="If the Tribunal refuses leave, apply to the Supreme Court for leave within 30 days of the refusal "
+                        "(s. 31(2))."),
+    "aft_sc": P(TRI, "Appeal from the AFT to the Supreme Court (with leave)", 90, "days",
+                "Armed Forces Tribunal Act, 2007, s. 30(1)", "The date of the Tribunal's decision or order.", condone=VERIFY,
+                condone_text="s. 32 of the Act deals with condonation: read it before relying on a late appeal.",
+                note="Contempt orders: appeal as of right within 60 days (s. 30(2))."),
+    "tdsat_appeal": P(TRI, "Appeal to the TDSAT against a TRAI direction, decision or order", 30, "days",
+                      "Telecom Regulatory Authority of India Act, 1997, s. 14A(3)", "The date a copy of the direction or "
+                      "order is received.", condone="act", condone_text="Later appeal on sufficient cause (s. 14A(3) proviso)."),
+    "tdsat_sc": P(TRI, "Appeal from the TDSAT to the Supreme Court", 90, "days",
+                  "Telecom Regulatory Authority of India Act, 1997, s. 18(3)", "The date of the TDSAT's decision or order.",
+                  condone="act", condone_text="Later appeal on sufficient cause (s. 18(3) proviso)."),
+    "rct_accident": P(TRI, "Railway accident / untoward incident claim (Railway Claims Tribunal)", 1, "years",
+                      "Railway Claims Tribunal Act, 1987, s. 17(1)(b)", "The date of the accident or untoward incident.",
+                      copy=False, condone="act", condone_text="Later application on sufficient cause (s. 17(2))."),
+    "rct_goods": P(TRI, "Railway claim for loss or damage of goods (Railway Claims Tribunal)", 3, "years",
+                   "Railway Claims Tribunal Act, 1987, s. 17(1)(a)", "The date the goods were entrusted to the railway.",
+                   copy=False, condone="act", condone_text="Later application on sufficient cause (s. 17(2)).",
+                   note="File only after three months from intimating the claim under s. 78B of the Railways Act "
+                        "(s. 17(1) proviso)."),
+    "rct_refund": P(TRI, "Railway claim for refund of fare or freight (Railway Claims Tribunal)", 3, "years",
+                    "Railway Claims Tribunal Act, 1987, s. 17(1)(c)", "The date the fare or freight was paid.",
+                    copy=False, condone="act", condone_text="Later application on sufficient cause (s. 17(2))."),
+    "rct_hc_appeal": P(TRI, "Appeal from the Railway Claims Tribunal to the High Court", 90, "days",
+                       "Railway Claims Tribunal Act, 1987, s. 23(3)", "The date of the order appealed against.",
+                       condone=VERIFY, condone_text="s. 23 has no condonation proviso: whether Sec. 5 of the Limitation "
+                       "Act applies (Sec. 29(2)) is to be checked before relying on a late appeal."),
     "election_petition": P(TRI, "Election petition (Parliament / State Legislature)", 45, "days",
                            "Representation of the People Act, 1951, s. 81(1)", "The date of election of the returned "
                            "candidate.", copy=False, condone=NONE,

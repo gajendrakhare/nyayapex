@@ -849,13 +849,118 @@ HC_FORMATS = {
 }
 
 # which tribunal each format is filed before: the drafting page asks for the tribunal first, then lists only its formats
+# AFT, TDSAT and the Railway Claims Tribunal (provisions as in the library texts of the AFT Act, 2007, the TRAI Act, 1997
+# and the Railway Claims Tribunal Act, 1987)
+TRIBUNAL_FORMATS.update({
+    "aft_oa": _T(
+        "BEFORE THE ARMED FORCES TRIBUNAL, [TO BE FILLED: PRINCIPAL / REGIONAL] BENCH, AT [TO BE FILLED]",
+        ["Original Application No. ____ of ______",
+         "[TO BE FILLED: service number, rank, name, unit / last unit, address] ... Applicant", "Versus",
+         "Union of India through the Secretary, Ministry of Defence, and others ... Respondent(s)",
+         "APPLICATION UNDER SECTION 14 OF THE ARMED FORCES TRIBUNAL ACT, 2007"],
+        "Original application in a service matter (AFT Act s. 14)",
+        [S("1. Particulars of the applicant", "service number, rank, name, arm / service, date of enrolment / commission, present status"),
+         S("2. Particulars of the order against which the application is made", "order number, date, authority, subject"),
+         S("3. Jurisdiction of the Tribunal", "a service matter under the Act, within this Bench's territorial jurisdiction"),
+         S("4. Limitation", "within six months of the final order (s. 22(1)(a)), or of the end of six months after an unanswered representation (s. 22(1)(b)); or the delay explained (s. 22(2))"),
+         S("5. Facts of the case", "numbered paragraphs"),
+         S("6. Grounds for relief with legal provisions", "lettered grounds with the regulations, rules and policy letters relied on"),
+         S("7. Remedies exhausted", "the statutory complaint / representation made and its result (s. 21)"),
+         S("8. Matter not previously filed or pending", "declaration that it is not pending before any court or tribunal"),
+         S("9. Reliefs sought", "the main reliefs"),
+         S("10. Interim order, if any, prayed for", "with reasons (s. 26)")],
+        ["Remedies under the service rules must ordinarily be exhausted first (s. 21).",
+         "Limitation: six months from the final order, or from the end of six months after a representation that was "
+         "not decided (s. 22(1)); the Tribunal may admit a later application for sufficient cause (s. 22(2)).",
+         "Appeal to the Supreme Court lies only with leave (s. 31): apply to the Tribunal for leave within 30 days of the "
+         "decision; the appeal itself within 90 days (s. 30(1)). No appeal from an interlocutory order.",
+         "Follow the form, fee and paper book of the AFT (Procedure) Rules, 2008 and the Bench's practice."],
+        prayer_formula=False),
+    "aft_appeal_15": _T(
+        "BEFORE THE ARMED FORCES TRIBUNAL, [TO BE FILLED: PRINCIPAL / REGIONAL] BENCH, AT [TO BE FILLED]",
+        ["Original Application (Appeal) No. ____ of ______ (as the Bench numbers it)",
+         "[TO BE FILLED: service number, rank, name, unit] ... Appellant", "Versus",
+         "Union of India through the Secretary, Ministry of Defence, and others ... Respondent(s)",
+         "APPEAL UNDER SECTION 15 OF THE ARMED FORCES TRIBUNAL ACT, 2007 AGAINST THE FINDING AND SENTENCE OF THE "
+         "[TO BE FILLED: General / District / Summary General / Summary] COURT MARTIAL"],
+        "Appeal against a court martial (AFT Act s. 15)",
+        [S("1. The court martial", "kind of court martial, convening order, charges, date of finding and sentence, confirmation and promulgation"),
+         S("2. Custody", "whether the appellant is in military or civil custody, and since when"),
+         S("3. Facts", "numbered paragraphs: the incident, the investigation, the trial"),
+         S("4. Grounds", "lettered grounds under s. 15(4): finding not legally sustainable, wrong decision on a question of law, material irregularity in the trial causing miscarriage of justice"),
+         S("5. Bail / suspension of sentence", "grounds for bail under s. 15(3), if sought"),
+         S("PRAYER", "(a) set aside the finding and sentence dated ...; (b) in the alternative, substitute a finding / reduce the sentence (s. 15(6)); (c) bail pending the appeal")],
+        ["Appeal against an order, decision, finding or sentence of a court martial lies to the Tribunal in the form and "
+         "within the time prescribed (s. 15(2)): check the AFT (Procedure) Rules, 2008 for the period.",
+         "Bail: the Tribunal may release an accused in military custody, but not where there are reasonable grounds to "
+         "believe him guilty of an offence punishable with death or imprisonment for life (s. 15(3)).",
+         "The Tribunal may substitute a finding, reduce or remit the sentence, or order a re-trial (ss. 15(6), 16)."],
+        party="Appellant"),
+    "tdsat_appeal": _T(
+        "BEFORE THE TELECOM DISPUTES SETTLEMENT AND APPELLATE TRIBUNAL, NEW DELHI",
+        ["Appeal No. ____ of ______", "[TO BE FILLED] ... Appellant", "Versus",
+         "Telecom Regulatory Authority of India and others ... Respondent(s)",
+         "APPEAL UNDER SECTION 14A(2) OF THE TELECOM REGULATORY AUTHORITY OF INDIA ACT, 1997 AGAINST THE "
+         "[TO BE FILLED: direction / decision / order] DATED [TO BE FILLED]"],
+        "Appeal against a TRAI direction, decision or order (TRAI Act s. 14A(2))",
+        [S("1. The impugned direction / order", "number, date, what it requires; date a copy was received"),
+         S("2. Limitation", "within 30 days of receiving a copy (s. 14A(3)), or the delay explained"),
+         S("3. Facts", "numbered paragraphs: the licence, the consultation, the direction"),
+         S("4. Grounds", "lettered grounds: jurisdiction of TRAI, the licence terms, the TRAI Act and regulations, natural justice"),
+         S("5. Interim relief", "stay of the direction pending the appeal, with reasons"),
+         S("PRAYER", "(a) set aside the direction / order dated ...; (b) stay pending the appeal")],
+        ["Limitation: 30 days from receipt of a copy; a later appeal may be entertained for sufficient cause (s. 14A(3)).",
+         "The Tribunal is to try to dispose of the appeal within 90 days (s. 14A(6)).",
+         "Appeal to the Supreme Court within 90 days, on the grounds in s. 100 CPC; none from an interlocutory or consent "
+         "order (s. 18)."],
+        party="Appellant"),
+    "tdsat_petition": _T(
+        "BEFORE THE TELECOM DISPUTES SETTLEMENT AND APPELLATE TRIBUNAL, NEW DELHI",
+        ["Petition No. ____ of ______", "[TO BE FILLED] ... Petitioner", "Versus", "[TO BE FILLED] ... Respondent(s)",
+         "PETITION UNDER SECTION 14A(1) READ WITH SECTION 14(a) OF THE TELECOM REGULATORY AUTHORITY OF INDIA ACT, 1997"],
+        "Dispute petition: licensor, licensee, service providers, group of consumers (TRAI Act s. 14A(1))",
+        [S("1. The parties and their status", "licensor / licensee / service provider / group of consumers (s. 14(a)(i)-(iii))"),
+         S("2. The dispute is within s. 14(a)", "and is not an individual consumer complaint or a dispute under s. 7B of the Telegraph Act (s. 14(a) proviso)"),
+         S("3. Facts", "numbered paragraphs: the licence or agreement, the dispute, notices"),
+         S("4. Cause of action and limitation", "when the dispute arose and why the petition is in time"),
+         S("5. Grounds", "lettered grounds"),
+         S("PRAYER", "(a) ...; (b) interim relief ...")],
+        ["Disputes between a licensor and licensee, between service providers, or between a service provider and a group "
+         "of consumers lie to the TDSAT (s. 14(a)); an individual consumer's complaint goes to the Consumer Commission.",
+         "The Tribunal is to try to dispose of the petition within 90 days (s. 14A(6)); appeal to the Supreme Court "
+         "within 90 days (s. 18).",
+         "Form, fee and paper book: follow the TDSAT procedure regulations and the Registry's practice."],
+        party="Petitioner"),
+    "rct_claim": _T(
+        "BEFORE THE RAILWAY CLAIMS TRIBUNAL, [TO BE FILLED] BENCH, AT [TO BE FILLED]",
+        ["Claim Application No. ____ of ______", "[TO BE FILLED: name, age, address; for a death claim, each dependant] ... Applicant(s)",
+         "Versus", "Union of India through the General Manager, [TO BE FILLED] Railway ... Respondent",
+         "APPLICATION UNDER SECTION 16 OF THE RAILWAY CLAIMS TRIBUNAL ACT, 1987"],
+        "Claim application to the Railway Claims Tribunal (RCT Act s. 16)",
+        [S("1. Nature of the claim", "untoward incident / accident (Railways Act s. 124A or s. 124), loss or damage to goods, or refund of fare or freight (s. 13)"),
+         S("2. Particulars", "for an accident: date, train, station or section, ticket / journey details, injuries or death; for goods: consignment, railway receipt, date of booking"),
+         S("3. Applicant's right to claim", "the injured passenger, or the dependants in a death claim"),
+         S("4. Limitation", "within one year of the accident; three years for goods or refund (s. 17(1)); or the delay explained (s. 17(2))"),
+         S("5. Notice of claim (goods)", "the claim intimated under s. 78B of the Railways Act and three months elapsed (s. 17(1) proviso)"),
+         S("6. Compensation claimed", "the amount and its basis"),
+         S("PRAYER", "(a) award compensation of Rs ____ with interest; (b) costs")],
+        ["Limitation: one year from the accident or untoward incident, three years for goods (from entrustment) and for "
+         "refunds (from payment); a later application on sufficient cause (s. 17).",
+         "A goods claim may be filed only three months after the claim is intimated under s. 78B of the Railways Act "
+         "(s. 17(1) proviso).",
+         "No fee for a claim for compensation for an accident or untoward incident (s. 16(2) proviso).",
+         "Appeal to the High Court within 90 days of the order; none from a consent order (s. 23)."]),
+})
+
 TRIBUNAL_OF = {"consumer_complaint": "Consumer Commission", "consumer_appeal_41": "Consumer Commission",
                "consumer_appeal_51": "Consumer Commission", "ibc_7": "NCLT", "ibc_9": "NCLT", "nclt_241": "NCLT",
                "nclat_ibc_61": "NCLAT", "nclat_421": "NCLAT", "drt_oa": "DRT", "sarfaesi_17": "DRT", "drat_20": "DRAT",
                "drat_sarfaesi_18": "DRAT", "cat_oa": "CAT", "rera_complaint": "RERA", "reat_44": "RERA Appellate Tribunal",
                "ngt_application": "NGT", "ngt_appeal_16": "NGT", "itat_appeal": "ITAT", "cestat_customs": "CESTAT",
                "gstat_112": "GST Appellate Tribunal", "sat_15t": "SAT", "aptel_111": "APTEL",
-               "mact_166": "Motor Accident Claims Tribunal", "irc_53_6": "Industrial Tribunal"}
+               "mact_166": "Motor Accident Claims Tribunal", "irc_53_6": "Industrial Tribunal",
+               "aft_oa": "AFT", "aft_appeal_15": "AFT", "tdsat_appeal": "TDSAT", "tdsat_petition": "TDSAT",
+               "rct_claim": "Railway Claims Tribunal"}
 for _k, _t in TRIBUNAL_OF.items():
     TRIBUNAL_FORMATS[_k]["tribunal"] = _t
 
