@@ -1,6 +1,9 @@
-"""Import NCLT orders into the shared library from the Insolvency and Bankruptcy Board of India's list of NCLT orders.
+"""Import NCLT (or NCLAT) orders into the shared library from the Insolvency and Bankruptcy Board of India's lists.
 
-    python -m app.import_nclt_ibbi [--from 2017-01-01] [--to 2026-12-31] [--max 40000] [--db-limit-gb 34] [--embed] [--dry-run]
+    python -m app.import_nclt_ibbi [--kind nclt|nclat] [--from 2017-01-01] [--to 2026-12-31] [--max 40000] [--db-limit-gb 34] [--embed] [--dry-run]
+
+--kind nclat reads IBBI's list of NCLAT orders under the IBC (ibbi.gov.in/orders/nclat, 2017 onwards); an order already in
+the library from nclat.nic.in (same date and case number) is not added again.
 
 NCLT's own order search (nclt.gov.in) sits behind a CAPTCHA, which is not bypassed. IBBI publishes the NCLT's orders
 under the Insolvency and Bankruptcy Code at ibbi.gov.in/orders/nclt (public list, PDFs under /uploads/, which its
@@ -27,12 +30,17 @@ from .models import Document
 from .services import corpus, tribunal
 
 SITE = "https://ibbi.gov.in"
-LIST = f"{SITE}/en/orders/nclt"
 UA = "NyayApex-research/1.0 (+https://nyayapex.ai)"
 PAUSE_S = 2.0
 SOURCE = "ibbi.gov.in"
-ATTRIBUTION = ("Order of the National Company Law Tribunal, as published by the Insolvency and Bankruptcy Board of India "
-               "(ibbi.gov.in/orders/nclt), reproduced under IBBI's copyright policy.")
+KINDS = {
+    "nclt": {"forum": "NCLT", "list": f"{SITE}/en/orders/nclt", "key": "ibbi-nclt:", "source_name": "Insolvency and Bankruptcy Board of India (NCLT orders)",
+             "attribution": "Order of the National Company Law Tribunal, as published by the Insolvency and Bankruptcy Board of India "
+                            "(ibbi.gov.in/orders/nclt), reproduced under IBBI's copyright policy."},
+    "nclat": {"forum": "NCLAT", "list": f"{SITE}/en/orders/nclat", "key": "ibbi-nclat:", "source_name": "Insolvency and Bankruptcy Board of India (NCLAT orders)",
+              "attribution": "Order of the National Company Law Appellate Tribunal, as published by the Insolvency and Bankruptcy Board "
+                             "of India (ibbi.gov.in/orders/nclat), reproduced under IBBI's copyright policy."},
+}
 
 # bench code in NCLT case numbers ("CP (IB) No. 1373/MB/2025") -> bench (names as in tribunal.FORUMS["NCLT"]["benches"])
 BENCH_CODES = {"PB": "Principal Bench, New Delhi", "ND": "New Delhi", "AHM": "Ahmedabad", "ALD": "Allahabad", "AMR": "Amaravati",
@@ -49,8 +57,8 @@ def _plain(s: str) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s)).split())
 
 
-def list_page(c: httpx.Client, page: int) -> list[dict]:
-    r = c.get(LIST, params={"page": page})
+def list_page(c: httpx.Client, url: str, page: int) -> list[dict]:
+    r = c.get(url, params={"page": page})
     r.raise_for_status()
     out = []
     for row in re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, re.S)[1:]:
@@ -69,8 +77,8 @@ def list_page(c: httpx.Client, page: int) -> list[dict]:
     return out
 
 
-def last_page(c: httpx.Client) -> int:
-    r = c.get(LIST)
+def last_page(c: httpx.Client, url: str) -> int:
+    r = c.get(url)
     r.raise_for_status()
     return max(map(int, re.findall(r"[?&]page=(\d+)", r.text)), default=1)
 
@@ -100,12 +108,34 @@ def bench_of(case_no: str | None, head: str) -> str | None:
     return None
 
 
+def nclat_bench(case_no: str | None, head: str) -> str:
+    return "Chennai Bench" if re.search(r"\(CH\)|CHENNAI", f"{case_no or ''} {head[:2000]}", re.I) else "Principal Bench, New Delhi"
+
+
+def _case_key(case_no: str | None) -> str | None:
+    """'Company Appeal (AT) (Insolvency) No. 1234 of 2023' -> '1234/2023', to match the same appeal written differently."""
+    m = re.search(r"(\d{1,5})\s*(?:of|/|-)\s*((?:19|20)\d{2})", case_no or "")
+    return f"{int(m.group(1))}/{m.group(2)}" if m else None
+
+
+def already_in_library(db, forum: str, decided: date, case_no: str | None) -> bool:
+    """An NCLAT order imported earlier from nclat.nic.in: same date and the same appeal number."""
+    k = _case_key(case_no)
+    if forum != "NCLAT" or not k:
+        return False
+    rows = db.query(Document.meta).filter(Document.kind == "judgment", Document.workspace_id.is_(None),
+                                          Document.meta["forum"].as_string() == forum,
+                                          Document.meta["decision_date"].as_string() == f"{decided:%Y-%m-%d}").all()
+    return any(k in {_case_key(m.get("case_no")), *map(_case_key, m.get("other_case_nos") or [])} for (m,) in rows if m)
+
+
 def db_gb(db) -> float:
     return db.execute(text("SELECT pg_database_size(current_database())")).scalar() / 1024 ** 3
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--kind", default="nclt", choices=list(KINDS))
     ap.add_argument("--from", dest="d1", default="2016-12-01")
     ap.add_argument("--to", dest="d2", default=date.today().isoformat())
     ap.add_argument("--start-page", type=int, default=1, help="resume from this list page (1 = newest)")
@@ -116,16 +146,17 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     d1, d2 = date.fromisoformat(a.d1), date.fromisoformat(a.d2)
+    K = KINDS[a.kind]
     from .services.extract import extract_pdf_bytes
 
     db = SessionLocal()
     c = httpx.Client(headers={"User-Agent": UA}, timeout=120, follow_redirects=True)
     added = skipped = scanned = short = failed = 0
     try:
-        pages = last_page(c)
-        print(f"IBBI lists {pages} pages of NCLT orders; reading from page {a.start_page}", flush=True)
+        pages = last_page(c, K["list"])
+        print(f"IBBI lists {pages} pages of {K['forum']} orders; reading from page {a.start_page}", flush=True)
         for page in range(a.start_page, pages + 1):
-            items = list_page(c, page)
+            items = list_page(c, K["list"], page)
             time.sleep(PAUSE_S)
             if items and items[0]["date"] < d1:
                 print(f"page {page}: orders before {d1}; done", flush=True)
@@ -133,8 +164,9 @@ def main() -> None:
             for it in items:
                 if not d1 <= it["date"] <= d2:
                     continue
-                key = "ibbi-nclt:" + it["url"].rsplit("/", 1)[-1].removesuffix(".pdf")
-                if db.query(Document.id).filter(Document.source_key == key).first():
+                key = K["key"] + it["url"].rsplit("/", 1)[-1].removesuffix(".pdf")
+                if db.query(Document.id).filter(Document.source_key == key).first() or already_in_library(
+                        db, K["forum"], it["date"], case_no_from_title(it["title"])):
                     skipped += 1
                     continue
                 if added >= a.max:
@@ -163,11 +195,14 @@ def main() -> None:
                     continue
                 head = "\n".join(p.text for p in pages_[:3])
                 case_no = case_no_from_title(it["title"])
-                meta = tribunal.meta_from_text(head, "NCLT", bench_of(case_no, head) or "")
+                bench = nclat_bench(case_no, head) if K["forum"] == "NCLAT" else bench_of(case_no, head) or ""
+                meta = tribunal.meta_from_text(head, K["forum"], bench)
+                if already_in_library(db, K["forum"], it["date"], meta.get("case_no")):
+                    skipped += 1
+                    continue
                 meta.update(title=party_from_title(it["title"]), case_no=meta.get("case_no") or case_no,
                             decision_date=f"{it['date']:%Y-%m-%d}", order_type=it["category"], source=SOURCE, stored=False,
-                            source_url=it["url"], source_name="Insolvency and Bankruptcy Board of India (NCLT orders)",
-                            attribution=ATTRIBUTION, imported_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                            source_url=it["url"], source_name=K["source_name"], attribution=K["attribution"], imported_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
                 if case_no and case_no != meta["case_no"]:
                     meta["other_case_nos"] = list(dict.fromkeys([case_no, *(meta.get("other_case_nos") or [])]))[:20]
                 if a.dry_run:
