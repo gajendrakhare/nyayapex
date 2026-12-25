@@ -1,9 +1,13 @@
-"""Import NCLT (or NCLAT) orders into the shared library from the Insolvency and Bankruptcy Board of India's lists.
+"""Import NCLT, NCLAT or Supreme Court IBC orders into the shared library from the Insolvency and Bankruptcy Board of India's lists.
 
-    python -m app.import_nclt_ibbi [--kind nclt|nclat] [--from 2017-01-01] [--to 2026-12-31] [--max 40000] [--db-limit-gb 34] [--embed] [--dry-run]
+    python -m app.import_nclt_ibbi [--kind nclt|nclat|sc] [--from 2017-01-01] [--to 2026-12-31] [--max 40000] [--db-limit-gb 34] [--embed] [--dry-run]
 
 --kind nclat reads IBBI's list of NCLAT orders under the IBC (ibbi.gov.in/orders/nclat, 2017 onwards); an order already in
 the library from nclat.nic.in (same date and case number) is not added again.
+
+--kind sc reads IBBI's list of Supreme Court orders and judgments under the IBC (ibbi.gov.in/orders/supreme-court). They
+are stored like the other Supreme Court judgments (no "forum", which means the Supreme Court). A judgment already in the
+library is not added again: same neutral citation ("2026 INSC 123") or, failing that, same date and the same first party.
 
 NCLT's own order search (nclt.gov.in) sits behind a CAPTCHA, which is not bypassed. IBBI publishes the NCLT's orders
 under the Insolvency and Bankruptcy Code at ibbi.gov.in/orders/nclt (public list, PDFs under /uploads/, which its
@@ -37,6 +41,9 @@ KINDS = {
     "nclt": {"forum": "NCLT", "list": f"{SITE}/en/orders/nclt", "key": "ibbi-nclt:", "source_name": "Insolvency and Bankruptcy Board of India (NCLT orders)",
              "attribution": "Order of the National Company Law Tribunal, as published by the Insolvency and Bankruptcy Board of India "
                             "(ibbi.gov.in/orders/nclt), reproduced under IBBI's copyright policy."},
+    "sc": {"forum": "SC", "list": f"{SITE}/en/orders/supreme-court", "key": "ibbi-sc:", "source_name": "Insolvency and Bankruptcy Board of India (Supreme Court orders)",
+           "attribution": "Order or judgment of the Supreme Court of India, as published by the Insolvency and Bankruptcy Board "
+                          "of India (ibbi.gov.in/orders/supreme-court), reproduced under IBBI's copyright policy."},
     "nclat": {"forum": "NCLAT", "list": f"{SITE}/en/orders/nclat", "key": "ibbi-nclat:", "source_name": "Insolvency and Bankruptcy Board of India (NCLAT orders)",
               "attribution": "Order of the National Company Law Appellate Tribunal, as published by the Insolvency and Bankruptcy Board "
                              "of India (ibbi.gov.in/orders/nclat), reproduced under IBBI's copyright policy."},
@@ -129,6 +136,31 @@ def already_in_library(db, forum: str, decided: date, case_no: str | None) -> bo
     return any(k in {_case_key(m.get("case_no")), *map(_case_key, m.get("other_case_nos") or [])} for (m,) in rows if m)
 
 
+NEUTRAL = re.compile(r"\b((?:19|20)\d{2})\s+INSC\s+(\d{1,5})\b")
+_NOISE = {"m/s", "m/s.", "the", "shri", "smt", "smt.", "sh.", "mr.", "mrs.", "ms.", "dr.", "in", "matter", "of"}
+
+
+def _first_party(title: str) -> str:
+    """'M/s Lulu International Shopping Malls Pvt Ltd v. ...' -> 'lulu'."""
+    left = re.split(r"\s+(?:v\.?|vs\.?|versus)\s+", title or "", maxsplit=1, flags=re.I)[0]
+    words = [w for w in re.findall(r"[a-z0-9/.&]+", left.lower()) if w not in _NOISE and len(w.strip(".")) > 1]
+    return words[0].strip(".") if words else ""
+
+
+def sc_duplicate(db, decided: date, title: str, citation: str | None) -> bool:
+    """A Supreme Court judgment already in the library (from the AWS dataset or an INSC import)."""
+    if citation and db.execute(text("SELECT 1 FROM documents WHERE kind='judgment' AND workspace_id IS NULL AND "
+                                    "(source_key = :k OR meta->>'neutral_citation' = :c) LIMIT 1"),
+                               {"k": f"insc:{citation}", "c": citation}).first():
+        return True
+    first = _first_party(title)
+    if not first:
+        return False
+    rows = db.execute(text("SELECT meta->>'title' FROM documents WHERE kind='judgment' AND workspace_id IS NULL AND "
+                           "coalesce(meta->>'forum', 'SC') = 'SC' AND meta->>'decision_date' = :d"), {"d": f"{decided:%Y-%m-%d}"}).all()
+    return any(_first_party(t) == first for (t,) in rows)
+
+
 def db_gb(db) -> float:
     return db.execute(text("SELECT pg_database_size(current_database())")).scalar() / 1024 ** 3
 
@@ -195,6 +227,32 @@ def main() -> None:
                     continue
                 head = "\n".join(p.text for p in pages_[:3])
                 case_no = case_no_from_title(it["title"])
+                if K["forum"] == "SC":
+                    cit = NEUTRAL.search(head[:4000])
+                    cit = f"{cit.group(1)} INSC {cit.group(2)}" if cit else None
+                    title = party_from_title(it["title"])
+                    if sc_duplicate(db, it["date"], title, cit):
+                        skipped += 1
+                        continue
+                    meta = {"title": title, "court": "Supreme Court of India", "case_no": case_no, "decision_date": f"{it['date']:%Y-%m-%d}",
+                            "order_type": it["category"], "source": SOURCE, "stored": False, "source_url": it["url"],
+                            "source_name": K["source_name"], "attribution": K["attribution"],
+                            "imported_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                    if cit:
+                        meta["neutral_citation"] = cit
+                    if a.dry_run:
+                        added += 1
+                        print(f"  would add {it['date']} | {cit or '-'} | {case_no} | {title[:60]} | {len(body)} chars", flush=True)
+                        continue
+                    try:
+                        _doc, created = corpus.ingest(db, pdf, meta, key, embed=a.embed)
+                        added += created
+                        skipped += not created
+                    except Exception as e:  # one bad file must not stop the run
+                        db.rollback()
+                        failed += 1
+                        print(f"  failed {it['url']}: {str(e)[:150]}", flush=True)
+                    continue
                 bench = nclat_bench(case_no, head) if K["forum"] == "NCLAT" else bench_of(case_no, head) or ""
                 meta = tribunal.meta_from_text(head, K["forum"], bench)
                 if already_in_library(db, K["forum"], it["date"], meta.get("case_no")):
