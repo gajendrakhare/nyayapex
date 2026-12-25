@@ -7,7 +7,7 @@ import { DraftCitations } from "@/components/DraftCitations";
 import { ReportAI } from "@/components/ReportAI";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
-import { levelOf } from "@/lib/courts";
+import { levelOf, tribunalOf } from "@/lib/courts";
 
 type Forum = "DISTRICT" | "TRIBUNAL" | "HC" | "SC";
 type Lang = "en" | "hi";
@@ -21,13 +21,6 @@ const FORUMS: { key: Forum; label: string }[] = [
 ];
 const forumOf = (level: string | null | undefined): Forum =>
   level === "SC" ? "SC" : level === "HC" ? "HC" : level === "TRIBUNAL" ? "TRIBUNAL" : "DISTRICT";
-/** The tribunal a matter's court name points to ("NCLT Mumbai Bench" -> "NCLT"), among those with formats. */
-const tribunalOf = (court: string | null | undefined, names: string[]) => {
-  const c = (court || "").toLowerCase();
-  if (/consumer|cdrc|ncdrc/.test(c)) return names.find((n) => n.startsWith("Consumer"));
-  if (/sarfaesi|debts? recovery|\bdrt\b/.test(c)) return names.find((n) => n === "DRT");
-  return names.find((n) => new RegExp(`\\b${n.toLowerCase()}\\b`).test(c));
-};
 const BLANK_NOTE = "Standard format - no AI used, no charge. Fill every [TO BE FILLED] / [भरें] placeholder; the advocate in charge must verify and approve before filing.";
 interface DraftRes { draft: string; flags: LintFlag[]; disclaimer: string; ai_log_id?: number | null }
 interface Readiness { ready: boolean; checks: { key: string; ok: boolean; label: string; detail: string }[]; flags: number; citations: { total: number; unknown: number } }
@@ -58,19 +51,24 @@ export default function DraftingPage() {
   const [hints, setHints] = useState<ArticleHint[] | null>(null);
 
   useEffect(() => {
-    // opened from a calculator: /drafting?format=…&forum=…&tribunal=…&case=…
+    // opened from a calculator or a matter: /drafting?format=…&forum=…&tribunal=…&case=…
     const q = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
-    const f = forumOf(q.get("forum") || (typeof window !== "undefined" ? localStorage.getItem("nyay.lastCourtLevel") : null) || "DISTRICT");
-    api<Template[]>("/api/drafting/templates").then((t) => {
+    Promise.all([api<Template[]>("/api/drafting/templates"), api<Case[]>("/api/cases").catch(() => [] as Case[])]).then(([t, cs]) => {
+      setCases(cs);
+      // only a matter named: draft in its forum and tribunal
+      const c = q.get("case") ? cs.find((x) => String(x.id) === q.get("case")) : undefined;
+      const names = [...new Set(t.filter((y) => y.court === "TRIBUNAL" && y.tribunal).map((y) => y.tribunal as string))];
+      const fromCase = c && !q.get("forum") ? forumOf(levelOf(c)) : null;
+      const f = fromCase ?? forumOf(q.get("forum") || localStorage.getItem("nyay.lastCourtLevel") || "DISTRICT");
+      const trib = q.get("tribunal") || (fromCase === "TRIBUNAL" && c ? tribunalOf(c.court_name, names) : null);
       setForum(f);
       if (q.get("case")) setForm((x) => ({ ...x, case_id: q.get("case") as string }));
       setTemplates(t);
-      const asked = t.find((y) => y.id === q.get("format") && y.court === f && (!q.get("tribunal") || y.tribunal === q.get("tribunal")));
-      const first = asked ?? t.find((y) => y.court === f);
+      const asked = t.find((y) => y.id === q.get("format") && y.court === f && (!trib || y.tribunal === trib));
+      const first = asked ?? t.find((y) => y.court === f && (f !== "TRIBUNAL" || !trib || y.tribunal === trib));
       if (first?.tribunal) setTribunal(first.tribunal);
-      setForm((x) => ({ ...x, template: asked?.id || x.template || first?.id || t[0]?.id || "" }));
+      setForm((x) => ({ ...x, template: asked?.id || first?.id || x.template || t[0]?.id || "" }));
     }).catch((e) => setError(e.message));
-    api<Case[]>("/api/cases").then(setCases).catch(() => {});
     api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
   }, []);
 

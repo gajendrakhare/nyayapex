@@ -270,3 +270,31 @@ export function parseEcourts(text: string): Record<string, string> {
   else if (out.decision_date || out.disposal_nature) out.case_status = "Disposed";
   return out;
 }
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The tribunal a matter's court name points to ("NCLT Mumbai Bench" -> "NCLT"), among the names a page lists. */
+export function tribunalOf(court: string | null | undefined, names: string[]): string | undefined {
+  const c = (court || "").toLowerCase();
+  const has = (re: RegExp) => names.find((n) => re.test(n));
+  if (/consumer|cdrc|ncdrc/.test(c)) return has(/^Consumer/);
+  if (/debts? recovery appellate|\bdrat\b/.test(c)) return has(/^DRAT$/);
+  if (/sarfaesi|debts? recovery|\bdrt\b/.test(c)) return has(/^DRT$/);
+  if (/\brera\b|real estate/.test(c)) return /appellate/.test(c) ? has(/^RERA Appellate/) : has(/^RERA$/);
+  if (/\bgst|goods and services tax/.test(c)) return has(/GST/);
+  if (/railway claims/.test(c)) return has(/Railway/);
+  if (/motor accident|\bmact\b/.test(c)) return has(/Motor/);
+  if (/nclat|company law appellate/.test(c)) return has(/^NCLAT$/);
+  if (/nclt|company law tribunal/.test(c)) return has(/^NCLT$/);
+  return names.find((n) => new RegExp(`\\b${escapeRe(n.toLowerCase())}\\b`).test(c));
+}
+
+/** The State a matter is in: from its CNR, else a State named in the court's name or place ("High Court of Gujarat"). */
+export function matterState(c: { cnr?: string | null; court_name?: string | null; court_place?: string | null }): string | undefined {
+  const fromCnr = readCnr(c.cnr)?.state;
+  if (fromCnr) return fromCnr;
+  const text = `${c.court_name ?? ""} ${c.court_place ?? ""}`.toLowerCase();
+  if (/\bbombay\b/.test(text)) return "Maharashtra";
+  if (/punjab\s*(&|and)\s*haryana/.test(text)) return undefined;  // one High Court for two States
+  return Object.values(CNR_STATES).find((s) => new RegExp(`\\b${escapeRe(s.toLowerCase())}\\b`).test(text));
+}

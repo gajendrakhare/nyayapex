@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, upload, type Case, type Defect, type FilingStatus } from "@/lib/api";
+import { levelOf, matterState, tribunalOf } from "@/lib/courts";
 
 interface Report {
   status: FilingStatus; pages: number; body_font_size: number; body_font: string;
@@ -72,6 +73,18 @@ function wanted(param: string) {
   return typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(param);
 }
 
+/** Where a matter is filed, in the calculators' terms: a district court, High Court, Supreme Court or a tribunal. */
+function matterForum(c: Case, tribunals: string[]) {
+  const level = levelOf(c);
+  const court = level === "OTHER" ? "DISTRICT" : level;
+  return { court, tribunal: court === "TRIBUNAL" ? tribunalOf(c.court_name, tribunals) ?? "" : "" };
+}
+
+/** Cases, fetched only when the page is opened for one matter (?case=…) and the list is needed at once. */
+function casesIfAsked(): Promise<Case[]> {
+  return wanted("case") ? api<Case[]>("/api/cases").catch(() => []) : Promise.resolve([]);
+}
+
 /** Words typed in the search box, matched against the label, the tribunal and the basis. */
 function matches(words: string[], ...fields: (string | null | undefined)[]) {
   const text = fields.filter(Boolean).join(" ").toLowerCase();
@@ -93,7 +106,7 @@ export default function CompliancePage() {
         <FormatCheck cases={cases} />
         <LimitationCalc cases={cases} />
       </div>
-      <div id="court-fee" className="mt-6 scroll-mt-20"><CourtFeeCalc /></div>
+      <div id="court-fee" className="mt-6 scroll-mt-20"><CourtFeeCalc cases={cases} /></div>
       <div id="pre-deposit" className="mt-6 scroll-mt-20"><PreDepositCalc /></div>
     </>
   );
@@ -185,15 +198,40 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
   const [res, setRes] = useState<LimitRes | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [filled, setFilled] = useState("");
+
   useEffect(() => {
-    api<LimitType[]>("/api/compliance/limitation/types").then((t) => {
+    Promise.all([api<LimitType[]>("/api/compliance/limitation/types"), casesIfAsked()]).then(([t, cs]) => {
       setTypes(t);
       const asked = t.find((x) => x.id === wanted("limit"));
       const first = asked ?? t.find((x) => x.court === "DISTRICT") ?? t[0];
       if (asked) { setCourt(asked.court ?? "DISTRICT"); setTribunal(asked.tribunal ?? ""); }
       if (first) setF((x) => ({ ...x, kind: first.id }));
+      const c = cs.find((x) => String(x.id) === wanted("case"));
+      if (c) applyMatter(c, t, asked ? asked.id : "");
     }).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, on load
   }, []);
+
+  /** A matter is chosen: its forum, its tribunal and the decision date fill in; what the advocate picked stays if it fits. */
+  function applyMatter(c: Case, t: LimitType[], kind: string) {
+    const tribs = [...new Set(t.filter((x) => x.court === "TRIBUNAL" && x.tribunal).map((x) => x.tribunal as string))];
+    const m = matterForum(c, tribs);
+    const fits = (x: LimitType) => x.court === m.court && (m.court !== "TRIBUNAL" || !m.tribunal || x.tribunal === m.tribunal);
+    const keep = t.find((x) => x.id === kind && fits(x));
+    const next = keep ?? t.find(fits);
+    const decided = c.details?.decision_date || "";
+    setMode("common"); setFind(""); setRes(null);
+    setCourt(m.court); setTribunal(next?.court === "TRIBUNAL" ? next.tribunal ?? "" : "");
+    setF((x) => ({ ...x, case_id: String(c.id), kind: next?.id ?? x.kind, order_date: x.order_date || decided }));
+    const forum = m.tribunal || LIMIT_FORUMS.find(([v]) => v === m.court)?.[1] || m.court;
+    setFilled(`From the matter: ${forum}${m.court === "TRIBUNAL" && !m.tribunal ? " (pick the tribunal)" : ""}${decided && !f.order_date ? `, order date ${fmtDate(decided)} (decision date)` : ""}. Check the proceeding before you calculate.`);
+  }
+  function pickMatter(id: string) {
+    const c = cases.find((x) => String(x.id) === id);
+    if (c) applyMatter(c, types, f.kind);
+    else { setF((x) => ({ ...x, case_id: "" })); setFilled(""); }
+  }
 
   const tribunals = [...new Set(types.filter((t) => t.court === "TRIBUNAL" && t.tribunal).map((t) => t.tribunal as string))].sort();
   const inForum = (t: LimitType, c: string, tr: string) => t.court === c && (c !== "TRIBUNAL" || t.tribunal === tr);
@@ -240,6 +278,14 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
   return (
     <div className="space-y-6">
       <Card title="Limitation calculator">
+        <div className="mb-3">
+          <Label hint="fills the forum and order date; saves the expiry date">Matter</Label>
+          <Select value={f.case_id} onChange={(e) => pickMatter(e.target.value)}>
+            <option value="">— none —</option>
+            {cases.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+          </Select>
+          {filled && f.case_id && <p className="mt-1.5 text-xs text-muted">{filled}</p>}
+        </div>
         <div className="mb-3 inline-flex rounded-lg border border-line p-0.5 text-sm" role="tablist">
           <button role="tab" aria-selected={mode === "common"} onClick={pickCommon} className={clsx("rounded-md px-3 py-1", mode === "common" ? "bg-surface-2 font-medium text-ink" : "text-ink-2")}>Courts &amp; tribunals</button>
           <button role="tab" aria-selected={mode === "schedule"} onClick={pickSchedule} className={clsx("rounded-md px-3 py-1", mode === "schedule" ? "bg-surface-2 font-medium text-ink" : "text-ink-2")}>Any Article of the Schedule</button>
@@ -315,13 +361,6 @@ function LimitationCalc({ cases }: { cases: Case[] }) {
               <div><Label hint="optional">Certified copy ready</Label><Input type="date" value={f.copy_ready} onChange={(e) => setF({ ...f, copy_ready: e.target.value })} /></div>
             </>
           )}
-          <div className="sm:col-span-2">
-            <Label hint="saves expiry date">Matter</Label>
-            <Select value={f.case_id} onChange={(e) => setF({ ...f, case_id: e.target.value })}>
-              <option value="">— none —</option>
-              {cases.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-            </Select>
-          </div>
         </div>
         {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
         <Button className="mt-4 w-full" onClick={calc} disabled={!f.order_date || !chosen}><CalendarClock className="h-4 w-4" />Calculate</Button>
@@ -358,7 +397,7 @@ interface FeeRes { label: string; group: string; fee: number; basis: string; ste
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 /** Tribunal and special-forum fees, each with the rule it comes from. */
-function CourtFeeCalc() {
+function CourtFeeCalc({ cases }: { cases: Case[] }) {
   const [types, setTypes] = useState<FeeType[]>([]);
   const [kind, setKind] = useState("");
   const [amount, setAmount] = useState("");
@@ -369,15 +408,43 @@ function CourtFeeCalc() {
   const [place, setPlace] = useState("");  // the tribunal, or the State for State court fees
   const [find, setFind] = useState("");
 
+  const [caseId, setCaseId] = useState("");
+  const [filled, setFilled] = useState("");
+
   useEffect(() => {
-    api<FeeType[]>("/api/compliance/court-fee/types").then((t) => {
+    Promise.all([api<FeeType[]>("/api/compliance/court-fee/types"), casesIfAsked()]).then(([t, cs]) => {
       setTypes(t);
       const asked = t.find((x) => x.id === wanted("fee"));
       if (asked) setCourt(asked.court ?? "TRIBUNAL");
       const first = asked ?? t.find((x) => x.court === "TRIBUNAL") ?? t[0];
       if (first) { setKind(first.id); setPlace(first.tribunal ?? first.state ?? ""); }
+      const c = cs.find((x) => String(x.id) === wanted("case"));
+      if (c && !asked) applyMatter(c, t);  // after the defaults, so the matter wins
     }).catch((e) => setError(e.message));
   }, []);
+
+  /** A matter is chosen: its tribunal, or its State for State court fees, fills in. */
+  function applyMatter(c: Case, t: FeeType[]) {
+    setCaseId(String(c.id)); setFind(""); setRes(null);
+    const tribs = [...new Set(t.filter((x) => x.court === "TRIBUNAL" && x.tribunal).map((x) => x.tribunal as string))];
+    const m = matterForum(c, tribs);
+    const state = matterState(c);
+    const hit = m.court === "TRIBUNAL" ? t.find((x) => x.court === "TRIBUNAL" && x.tribunal === m.tribunal)
+      : m.court === "DISTRICT" || m.court === "HC" ? t.find((x) => x.court === "DISTRICT" && x.state === state) : undefined;
+    if (hit) {
+      setCourt(hit.court ?? "TRIBUNAL"); setPlace(hit.tribunal ?? hit.state ?? ""); setKind(hit.id);
+      setFilled(`From the matter: ${hit.tribunal ?? hit.state}. Check the proceeding before you calculate.`);
+    } else {
+      setFilled(m.court === "TRIBUNAL" ? `No fee table for this matter's tribunal${m.tribunal ? ` (${m.tribunal})` : ""} yet: pick it below if it is listed.`
+        : state ? `State court fees for ${state} are not covered yet (Gujarat, Maharashtra and Haryana are).`
+        : "Could not tell the State or tribunal from the matter: pick it below.");
+    }
+  }
+  function pickMatter(id: string) {
+    const c = cases.find((x) => String(x.id) === id);
+    if (c) applyMatter(c, types);
+    else { setCaseId(""); setFilled(""); }
+  }
 
   const placeOf = (t: FeeType) => (t.court === "DISTRICT" ? t.state : t.tribunal) ?? "Other";
   const places = (c: string) => [...new Set(types.filter((t) => t.court === c).map(placeOf))].sort();
@@ -410,6 +477,14 @@ function CourtFeeCalc() {
     <div className="grid gap-6 xl:grid-cols-2">
       <Card title="Court fee calculator">
         <div className="space-y-3">
+          <div>
+            <Label hint="fills the tribunal or the State">Matter</Label>
+            <Select value={caseId} onChange={(e) => pickMatter(e.target.value)}>
+              <option value="">— none —</option>
+              {cases.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </Select>
+            {filled && caseId && <p className="mt-1.5 text-xs text-muted">{filled}</p>}
+          </div>
           <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search: NCLT 241, ITAT, CESTAT, DRT, Maharashtra plaint…" aria-label="Search fees" />
           {findWords.length > 0 ? (
             found.length ? (
