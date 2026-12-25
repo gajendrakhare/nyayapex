@@ -159,6 +159,9 @@ const CNR_STATES: Record<string, string> = {
   UP: "Uttar Pradesh", WB: "West Bengal",
 };
 
+/** Every State and Union Territory, by name. */
+export const STATES = [...new Set(Object.values(CNR_STATES))].sort();
+
 /** What a CNR says by itself: UPJS010067862026 = state UP, establishment UPJS01, case 6786 of 2026. */
 export function readCnr(raw: string | null | undefined): { state: string; establishment: string; serial: string; year: string } | null {
   const m = (raw ?? "").replace(/[\s-]/g, "").toUpperCase().match(/^([A-Z]{2})([A-Z]{2})(\d{2})(\d{6})(\d{4})$/);

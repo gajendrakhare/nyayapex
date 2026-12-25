@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, upload, type Case, type Defect, type FilingStatus } from "@/lib/api";
-import { levelOf, matterState, tribunalOf } from "@/lib/courts";
+import { STATES, levelOf, matterState, tribunalOf } from "@/lib/courts";
 
 interface Report {
   status: FilingStatus; pages: number; body_font_size: number; body_font: string;
@@ -391,7 +391,8 @@ interface FeeType {
   id: string; group: string; label: string; basis: string; input: string; verified: boolean;
   court?: string; tribunal?: string | null; state?: string | null; ref?: LawRef | null; drafts?: DraftRef[];
 }
-const FEE_FORUMS: [string, string][] = [["TRIBUNAL", "Tribunals"], ["DISTRICT", "State court fees"]];
+const FEE_FORUMS: [string, string][] = [["DISTRICT", "Civil courts (State court fees)"], ["TRIBUNAL", "Tribunals and commissions"]];
+const FEE_STATE_KEY = "nyay.feeState";  // the State last picked, kept on this device
 interface FeeRes { label: string; group: string; fee: number; basis: string; steps: string[]; verified: boolean; warnings: string[] }
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -416,7 +417,10 @@ function CourtFeeCalc({ cases }: { cases: Case[] }) {
       setTypes(t);
       const asked = t.find((x) => x.id === wanted("fee"));
       if (asked) setCourt(asked.court ?? "TRIBUNAL");
-      const first = asked ?? t.find((x) => x.court === "TRIBUNAL") ?? t[0];
+      const saved = localStorage.getItem(FEE_STATE_KEY) || "";
+      const mine = asked ? undefined : t.find((x) => x.court === "DISTRICT" && x.state === saved);
+      if (mine) setCourt("DISTRICT");
+      const first = asked ?? mine ?? t.find((x) => x.court === "TRIBUNAL") ?? t[0];
       if (first) { setKind(first.id); setPlace(first.tribunal ?? first.state ?? ""); }
       const c = cs.find((x) => String(x.id) === wanted("case"));
       if (c && !asked) applyMatter(c, t);  // after the defaults, so the matter wins
@@ -434,10 +438,12 @@ function CourtFeeCalc({ cases }: { cases: Case[] }) {
     if (hit) {
       setCourt(hit.court ?? "TRIBUNAL"); setPlace(hit.tribunal ?? hit.state ?? ""); setKind(hit.id);
       setFilled(`From the matter: ${hit.tribunal ?? hit.state}. Check the proceeding before you calculate.`);
+    } else if (m.court !== "TRIBUNAL" && state) {
+      setCourt("DISTRICT"); setPlace(state);
+      setFilled(`From the matter: ${state}.`);
     } else {
       setFilled(m.court === "TRIBUNAL" ? `No fee table for this matter's tribunal${m.tribunal ? ` (${m.tribunal})` : ""} yet: pick it below if it is listed.`
-        : state ? `State court fees for ${state} are not covered yet (Gujarat, Maharashtra and Haryana are).`
-        : "Could not tell the State or tribunal from the matter: pick it below.");
+        : "Could not tell the State from the matter: pick it below.");
     }
   }
   function pickMatter(id: string) {
@@ -449,9 +455,13 @@ function CourtFeeCalc({ cases }: { cases: Case[] }) {
   const placeOf = (t: FeeType) => (t.court === "DISTRICT" ? t.state : t.tribunal) ?? "Other";
   const places = (c: string) => [...new Set(types.filter((t) => t.court === c).map(placeOf))].sort();
   function pick(id: string) { setKind(id); setRes(null); }
+  const covered = places("DISTRICT");  // States with a fee table
+  const stateList = (c: string) => (c === "DISTRICT" ? STATES : places(c));
   function pickForum(c: string, p = "") {
-    const where = p || (places(c).includes(place) ? place : places(c)[0] ?? "");
-    setCourt(c); setPlace(where); setFind("");
+    const saved = c === "DISTRICT" ? localStorage.getItem(FEE_STATE_KEY) || "" : "";
+    const where = p || (stateList(c).includes(place) ? place : saved || stateList(c).find((x) => c !== "DISTRICT" || covered.includes(x)) || "");
+    if (c === "DISTRICT" && where) localStorage.setItem(FEE_STATE_KEY, where);
+    setCourt(c); setPlace(where); setFind(""); setRes(null);
     const first = types.find((t) => t.court === c && placeOf(t) === where);
     if (first) pick(first.id);
   }
@@ -465,7 +475,7 @@ function CourtFeeCalc({ cases }: { cases: Case[] }) {
   const groups = [...new Set(shown.map((t) => t.group))];
   const findWords = find.toLowerCase().split(/\s+/).filter(Boolean);
   const found = findWords.length ? types.filter((t) => matches(findWords, t.label, t.tribunal, t.state, t.basis, t.group)) : [];
-  const chosen = types.find((t) => t.id === kind);
+  const chosen = shown.find((t) => t.id === kind);
 
   async function calc() {
     setError(null);
@@ -506,11 +516,22 @@ function CourtFeeCalc({ cases }: { cases: Case[] }) {
                 <ForumTabs forums={FEE_FORUMS} value={court} onPick={(c) => pickForum(c)} />
               </div>
               <div>
-                <Label>{court === "DISTRICT" ? "State" : "Tribunal / commission"}</Label>
+                <Label>{court === "DISTRICT" ? "Your State" : "Tribunal / commission"}</Label>
                 <Select value={place} onChange={(e) => pickForum(court, e.target.value)}>
-                  {places(court).map((p) => <option key={p} value={p}>{p}</option>)}
+                  {court === "DISTRICT" ? (
+                    <>
+                      <optgroup label="Fee table in Nyay Apex">{covered.map((p) => <option key={p} value={p}>{p}</option>)}</optgroup>
+                      <optgroup label="Not covered yet">{STATES.filter((p) => !covered.includes(p)).map((p) => <option key={p} value={p}>{p}</option>)}</optgroup>
+                    </>
+                  ) : places(court).map((p) => <option key={p} value={p}>{p}</option>)}
                 </Select>
               </div>
+              {court === "DISTRICT" && !shown.length ? (
+                <Alert tone="warn">
+                  The court fee scale for {place || "this State"} is not in Nyay Apex yet: work it out from the State&apos;s Court-fees Act or ask the Registry.
+                  Tribunal and commission fees are set by central rules and apply in {place || "every State"} too: see the other tab.
+                </Alert>
+              ) : (
               <div>
                 <Label>Proceeding</Label>
                 <Select value={kind} onChange={(e) => pick(e.target.value)}>
@@ -523,6 +544,7 @@ function CourtFeeCalc({ cases }: { cases: Case[] }) {
                 {chosen && <p className="mt-1.5 text-xs text-muted">{chosen.basis}{chosen.ref && <> · <LawLink r={chosen.ref} /></>}</p>}
                 <DraftLinks drafts={chosen?.drafts} />
               </div>
+              )}
             </>
           )}
           {chosen?.input && (
