@@ -1191,6 +1191,13 @@ from .formats_extra import CASE_TYPES, EXTRA_FORMATS, EXTRA_GROUP_HI, hc_key  # 
 
 FORMATS.update(EXTRA_FORMATS)
 
+from .formats_more import CASE_TYPES_MORE, FORMATS_MORE  # noqa: E402  (summary suit, probate, PIL, SC transfer ...)
+
+assert not set(FORMATS_MORE) & set(FORMATS), set(FORMATS_MORE) & set(FORMATS)
+FORMATS.update(FORMATS_MORE)
+for _hk, _names in CASE_TYPES_MORE.items():
+    CASE_TYPES.setdefault(_hk, {}).update(_names)
+
 LANGS = ("en", "hi")
 GROUP_HI = {"Criminal": "आपराधिक", "Civil": "दीवानी", "Family": "पारिवारिक", "Notices": "नोटिस", "High Court": "उच्च न्यायालय",
             "Writs & Contempt": "रिट एवं अवमानना", "Criminal (High Court)": "आपराधिक (उच्च न्यायालय)",

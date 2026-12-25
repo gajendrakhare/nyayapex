@@ -79,6 +79,11 @@ PERIODS: dict[str, dict] = {
     "set_aside_ex_parte": P(CIV, "Set aside an ex parte decree / rehear an appeal heard ex parte", 30, "days",
                             "Limitation Act, Sch. Art. 123", "The date of the decree; where the summons was not duly "
                             "served, when the applicant had knowledge of the decree.", copy=False),
+    "substitute_lr": P(CIV, "Bring the legal representatives of a deceased party on record (CPC Order XXII)", 90, "days",
+                       "Limitation Act, Sch. Art. 120", "The date of death of the plaintiff, appellant, defendant or respondent.",
+                       copy=False),
+    "set_aside_abatement": P(CIV, "Set aside an abatement (CPC Order XXII Rule 9)", 60, "days",
+                             "Limitation Act, Sch. Art. 121", "The date of abatement.", copy=False),
     "execution": P(CIV, "Execution of a decree or order of a civil court", 12, "years", "Limitation Act, Sch. Art. 136",
                    "When the decree or order becomes enforceable.", copy=False, condone=NONE, condone_text=ORDER21,
                    note="A decree for a perpetual injunction has no limitation for execution (Art. 136 proviso)."),
