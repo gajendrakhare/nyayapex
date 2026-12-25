@@ -5,8 +5,10 @@ the Gazette, IBBI) when it was added; the rest are marked for the advocate to ch
 notification, so the result always shows its basis.
 
 State court fees: the ad valorem scale (Schedule I, Article 1: plaint, memorandum of appeal, cross-objection) of the
-States whose current scale was read from an official text: Gujarat and Maharashtra (India Code), Haryana (the table of
-Haryana Act 16 of 2009 as published by a Haryana district court). Other States are not covered yet.
+States whose current scale was read from an official text: Gujarat, Maharashtra, Karnataka, Rajasthan and Kerala
+(India Code; Kerala's Article 1A from the Kerala Finance Act, 2025 as gazetted), Haryana (the table of Haryana Act 16 of
+2009 as published by a Haryana district court) and Goa (Goa Act 15 of 2024; its date of commencement is not confirmed,
+so it is marked to check). Other States are not covered yet: their texts on India Code are older than later amendments.
 """
 
 import math
@@ -27,6 +29,13 @@ GJ_RULE = ("Gujarat Court-fees Act, 2004, Schedule I, Art. 1 (India Code text as
 HR_RULE = ("Court-fees Act, 1870, Schedule I, table substituted for Haryana by the Court Fees (Haryana Amendment) Act, "
            "2009 (Act 16 of 2009, Gazette 10.09.2009)")
 MH_RULE = "Maharashtra Court-fees Act, 1959, Schedule I, Art. 1 (substituted by Mah. 18 of 2002)"
+KA_RULE = "Karnataka Court-fees and Suits Valuation Act, 1958, Schedule I, Art. 1 (clauses (i)-(xvi) substituted by Kar. 2 of 1993, w.e.f. 29.01.1993)"
+RJ_RULE = "Rajasthan Court Fees and Suits Valuation Act, 1961, Schedule I, Art. 1 (substituted by the Rajasthan Finance Act, 2007, s. 28)"
+KL_RULE = "Kerala Court-fees and Suits Valuation Act, 1959, Schedule I, Art. 1 (substituted by Ker. 2 of 2003)"
+KL_1A_RULE = "Kerala Court-fees and Suits Valuation Act, 1959, Schedule I, Art. 1A (inserted by the Kerala Finance Act, 2025, w.e.f. 01.04.2025)"
+GOA_RULE = "Goa Court-Fees Act, 2024 (Goa Act 15 of 2024), Schedule I, Art. 1"
+GOA_NOTE = ("The Goa Court-Fees Act, 2024 comes into force on a date the Government notifies (s. 1(3)); that date could not be "
+            "confirmed. Later Goa laws refer to it as in force. Check with the Registry that it applies to your filing.")
 CON_RULE = "Consumer Protection (Consumer Disputes Redressal Commissions) Rules, 2020, r. 7(2) (table substituted by G.S.R. 606(E), 17.08.2023)"
 
 
@@ -38,6 +47,8 @@ def F(group: str, label: str, basis: str, calc: str, amount: int = 0, input_labe
 
 
 GJ, MH, HR = "State court fees: Gujarat", "State court fees: Maharashtra", "State court fees: Haryana"
+KA, RJ, KL, GOA = ("State court fees: Karnataka", "State court fees: Rajasthan", "State court fees: Kerala",
+                   "State court fees: Goa")
 VALUE = "Amount or value of the subject matter in dispute (Rs)"
 STATE_NOTE = ("Ad valorem scale only. How the suit is valued (Suits Valuation Act, the Act's own valuation sections) "
               "decides the value to enter; fixed fees (Schedule II) and other Articles are not covered.")
@@ -109,6 +120,22 @@ FEES: dict[str, dict] = {
                    note=STATE_NOTE),
     "mh_possession_s6": F(MH, "Plaint for possession under s. 6, Specific Relief Act (Art. 2: half the scale)", MH_RULE,
                           "mh_half", input_label=VALUE, note=STATE_NOTE),
+    "ka_plaint": F(KA, "Plaint, written statement with set-off or counter-claim, or memorandum of appeal (Art. 1)",
+                   KA_RULE, "ka", input_label=VALUE, note=STATE_NOTE),
+    "rj_plaint": F(RJ, "Plaint, written statement with set-off or counter-claim, or memorandum of appeal (Art. 1)",
+                   RJ_RULE, "rj", input_label=VALUE,
+                   note=STATE_NOTE + " The text prints band (xiii) as 'exceeds Rs 1,00,00,000 but does not exceed Rs "
+                   "50,00,000'; the bands around it show Rs 1,50,00,000 is meant, and that is used."),
+    "kl_plaint": F(KL, "Plaint, written statement with set-off or counter-claim, or memorandum of appeal (Art. 1)",
+                   KL_RULE, "kl", input_label=VALUE, note=STATE_NOTE),
+    "kl_compensation": F(KL, "Suit for compensation: bodily injury or death by a criminal act, grievous hurt, malicious "
+                         "prosecution, defamation (Art. 1A: 1%)", KL_1A_RULE, "pct1",
+                         input_label="Compensation claimed (Rs)"),
+    "goa_plaint": F(GOA, "Plaint, written statement with set-off or counter-claim, or memorandum of appeal (Art. 1)",
+                    GOA_RULE, "goa", input_label=VALUE, verified=False, note=GOA_NOTE + " " + STATE_NOTE),
+    "goa_possession_s6": F(GOA, "Plaint for possession under s. 6, Specific Relief Act (Art. 2: half the scale)",
+                           "Goa Court-Fees Act, 2024 (Goa Act 15 of 2024), Schedule I, Art. 2", "goa_half",
+                           input_label=VALUE, verified=False, note=GOA_NOTE),
     "mh_arbitral_award": F(MH, "Petition to set aside an arbitral award (Arbitration Act, 1996) (Art. 3A: half the scale)",
                            "Maharashtra Court-fees Act, 1959, Schedule I, Art. 3A (inserted by Mah. 9 of 2010)", "mh_half",
                            input_label="Amount or value of the award sought to be set aside (Rs)"),
@@ -153,7 +180,8 @@ TRIBUNAL_OF = {"consumer_complaint": "Consumer Commission", "drt_oa": "DRT", "dr
                "drat_appeal": "DRAT", "sarfaesi_borrower": "DRT", "sarfaesi_other": "DRT", "sarfaesi_misc": "DRT",
                "sarfaesi_appeal_borrower": "DRAT", "sarfaesi_appeal_other": "DRAT", "nclat_421": "NCLAT",
                "ngt_no_comp": "NGT", "ngt_comp": "NGT", "ngt_ma": "NGT", "cat_oa": "CAT"}
-STATE_OF_GROUP = {GJ: "Gujarat", MH: "Maharashtra", HR: "Haryana"}
+STATE_OF_GROUP = {GJ: "Gujarat", MH: "Maharashtra", HR: "Haryana", KA: "Karnataka", RJ: "Rajasthan", KL: "Kerala",
+                  GOA: "Goa"}
 
 
 def forum_of(kind: str) -> tuple[str, str | None, str | None]:
@@ -267,7 +295,42 @@ SCALES = {
     "mh": {"name": "Maharashtra", "first": (1000, 200), "max": 300000,
            "bands": [(5000, 100, 12), (10000, 100, 15), (20000, 500, 75), (30000, 1000, 100), (50000, 2000, 100),
                      (LAKH, 5000, 150), (11 * LAKH, 10000, 200), (None, LAKH, 1200)]},
+    # Goa Act 15 of 2024: the same scale as Maharashtra's, maximum Rs 3 lakh
+    "goa": {"name": "Goa", "first": (1000, 200), "max": 300000,
+            "bands": [(5000, 100, 12), (10000, 100, 15), (20000, 500, 75), (30000, 1000, 100), (50000, 2000, 100),
+                      (LAKH, 5000, 150), (11 * LAKH, 10000, 200), (None, LAKH, 1200)]},
+    # Kerala (Act 2 of 2003): Rs 4 up to Rs 100, then per Rs 100 or part; no maximum
+    "kl": {"name": "Kerala", "first": (100, 4), "max": None,
+           "bands": [(15000, 100, 4), (50000, 100, 8), (10 * LAKH, 100, 10), (100 * LAKH, 100, 8), (None, 100, 1)]},
 }
+
+# Karnataka (Act 2 of 1993) and Rajasthan (Finance Act, 2007): (above, up to, base fee, per cent of the amount above
+# "above"). The two are the same up to Rs 40 lakh. Every base equals the band below it at its top: checked.
+KA_PCT = [(0, 15000, 0, 2.5), (15000, 75000, 375, 7.5), (75000, 2.5 * LAKH, 4875, 7), (2.5 * LAKH, 5 * LAKH, 17125, 6.5),
+          (5 * LAKH, 7.5 * LAKH, 33375, 6), (7.5 * LAKH, 10 * LAKH, 48375, 5.5), (10 * LAKH, 15 * LAKH, 62125, 5),
+          (15 * LAKH, 20 * LAKH, 87125, 4.5), (20 * LAKH, 25 * LAKH, 109625, 4), (25 * LAKH, 30 * LAKH, 129625, 3.5),
+          (30 * LAKH, 40 * LAKH, 147125, 3)]
+PCT_BANDS = {
+    "ka": KA_PCT + [(40 * LAKH, 50 * LAKH, 177125, 2.5), (50 * LAKH, 60 * LAKH, 202125, 2), (60 * LAKH, 70 * LAKH, 222125, 1.5),
+                    (70 * LAKH, 80 * LAKH, 237125, 1), (80 * LAKH, None, 247125, 0.5)],
+    "rj": KA_PCT + [(40 * LAKH, 100 * LAKH, 177125, 2.5), (100 * LAKH, 150 * LAKH, 327125, 2),
+                    (150 * LAKH, 200 * LAKH, 427125, 1.5), (200 * LAKH, 300 * LAKH, 502125, 1), (300 * LAKH, None, 602125, 0.5)],
+}
+
+
+def pct_fee(key: str, v: float) -> tuple[int, list[str]]:
+    for lo, hi, base, pct in PCT_BANDS[key]:
+        if hi is None or v <= hi:  # "does not exceed": the top of a band belongs to it
+            fee = math.ceil(base + (v - lo) * pct / 100 - 1e-9)
+            top = "and above" if hi is None else f"to {_rs(hi)}"
+            return fee, [f"{_rs(lo)} {top}: {_rs(base)} + {pct:g}% of {_rs(v - lo)} = {_rs(fee)} (no maximum).",
+                         "Rounded up to the next rupee."]
+    raise ValueError("unreachable")
+
+
+def calc_pct1(v: float) -> tuple[int, list[str]]:
+    fee = math.ceil(v / 100 - 1e-9)
+    return fee, [f"1% of {_rs(v)} = {_rs(fee)}."]
 
 
 def scale_fee(key: str, v: float) -> tuple[int, list[str]]:
@@ -285,7 +348,9 @@ def scale_fee(key: str, v: float) -> tuple[int, list[str]]:
         if upto is None:
             break
         lo = upto
-    if fee > sc["max"]:
+    if sc["max"] is None:
+        steps.append(f"Total: {_rs(fee)} (no maximum).")
+    elif fee > sc["max"]:
         steps.append(f"Total {_rs(fee)} is above the maximum: {_rs(sc['max'])}.")
         fee = sc["max"]
     else:
@@ -334,7 +399,9 @@ def half_scale(key: str):
 
 
 CALCS = {"gj": lambda v: scale_fee("gj", v), "mh": lambda v: scale_fee("mh", v), "gj_half": half_scale("gj"),
-         "mh_half": half_scale("mh"), "hr": calc_hr, "consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
+         "mh_half": half_scale("mh"), "hr": calc_hr, "goa": lambda v: scale_fee("goa", v), "goa_half": half_scale("goa"),
+         "kl": lambda v: scale_fee("kl", v), "ka": lambda v: pct_fee("ka", v), "rj": lambda v: pct_fee("rj", v),
+         "pct1": calc_pct1, "consumer": calc_consumer, "drt_oa": calc_drt_oa, "drat": calc_drat, "sie_borrower": calc_sie_borrower,
          "sie_other": calc_sie_other, "half": calc_half, "ngt": calc_ngt, "itat": calc_itat, "cestat": calc_cestat}
 
 
