@@ -147,6 +147,50 @@ COURT_RULES.update({
     },
 })
 
+COURT_RULES.update({
+    "patna": {
+        "hc": "Patna", "states": (), "paper": A4, "paper_name": "A4 (21.0 × 29.7 cm), not less than 75 GSM",
+        "font_size": 14, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 4 * CM, "right": 4 * CM, "top": 3.5 * CM, "bottom": 2.5 * CM},
+        "rule": "A4, 75 GSM or more, typed or printed on both sides; Times New Roman 14, double spacing; margins 4 cm left "
+                "and right, 3.5 cm top, 2.5 cm bottom; running page number at the top middle and annexure number at the "
+                "top right (P-1 for the petitioner, R-1 / R2-1 for respondents).",
+        "source": "Patna High Court Rules, 1916, Chapter IIIA Rule 3(b)-(e), as substituted by C.S. No. 176 (Bihar Gazette "
+                  "Extraordinary, 14.07.2023)",
+        "url": "https://patnahighcourt.gov.in/getfile/NzQwNA==-wCBMBJeADlE=",
+    },
+    "uttarakhand": {
+        "hc": "Uttarakhand", "states": (), "paper": A4, "paper_name": "A4, 80 GSM white paper",
+        "font_size": 15, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 4 * CM, "right": 2 * CM, "top": 2 * CM, "bottom": 2 * CM},
+        "rule": "A4, 80 GSM white paper, typed on one side; Times New Roman 15, 1.5 line spacing (headings 17); margins "
+                "2 cm top and bottom, 4 cm left, 2 cm right.",
+        "source": "High Court of Uttarakhand Rules, 2020, rules 4-6 (Notification No. 292/UHC/Admin.(A)/2020 dated "
+                  "31.12.2020, rules 5-6 as amended on 27.01.2021)",
+        "url": "https://cdnbbsr.s3waas.gov.in/s3bc7f621451b4f5df308a8e098112185d/uploads/2025/03/20250307510849560.pdf",
+    },
+    "tripura": {
+        "hc": "Tripura", "states": ("TR",), "paper": A4, "paper_name": "A4 (29.7 × 21 cm), not less than 75 GSM",
+        "font_size": 14, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 4 * CM, "right": 4 * CM, "top": 2 * CM, "bottom": 2 * CM},
+        "rule": "A4, 75 GSM or more, printed on one side only; Times New Roman 14, 1.5 line spacing (quotations and indents "
+                "12, single spacing); margins 4 cm left and right, 2 cm top and bottom.",
+        "source": "High Court of Tripura, Order No. F.44(1)(c)-HC/2024/7507 dated 03.04.2024 (the High Court and all other "
+                  "Courts in Tripura)",
+        "url": "https://cdnbbsr.s3waas.gov.in/s3ec01c8862fc1a32725712838863fb1a2/uploads/2024/04/2024040492.pdf",
+    },
+    # paper size only: font and margins are not in the rule, so they stay guidance ("checks")
+    "karnataka_district": {
+        "hc": None, "by": "Karnataka", "states": ("KA",), "paper": A4, "paper_name": "metric A-4 size (durable white or azure laid paper)",
+        "checks": {"PAGE_SIZE"},
+        "rule": "Pleadings, affidavits, memoranda, lists of documents and copies on durable white or azure laid paper of "
+                "metric A-4 size; legal size paper is not to be used. The rule fixes no font or margins.",
+        "source": "Karnataka Civil Rules of Practice, 1967, Chapter II Rule 7(1); High Court of Karnataka Circular RJ No. "
+                  "87/2026 dated 08.10.2026 to all courts in the District Judiciary",
+        "url": "https://cdnbbsr.s3waas.gov.in/s3ec01366f0bc7bd1d4bf414073cabbadf/uploads/2026/10/2026101256.pdf",
+    },
+})
+
 SC_RULE = {
     "paper": A4, "paper_name": "A4 (210 × 297 mm)", "font_size": RULES["body_font_size"], "fonts": RULES["font_family_hint"],
     "font_name": "Times New Roman",
@@ -214,9 +258,9 @@ _SOFTER = {"critical": "major", "major": "minor", "minor": "minor"}
 _RULED = {"FONT_SIZE", "FONT_FAMILY", "MARGINS", "PAGE_SIZE"}
 
 
-def _for_court(d: dict, level: str, ruled: bool = False) -> dict:
-    """Severity of one defect for the matter's court."""
-    if level == "SC" or (ruled and d["code"] in _RULED):
+def _for_court(d: dict, level: str, ruled: set | frozenset = frozenset()) -> dict:
+    """Severity of one defect for the matter's court; `ruled` are the codes the court's own rule settles."""
+    if level == "SC" or d["code"] in ruled:
         return d
     if d["code"] in _SC_ONLY:
         return {**d, "severity": "minor", "issue": d["issue"] + " (Supreme Court practice - check your court's own rules)"}
@@ -232,7 +276,7 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
               cnr: str | None = None, place: str | None = None, state: str | None = None) -> dict:
     level = court_level if court_level in COURT_LABEL else "SC"
     rule = court_rule(level, court_name, cnr, place, state)
-    R = rule or SC_RULE
+    R = {**SC_RULE, **rule} if rule else SC_RULE
     m = R["margins"]
     defects: list[dict] = []
     sizes: Counter[float] = Counter()
@@ -321,11 +365,13 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
         defects.append(_defect("ANNEXURE_MARKING", "major", "No annexures marked as ANNEXURE P-1, P-2 …",
                                "Mark each annexure (P-1, P-2 … for petitioner) and list it in the index with page numbers."))
 
-    defects = [_for_court(d, level, bool(rule)) for d in defects]
+    ruled = set(rule.get("checks", _RULED)) if rule else set()
+    defects = [_for_court(d, level, ruled) for d in defects]
     worst = max((SEVERITY_ORDER[d["severity"]] for d in defects), default=0)
     status = "NOT READY" if worst == 3 else "AT RISK" if worst == 2 else "READY"
     if rule:
-        note = (f"Paper, font and margins checked against the court's own rule: {rule['source']}. Line spacing and "
+        what = "Paper, font and margins" if ruled >= _RULED else "Paper size"
+        note = (f"{what} checked against the court's own rule: {rule['source']}. Line spacing and "
                 "paper weight cannot be read from a PDF - check them yourself. Points marked 'Supreme Court practice' "
                 "are guidance. This is not a substitute for scrutiny.")
     elif level == "SC":
