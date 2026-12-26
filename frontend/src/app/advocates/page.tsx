@@ -3,6 +3,7 @@
 import { BadgeCheck, Gavel, MapPin, Search, UserRoundSearch } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ALL_DISTRICTS } from "@/components/PlacePicker";
 import { PageHero, Site } from "@/components/site/Site";
 import { Badge, Input, Select, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -42,7 +43,8 @@ export default function AdvocatesPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <Input value={f.q} onChange={set("q")} placeholder="Name, city or practice area" className="pl-9" />
             </div>
-            <Input value={f.city} onChange={set("city")} placeholder="City" />
+            <Input value={f.city} onChange={set("city")} placeholder="City / district" list="adv-districts" aria-label="City / district" />
+            <datalist id="adv-districts">{ALL_DISTRICTS.map((d) => <option key={d} value={d} />)}</datalist>
             <Select value={f.lang} onChange={set("lang")}><option value="">Any language</option>{opts?.languages.map((x) => <option key={x}>{x}</option>)}</Select>
             <Select value={f.court} onChange={set("court")}><option value="">Any court</option>{opts?.court_levels.map((x) => <option key={x}>{x}</option>)}</Select>
             <Select value={f.high_court} onChange={set("high_court")}><option value="">Any High Court</option>{opts?.high_courts.map((x) => <option key={x}>{x}</option>)}</Select>

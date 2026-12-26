@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { BadgeCheck, Eye, Globe, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PlacePicker } from "@/components/PlacePicker";
 import { Alert, Badge, Button, Card, Input, Label, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { AdvocateOptions, MyProfile } from "@/lib/consult";
@@ -65,8 +66,7 @@ export default function PublicProfilePage() {
               <div className="sm:col-span-2"><Label hint="e.g. LL.B. (Delhi University), LL.M.">Qualifications</Label><Input value={f.qualifications} onChange={(e) => set("qualifications", e.target.value)} /></div>
               <div className="sm:col-span-2"><Label hint={`${f.about.length}/700 · facts only`}>About your practice</Label>
                 <Textarea rows={4} maxLength={700} value={f.about} onChange={(e) => set("about", e.target.value)} placeholder="e.g. Practice in criminal trials, bail and appeals before the Delhi High Court and Saket District Courts since 2015." /></div>
-              <div><Label>City</Label><Input value={f.city} onChange={(e) => set("city", e.target.value)} /></div>
-              <div><Label>State</Label><Input value={f.state} onChange={(e) => set("state", e.target.value)} /></div>
+              <PlacePicker state={f.state} city={f.city} cityLabel="City / district" onChange={(v) => setF({ ...f, ...v })} />
               <div className="sm:col-span-2"><Label hint="optional">Chamber address</Label><Input value={f.chamber_address} onChange={(e) => set("chamber_address", e.target.value)} /></div>
               <div><Label hint="optional, shown publicly">Public email</Label><Input value={f.public_email} onChange={(e) => set("public_email", e.target.value)} /></div>
               <div><Label hint="optional, shown publicly">Public phone</Label><Input value={f.public_phone} onChange={(e) => set("public_phone", e.target.value)} /></div>

@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Briefcase, Building2, Check, GraduationCap, Plus
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
+import { PlacePicker } from "@/components/PlacePicker";
 import { Alert, Button, Input, Label, Select } from "@/components/ui";
 import { api, contactOf, inviteContact, type AccountType, type Me } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
@@ -17,10 +18,6 @@ const TYPES: { id: AccountType; title: string; sub: string; icon: typeof Scale }
   { id: "student", title: "Law Student", sub: "Learn research & drafting on real tools (no client matters)", icon: GraduationCap },
   { id: "individual", title: "Individual (not a lawyer)", sub: "Follow your own case, understand legal papers and the law in simple words", icon: User },
 ];
-const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
-  "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim",
-  "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman & Nicobar Islands", "Chandigarh",
-  "Dadra & Nagar Haveli and Daman & Diu", "Delhi", "Jammu & Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
 
 const BAR_COUNCILS = [
   "Andhra Pradesh", "Assam, Nagaland, Meghalaya, Manipur, Tripura, Mizoram & Arunachal Pradesh", "Bihar", "Chhattisgarh", "Delhi",
@@ -265,11 +262,8 @@ export default function OnboardingPage() {
               {mode === "create" && type === "individual" && (
                 <Section title="Where you live" note="Optional. It helps show the right courts and free legal aid office for you.">
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div><Label hint="optional">City / district</Label><Input value={(profile.city as string) ?? ""} onChange={(e) => setP("city", e.target.value)} /></div>
-                    <div><Label hint="optional">State</Label>
-                      <Select value={(profile.state as string) ?? ""} onChange={(e) => setP("state", e.target.value)}>
-                        <option value="">—</option>{STATES.map((x) => <option key={x}>{x}</option>)}
-                      </Select></div>
+                    <PlacePicker hint="optional" state={(profile.state as string) ?? ""} city={(profile.city as string) ?? ""}
+                      onChange={(v) => setProfile((p) => ({ ...p, ...v }))} />
                   </div>
                 </Section>
               )}

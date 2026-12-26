@@ -3,6 +3,7 @@
 import { MessagesSquare, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ALL_DISTRICTS } from "@/components/PlacePicker";
 import { Alert, Button, Card, Input, Label, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api, type Case } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -65,7 +66,8 @@ export default function NewConsultPage() {
                 <Select value={f.court_level} onChange={(e) => setF({ ...f, court_level: e.target.value })}>
                   <option value="">Not sure / not in court</option>{opts?.court_levels.map((x) => <option key={x}>{x}</option>)}
                 </Select></div>
-              <div><Label hint="optional">City</Label><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></div>
+              <div><Label hint="optional">City / district</Label><Input value={f.city} list="consult-districts" maxLength={80} onChange={(e) => setF({ ...f, city: e.target.value })} />
+                <datalist id="consult-districts">{ALL_DISTRICTS.map((d) => <option key={d} value={d} />)}</datalist></div>
               <div><Label>How would you like to talk?</Label>
                 <Select value={f.preferred_mode} onChange={(e) => setF({ ...f, preferred_mode: e.target.value })}>
                   {(adv?.consult_modes.length ? adv.consult_modes : ["chat"]).map((m) => <option key={m} value={m}>{opts?.consult_modes[m] ?? m}</option>)}
