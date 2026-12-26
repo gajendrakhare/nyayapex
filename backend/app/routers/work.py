@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
-from ..services import ai_log, articles, calc_links, court_fees, district_formats, limitation, llm, predeposit
+from ..services import ai_log, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
 from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf
 from ..services.lint import lint
@@ -238,21 +238,48 @@ def export_draft(body: ExportIn, user: User = Depends(professional), db: Session
 # ---------- Registry Compliance ----------
 
 @router.post("/compliance/check")
-async def compliance_check(file: UploadFile = File(...), case_id: int | None = Form(None),
+async def compliance_check(file: UploadFile = File(...), case_id: int | None = Form(None), court_level: str | None = Form(None),
                            user: User = Depends(professional), db: Session = Depends(get_db)):
+    """The matter's court decides which rules apply (an older matter without a court is a Supreme Court matter);
+    without a matter, the court the advocate picked."""
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "Upload the final paper-book as a PDF.")
+    c = db.get(Case, case_id) if case_id else None
+    if c and c.workspace_id != user.workspace_id:
+        c = None
+    level = (c.court_level or "SC") if c else (court_level if court_level in ("SC", "HC", "DISTRICT", "TRIBUNAL", "OTHER") else "SC")
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
         tmp.write(await file.read())
         path = Path(tmp.name)
     try:
-        report = check_pdf(path)
+        report = check_pdf(path, level, c.court_name if c else None)
     finally:
         path.unlink(missing_ok=True)
-    if case_id and (c := db.get(Case, case_id)) and c.workspace_id == user.workspace_id:
+    if c:
         c.filing_status, c.defects = report["status"], len(report["defects"])
         db.commit()
     return report
+
+
+@router.get("/compliance/checklist")
+def compliance_checklist(case_id: int | None = None, level: str | None = None, case_type: str | None = None,
+                         user: User = Depends(professional), db: Session = Depends(get_db)):
+    """What to file with a matter, by its court and case type (or the court and type picked)."""
+    c = db.get(Case, case_id) if case_id else None
+    if c and c.workspace_id == user.workspace_id:
+        level, case_type = c.court_level or "SC", c.case_type
+    out = filing_checklist.checklist(level, case_type)
+    wanted = list({i["ref"] for i in out["items"] if i["ref"]})
+    have = {(code, n) for code, n in db.execute(
+        select(Statute.code, StatuteSection.number).join(StatuteSection, StatuteSection.statute_id == Statute.id)
+        .where(tuple_(Statute.code, StatuteSection.number).in_(wanted)))} if wanted else set()
+    formats = _formats()
+    items = []
+    for i in out["items"]:
+        t = formats.get(i["draft"]) if i["draft"] else None
+        items.append({**i, "ref": {"code": i["ref"][0], "s": i["ref"][1]} if i["ref"] in have else None,
+                      "draft": {"id": t["id"], "court": t["court"], "tribunal": t.get("tribunal"), "label": t["label"]} if t else None})
+    return {**out, "level": level, "case_type": case_type, "items": items}
 
 
 class LimitationIn(BaseModel):

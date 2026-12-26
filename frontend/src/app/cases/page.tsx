@@ -413,13 +413,11 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
             </details>
           </>}
 
-          {/* Registry filing status and defects belong to the Supreme Court / High Court registry */}
-          {level !== "DISTRICT" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Filing status</Label><Select value={f.filing_status} onChange={set("filing_status")}>{["READY", "AT RISK", "NOT READY"].map((t) => <option key={t}>{t}</option>)}</Select></div>
-              <div><Label>{level === "SC" || level === "HC" ? "Open registry defects" : "Open defects"}</Label><Input type="number" min={0} value={f.defects} onChange={set("defects")} /></div>
-            </div>
-          )}
+          {/* Readiness at the filing counter; the Registry Compliance check also writes these */}
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>{level === "DISTRICT" ? "Filing scrutiny" : "Filing status"}</Label><Select value={f.filing_status} onChange={set("filing_status")}>{["READY", "AT RISK", "NOT READY"].map((t) => <option key={t}>{t}</option>)}</Select></div>
+            <div><Label>{level === "SC" || level === "HC" ? "Open registry defects" : level === "DISTRICT" ? "Open objections" : "Open defects"}</Label><Input type="number" min={0} value={f.defects} onChange={set("defects")} /></div>
+          </div>
           {hint.cnr && <p className="text-xs text-muted">The CNR is printed on every eCourts order and case-status page. eCourts asks for a CAPTCHA, so Nyay Apex does not read it automatically: check it on <a href={ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="text-brand underline dark:text-accent">eCourts</a> and paste the page above.</p>}
         </div>
         {error && <div className="border-t border-line px-5 pt-3"><Alert tone="bad">{error}</Alert></div>}

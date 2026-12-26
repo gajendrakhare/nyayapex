@@ -3,6 +3,10 @@
 RULES below reflect common Supreme Court e-filing practice (A4, Times New Roman 14,
 1.5 spacing, page numbering, indexed annexures). The Registry issues circulars that
 change these from time to time - VERIFY RULES AGAINST THE CURRENT CIRCULAR before pilot.
+
+Only a Supreme Court matter is held to those rules. For a High Court, district court or
+tribunal the same points are reported as guidance (Nyay Apex does not hold each court's own
+rules yet), and only what every court needs - legible numbered pages, a prayer - stays strict.
 """
 
 import re
@@ -36,7 +40,29 @@ def _defect(code: str, severity: str, issue: str, fix: str, pages: list[int] | N
     return {"code": code, "severity": severity, "issue": issue, "fix": fix, "pages": (pages or [])[:20]}
 
 
-def check_pdf(path: Path) -> dict:
+COURT_LABEL = {"SC": "Supreme Court", "HC": "High Court", "DISTRICT": "District Court", "TRIBUNAL": "Tribunal", "OTHER": "Other forum"}
+
+# Supreme Court practices that other courts may not follow: guidance only outside the Supreme Court.
+_SC_ONLY = {"FONT_SIZE", "FONT_FAMILY", "MARGINS", "MISSING_SYNOPSIS", "ANNEXURE_MARKING"}
+_SOFTER = {"critical": "major", "major": "minor", "minor": "minor"}
+
+
+def _for_court(d: dict, level: str) -> dict:
+    """Severity of one defect for the matter's court."""
+    if level == "SC":
+        return d
+    if d["code"] in _SC_ONLY:
+        return {**d, "severity": "minor", "issue": d["issue"] + " (Supreme Court practice - check your court's own rules)"}
+    if d["code"] in ("MISSING_INDEX", "MISSING_AFFIDAVIT"):
+        # usual in a High Court; in a district court or tribunal it depends on what is being filed
+        return {**d, "severity": "major" if level == "HC" else "minor"}
+    if d["code"] == "PAGE_SIZE":
+        return {**d, "severity": _SOFTER[d["severity"]]}
+    return d
+
+
+def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None = None) -> dict:
+    level = court_level if court_level in COURT_LABEL else "SC"
     defects: list[dict] = []
     sizes: Counter[float] = Counter()
     fonts: Counter[str] = Counter()
@@ -112,10 +138,12 @@ def check_pdf(path: Path) -> dict:
         {f"{m.group(1).upper()}-{m.group(2)}" for m in re.finditer(r"\bANNEXURE\s*[-–]?\s*([PR])\s*[-–]?\s*(\d+)", joined, re.I)},
         key=lambda a: (a[0], int(a[2:])),
     )
-    if not annexures:
+    other_marks = re.search(r"\bANNEXURE\s*[-–]?\s*[A-Z]?\s*[-–]?\s*\d+|\bDOCUMENT\s+NO\.?\s*\d+", joined, re.I)
+    if not annexures and not (level != "SC" and other_marks):
         defects.append(_defect("ANNEXURE_MARKING", "major", "No annexures marked as ANNEXURE P-1, P-2 …",
                                "Mark each annexure (P-1, P-2 … for petitioner) and list it in the index with page numbers."))
 
+    defects = [_for_court(d, level) for d in defects]
     worst = max((SEVERITY_ORDER[d["severity"]] for d in defects), default=0)
     status = "NOT READY" if worst == 3 else "AT RISK" if worst == 2 else "READY"
     return {
@@ -125,5 +153,11 @@ def check_pdf(path: Path) -> dict:
         "body_font": body_font,
         "annexures_found": annexures,
         "defects": sorted(defects, key=lambda d: -SEVERITY_ORDER[d["severity"]]),
-        "note": "Rule-based check. Verify against the current SC Registry circular; this is not a substitute for scrutiny.",
+        "court_level": level,
+        "checked_as": COURT_LABEL[level] + (f" - {court_name}" if court_name and level != "SC" else ""),
+        "note": ("Rule-based check against Supreme Court e-filing practice. Verify against the current SC Registry circular; "
+                 "this is not a substitute for scrutiny.") if level == "SC" else
+                ("General checks only. Nyay Apex does not yet hold this court's own filing rules, so points marked "
+                 "'Supreme Court practice' are guidance, not defects. Check the court's rules and practice directions; "
+                 "this is not a substitute for scrutiny."),
     }

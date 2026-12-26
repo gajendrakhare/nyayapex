@@ -6,11 +6,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, upload, type Case, type Defect, type FilingStatus } from "@/lib/api";
-import { STATES, levelOf, matterState, tribunalOf } from "@/lib/courts";
+import { CASE_TYPES, COURT_LEVELS, STATES, courtLine, levelOf, matterState, tribunalOf, type CourtLevel } from "@/lib/courts";
+import { useQueryParam } from "@/lib/hooks";
 
 interface Report {
   status: FilingStatus; pages: number; body_font_size: number; body_font: string;
-  annexures_found: string[]; defects: Defect[]; note: string;
+  annexures_found: string[]; defects: Defect[]; note: string; court_level?: string; checked_as?: string;
 }
 /** A provision in the Bare Acts library: opens /law?code=…&s=… */
 interface LawRef { code: string; s: string }
@@ -112,10 +113,69 @@ export default function CompliancePage() {
   );
 }
 
+interface CheckItem {
+  text: string; basis: string; kind: "law" | "judgment" | "practice"; ref: LawRef | null; draft: DraftRef | null;
+  calc: "fee" | "limitation" | "predeposit" | null; when: string | null;
+}
+interface Checklist { specific: boolean; items: CheckItem[]; note: string }
+
+/** What to file with the matter, by court and case type. Ticks are for the advocate's own use and are not saved. */
+function FilingChecklist({ caseId, level, caseType }: { caseId: string; level: string; caseType: string }) {
+  const [data, setData] = useState<Checklist | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Record<number, boolean>>({});
+  useEffect(() => {
+    const q = new URLSearchParams(caseId ? { case_id: caseId } : { level, case_type: caseType });
+    api<Checklist>(`/api/compliance/checklist?${q}`).then(setData).catch((e) => setError((e as Error).message));
+  }, [caseId, level, caseType]);
+  const calcHref = (k: string) => k === "fee" ? `/compliance${caseId ? `?case=${caseId}` : ""}#court-fee`
+    : k === "predeposit" ? "/compliance#pre-deposit" : `/compliance${caseId ? `?case=${caseId}` : ""}`;
+  const ticked = data ? data.items.filter((_, i) => done[i]).length : 0;
+  return (
+    <Card title={`What to file: ${caseType || "matter"}`} actions={data ? <span className="text-xs text-muted">{ticked}/{data.items.length} ready</span> : null}>
+      {error && <Alert tone="bad">{error}</Alert>}
+      {!data && !error && <p className="text-sm text-muted">Loading…</p>}
+      {data && <>
+        {!data.specific && <p className="mb-3 text-xs text-warn-ink">No list of its own for this case type yet: general items only.</p>}
+        <ul className="space-y-2.5">
+          {data.items.map((it, i) => (
+            <li key={i} className="flex gap-2.5">
+              <input type="checkbox" checked={!!done[i]} onChange={(e) => setDone({ ...done, [i]: e.target.checked })}
+                className="mt-1 accent-[var(--brand)]" aria-label={it.text} />
+              <div className="min-w-0 flex-1 text-sm">
+                <p className={clsx("text-ink", done[i] && "text-muted line-through")}>{it.text}{it.when && <span className="text-muted"> (if {it.when})</span>}</p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink-2">
+                  <span>{it.basis}</span>
+                  {it.kind === "practice" && <Badge tone="warn">practice: check your court&apos;s rules</Badge>}
+                  {it.kind === "judgment" && <Badge tone="neutral">Supreme Court judgment</Badge>}
+                  <LawLink r={it.ref} />
+                  {it.draft && <Link href={draftHref(it.draft, caseId || undefined)} className="font-medium text-brand underline-offset-2 hover:underline">Draft: {it.draft.label}</Link>}
+                  {it.calc && <Link href={calcHref(it.calc)} className="font-medium text-brand underline-offset-2 hover:underline">
+                    {it.calc === "fee" ? "Court fee calculator" : it.calc === "predeposit" ? "Pre-deposit calculator" : "Limitation calculator"}</Link>}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 border-t border-line pt-2 text-xs text-muted">{data.note}</p>
+      </>}
+    </Card>
+  );
+}
+
 function FormatCheck({ cases }: { cases: Case[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [caseId, setCaseId] = useState("");
+  // Opened from a matter (?case=…): that matter is chosen. Its court decides the rules; without a matter, the court picked here.
+  const asked = useQueryParam("case");
+  const [picked, setPicked] = useState<string | null>(null);
+  const caseId = picked ?? (asked && cases.some((c) => String(c.id) === asked) ? asked : "");
+  const matter = cases.find((c) => String(c.id) === caseId);
+  const [court, setCourt] = useState("SC");
+  const level = matter ? levelOf(matter) : court;
+  const [ctype, setCtype] = useState("");
+  const typeList = CASE_TYPES[level as CourtLevel] ?? [];
+  const caseType = matter ? matter.case_type : typeList.includes(ctype) ? ctype : typeList[0] ?? "";
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +186,7 @@ function FormatCheck({ cases }: { cases: Case[] }) {
     const form = new FormData();
     form.append("file", file);
     if (caseId) form.append("case_id", caseId);
+    else form.append("court_level", court);
     try { setReport(await upload<Report>("/api/compliance/check", form)); } catch (e) { setError((e as Error).message); }
     setLoading(false);
   }
@@ -140,23 +201,42 @@ function FormatCheck({ cases }: { cases: Case[] }) {
             <span className="truncate text-sm text-ink">{file?.name ?? "Choose final PDF…"}</span>
             <input ref={input} type="file" accept=".pdf" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </button>
-          <div className="sm:w-44">
-            <Label>Update matter</Label>
-            <Select value={caseId} onChange={(e) => setCaseId(e.target.value)}>
-              <option value="">— none —</option>
-              {cases.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-            </Select>
-          </div>
           <Button onClick={run} loading={loading} disabled={!file}>Check</Button>
         </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div>
+            <Label hint="its result is saved to the matter">Matter</Label>
+            <Select value={caseId} onChange={(e) => setPicked(e.target.value)} aria-label="Matter">
+              <option value="">— none —</option>
+              {cases.map((c) => <option key={c.id} value={c.id}>{c.title} · {courtLine(c)}</option>)}
+            </Select>
+          </div>
+          <div>
+            <Label hint={matter ? "from the matter" : undefined}>Court rules</Label>
+            <Select value={level} onChange={(e) => setCourt(e.target.value)} disabled={!!matter} aria-label="Court rules">
+              {COURT_LEVELS.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
+            </Select>
+          </div>
+          <div>
+            <Label hint={matter ? "from the matter" : undefined}>Case type</Label>
+            <Select value={caseType} onChange={(e) => setCtype(e.target.value)} disabled={!!matter} aria-label="Case type">
+              {(matter && !typeList.includes(caseType) ? [caseType, ...typeList] : typeList).map((t) => <option key={t} value={t}>{t}</option>)}
+            </Select>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-muted">{level === "SC"
+          ? "Checked against Supreme Court e-filing practice: A4, Times New Roman 14, margins, index, synopsis, prayer, affidavit, Annexure P-1 …"
+          : "General checks: A4, page numbers, blank pages and the prayer. Supreme Court practices (font, margins, synopsis, P-1 marking) are shown as guidance only."}</p>
         {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
       </Card>
+
+      <FilingChecklist key={`${caseId}|${level}|${caseType}`} caseId={caseId} level={level} caseType={caseType} />
 
       {report ? (
         <Card pad={false}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
             <div>
-              <div className="text-xs font-medium uppercase tracking-wide text-ink-2">Filing readiness status</div>
+              <div className="text-xs font-medium uppercase tracking-wide text-ink-2">Filing readiness status{report.checked_as ? ` · ${report.checked_as}` : ""}</div>
               <div className="mt-1.5"><StatusBadge status={report.status} large /></div>
             </div>
             <div className="grid grid-cols-3 gap-4 text-right text-sm">

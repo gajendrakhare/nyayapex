@@ -97,6 +97,7 @@ export default function MatterPage() {
 
       <div className="-mt-2 mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <Link href={`/drafting?case=${m.case.id}`} className="font-medium text-brand hover:underline dark:text-accent">Draft for this matter</Link>
+        <Link href={`/compliance?case=${m.case.id}`} className="font-medium text-brand hover:underline dark:text-accent">Paper-book check</Link>
         <Link href={`/compliance?case=${m.case.id}`} className="font-medium text-brand hover:underline dark:text-accent">Limitation</Link>
         <Link href={`/compliance?case=${m.case.id}#court-fee`} className="font-medium text-brand hover:underline dark:text-accent">Court fee</Link>
         <Link href="/compliance#pre-deposit" className="font-medium text-brand hover:underline dark:text-accent">Pre-deposit</Link>
