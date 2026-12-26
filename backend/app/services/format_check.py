@@ -199,7 +199,7 @@ COURT_RULES.update({
 COURT_RULES.update({
     "nclt": {
         "hc": None, "by": None, "states": (), "tribunal": "NCLT",
-        "match": r"\bnclt\b|national company law tribunal", "checks": {"MARGINS"},
+        "match": r"\bnclt\b|national company law tribunal", "unless": r"\bnclat\b|appellate", "checks": {"MARGINS"},
         "margins": {"left": 5 * CM, "right": 2.5 * CM, "top": 4 * CM, "bottom": 0},
         "rule": "In English (or with an English translation); typed or printed in double spacing on one side of standard "
                 "petition paper; margins about 4 cm at the top, 5 cm left and 2.5 cm right; paginated, indexed and "
@@ -216,6 +216,28 @@ COURT_RULES.update({
                 "paper-book form. Paper size and font are not fixed by the rule.",
         "source": "National Company Law Appellate Tribunal Rules, 2016, rule 19(1) (G.S.R. 717(E), 21.07.2016)",
         "url": "https://nclat.nic.in/sites/default/files/2023-06/NCLAT_Rules.pdf",
+    },
+})
+
+_DRT_SOP = ("Department of Financial Services, e-SewaKendra Standard Operating Procedure (Service for Litigants/Advocates) "
+            "2023 for Debts Recovery Tribunals and Appellate Tribunals, para 2.4.2(1)(a)")
+_DRT_RULE = ("Typed or printed in English in Times New Roman 13 (or in Hindi), double spacing, on A4; left margin 5 cm and "
+             "right margin 2.5 cm; paginated, indexed and stitched as a paper book (OA in Part I memo of parties, dates, "
+             "application and affidavits; Part II vakalatnama; Part III documents).")
+COURT_RULES.update({
+    "drt": {
+        "hc": None, "by": None, "states": (), "tribunal": "DRT",
+        "match": r"\bdrt\b|debts? recovery tribunal", "unless": r"\bdrat\b|appellate",
+        "paper": A4, "paper_name": "A4", "font_size": 13, "fonts": ("times", "tnr"), "font_name": "Times New Roman (or Hindi)",
+        "margins": {"left": 5 * CM, "right": 2.5 * CM, "top": 0, "bottom": 0},
+        "rule": _DRT_RULE, "source": _DRT_SOP, "url": "https://drt.gov.in/images/efiling_notice.pdf",
+    },
+    "drat": {
+        "hc": None, "by": None, "states": (), "tribunal": "DRAT",
+        "match": r"\bdrat\b|debts? recovery appellate",
+        "paper": A4, "paper_name": "A4", "font_size": 13, "fonts": ("times", "tnr"), "font_name": "Times New Roman (or Hindi)",
+        "margins": {"left": 5 * CM, "right": 2.5 * CM, "top": 0, "bottom": 0},
+        "rule": _DRT_RULE, "source": _DRT_SOP, "url": "https://drt.gov.in/images/efiling_notice.pdf",
     },
 })
 
@@ -266,7 +288,7 @@ def court_rule(level: str, court_name: str | None, cnr: str | None = None, place
     if level == "TRIBUNAL" and court_name:
         for key, r in COURT_RULES.items():
             if r.get("match") and re.search(r["match"], court_name, re.I) and not (
-                    key == "nclt" and re.search(COURT_RULES["nclat"]["match"], court_name, re.I)):
+                    r.get("unless") and re.search(r["unless"], court_name, re.I)):
                 return {"key": key, **r}
     if level == "DISTRICT":
         st = _state_of(cnr, place, state)
@@ -434,5 +456,5 @@ def rules_list() -> list[dict]:
     from .state_practice import STATES
     return [{"key": k, "high_court": f"High Court of {r['hc']}" if r["hc"] else None,
              "issuer": r["tribunal"] if r.get("tribunal") else f"High Court of {r['hc'] or r['by']}",
-             "tribunal": r.get("tribunal"), "match": r.get("match"), "states": [STATES[c]["name"] for c in r["states"] if c in STATES],
+             "tribunal": r.get("tribunal"), "match": r.get("match"), "unless": r.get("unless"), "states": [STATES[c]["name"] for c in r["states"] if c in STATES],
              "rule": r["rule"], "source": r["source"], "url": r["url"]} for k, r in COURT_RULES.items()]

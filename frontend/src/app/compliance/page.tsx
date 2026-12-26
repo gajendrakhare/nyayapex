@@ -16,7 +16,7 @@ interface Report {
 }
 /** A court whose own paper-book format rule is held, read from its official text. */
 interface CourtRule {
-  key: string; high_court: string | null; issuer: string; tribunal?: string | null; match?: string | null;
+  key: string; high_court: string | null; issuer: string; tribunal?: string | null; match?: string | null; unless?: string | null;
   states: string[]; rule: string; source: string; url: string;
 }
 
@@ -25,8 +25,8 @@ function ruleFor(rules: CourtRule[], level: string, hc?: string | null, state?: 
   const norm = (v: string) => v.toLowerCase().replace(/\band\b/g, "&");
   if (level === "HC" && hc) return rules.find((r) => r.high_court && norm(hc).includes(norm(r.high_court.replace("High Court of ", ""))));
   if (level === "TRIBUNAL" && hc) {
-    const hits = rules.filter((r) => r.match && new RegExp(r.match, "i").test(hc));
-    return hits.find((r) => r.key === "nclat") ?? hits[0];  // "NCLAT" also reads as a company law tribunal
+    // "unless" keeps an appellate tribunal ("NCLAT", "DRAT") from reading as the tribunal below it
+    return rules.find((r) => r.match && new RegExp(r.match, "i").test(hc) && !(r.unless && new RegExp(r.unless, "i").test(hc)));
   }
   if (level === "DISTRICT" && state) return rules.find((r) => r.states.includes(state));
   return undefined;
