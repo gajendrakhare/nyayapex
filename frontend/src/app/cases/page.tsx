@@ -181,12 +181,15 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
   // District courts and High Courts are on eCourts: the form follows its case-status page
   const ecourts = level === "DISTRICT" || level === "HC";
   const d: CaseDetails = f.details ?? {};
+  // District court: State -> district -> court. The State is not saved: it follows from the CNR or the district.
+  const [stCode, setStCode] = useState(() => cnrState(value.cnr) ?? stateOfDistrict(value.court_place) ?? "");
   const stageList = STAGES[level].includes(f.stage) ? STAGES[level] : [f.stage, ...STAGES[level]];
   const setLevel = (l: CourtLevel) => {
     if (l === level) return;
     setF({ ...f, court_level: l, case_type: CASE_TYPES[l][0], stage: STAGES[l].includes(f.stage) ? f.stage : "Drafting",
       court_name: l === "SC" ? "Supreme Court of India" : "", diary_no: l === "SC" ? f.diary_no : "", cnr: HINTS[l].cnr ? f.cnr : "",
-      court_place: HINTS[l].place ? f.court_place : "" });
+      court_place: "" });
+    if (l === "DISTRICT" && !stCode) setStCode(cnrState(f.cnr) ?? "");
   };
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -211,8 +214,6 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
       ...(b ? { court_place: b.length === 1 ? b[0] : b.includes(f.court_place ?? "") ? f.court_place : "" } : {}),
       ...(t && !t.includes(f.case_type) ? { case_type: t[0] } : {}) });
   };
-  // District court: State -> district -> court. The State is not saved: it follows from the CNR or the district.
-  const [stCode, setStCode] = useState(() => cnrState(value.cnr) ?? stateOfDistrict(value.court_place) ?? "");
   const districts = stCode ? DISTRICTS_BY_STATE[stCode].districts : [];
   const pickState = (name: string) => {
     const code = DISTRICT_STATES.find((s) => s.name === name)?.code ?? "";
@@ -253,7 +254,7 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
     const details = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== "" && v !== undefined));
     try {
       await api(id ? `/api/cases/${id}` : "/api/cases", { method: id ? "PATCH" : "POST", json: {
-        ...f, defects: Number(f.defects), diary_no: level === "SC" ? f.diary_no || null : null, cnr: hint.cnr ? f.cnr || null : null,
+        ...f, defects: Math.max(0, Math.floor(Number(f.defects) || 0)), diary_no: level === "SC" ? f.diary_no || null : null, cnr: hint.cnr ? (f.cnr ?? "").replace(/[\s-]/g, "").toUpperCase() || null : null,
         court_name: f.court_name || null, court_place: hint.place ? f.court_place || null : null,
         details: Object.keys(details).length ? details : null } });
       try { localStorage.setItem(LAST_LEVEL, level); } catch { /* private mode */ }
@@ -300,7 +301,7 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
               </div>)}
           {filled && <Alert tone={filled.startsWith("Nothing") ? "warn" : "good"}>{filled}</Alert>}
 
-          <div><Label>Title</Label><Input value={f.title} onChange={set("title")} placeholder="State of X v. Y" /></div>
+          <div><Label>Title</Label><Input value={f.title} onChange={set("title")} placeholder="State of X v. Y" maxLength={300} /></div>
           {level === "DISTRICT" && (
             <div className="grid grid-cols-2 gap-3">
               <div><Label>State / UT</Label>
@@ -309,7 +310,9 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
                 {stCode
                   ? <Pick key={`district-${stCode}`} label="District" value={f.court_place ?? ""} options={districts}
                       onChange={(v) => setF({ ...f, court_place: v })} placeholder="District / city" maxLength={120} />
-                  : <Select disabled aria-label="District"><option>Pick the State first</option></Select>}</div>
+                  : f.court_place
+                    ? <Input value={f.court_place} onChange={set("court_place")} aria-label="District (typed)" maxLength={120} />
+                    : <Select disabled aria-label="District"><option>Pick the State first</option></Select>}</div>
               <div className="col-span-2"><Label>Court</Label>
                 <Pick label="Court" value={courtName} onChange={setCourtName} options={DISTRICT_COURTS} placeholder={hint.court} maxLength={200} /></div>
             </div>
@@ -319,9 +322,9 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
               <div className={hint.place ? "" : "col-span-2"}>
                 <Label>{level === "HC" ? "High Court" : "Forum"}</Label>
                 {hint.courtList.length > 0
-                  ? <Pick label={level === "HC" ? "High Court" : "Forum"} value={courtName} onChange={setCourtName}
+                  ? <Pick key={`court-${level}`} label={level === "HC" ? "High Court" : "Forum"} value={courtName} onChange={setCourtName}
                       options={level === "HC" ? HIGH_COURTS : TRIBUNALS} placeholder={hint.court} maxLength={200} />
-                  : <Input value={courtName} onChange={set("court_name")} placeholder={hint.court} />}
+                  : <Input value={courtName} onChange={set("court_name")} placeholder={hint.court} maxLength={200} />}
               </div>
               {hint.place && <div>
                 <Label hint={level === "HC" ? "seat / bench" : undefined}>
@@ -330,7 +333,7 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
                   ? <Pick key={`bench-${courtName}`} label="Bench" value={f.court_place ?? ""} options={benches}
                       onChange={(v) => setF({ ...f, court_place: v })} placeholder="Bench / place" maxLength={120} />
                   : <><Input value={f.court_place ?? ""} onChange={set("court_place")} placeholder={level === "HC" ? "Pick the High Court first" : "Lucknow"}
-                      list="district-places" disabled={level === "HC" && !courtName} />
+                      list="district-places" disabled={level === "HC" && !courtName} maxLength={120} />
                     <datalist id="district-places">{DISTRICT_PLACES.map((p) => <option key={p} value={p} />)}</datalist></>}
               </div>}
             </div>
@@ -343,26 +346,28 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
                 onChange={(v) => setF({ ...f, case_type: v })} placeholder={types[0]} maxLength={40} />
             </div>
             {level === "SC"
-              ? <div><Label hint="with year">Diary no.</Label><Input value={f.diary_no ?? ""} onChange={set("diary_no")} placeholder="34272/2026" /></div>
+              ? <div><Label hint="with year">Diary no.</Label><Input value={f.diary_no ?? ""} onChange={set("diary_no")} placeholder="34272/2026" maxLength={50} /></div>
               : hint.cnr && <div><Label hint="16 characters">CNR number</Label><Input value={f.cnr ?? ""} onChange={setCnr} placeholder="UPJS010067862026" className="font-mono uppercase" maxLength={20} /></div>}
           </div>
+          {hint.cnr && !cnr && (f.cnr ?? "").replace(/[\s-]/g, "").length > 0 &&
+            <p className="-mt-1 text-xs text-warn-ink">A CNR has 16 characters: 4 letters then 12 digits, e.g. UPJS010067862026.</p>}
           {cnr && <p className="-mt-1 text-xs text-ink-2">CNR: {cnr.state} · establishment {cnr.establishment} · case {cnr.serial} of {cnr.year}</p>}
 
           {ecourts ? (
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Filing no.</Label><Input value={d.filing_no ?? ""} onChange={setD("filing_no")} placeholder="2874/2026" className="font-mono" /></div>
               <div><Label>Filing date</Label><Input type="date" value={d.filing_date ?? ""} onChange={setD("filing_date")} /></div>
-              <div><Label>Registration no.</Label><Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder="234/2026" className="font-mono" /></div>
+              <div><Label>Registration no.</Label><Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder="234/2026" className="font-mono" maxLength={80} /></div>
               <div><Label>Registration date</Label><Input type="date" value={d.registration_date ?? ""} onChange={setD("registration_date")} /></div>
               <div><Label>First hearing date</Label><Input type="date" value={d.first_hearing ?? ""} onChange={setD("first_hearing")} /></div>
               <div><Label>Next hearing date</Label><Input type="date" value={f.next_hearing ?? ""} onChange={set("next_hearing")} /></div>
             </div>
           ) : (
             <div><Label hint={level === "SC" ? "tracks the cause lists" : undefined}>Case number</Label>
-              <Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder={hint.number} className="font-mono" /></div>
+              <Input value={f.case_number ?? ""} onChange={set("case_number")} placeholder={hint.number} className="font-mono" maxLength={80} /></div>
           )}
 
-          <div><Label>{ecourts ? "Court number and judge" : "Bench"}</Label><Input value={f.bench ?? ""} onChange={set("bench")} placeholder={level === "DISTRICT" ? "1-District and Sessions Judge" : hint.bench} /></div>
+          <div><Label>{ecourts ? "Court number and judge" : "Bench"}</Label><Input value={f.bench ?? ""} onChange={set("bench")} maxLength={200} placeholder={level === "DISTRICT" ? "1-District and Sessions Judge" : hint.bench} /></div>
 
           {ecourts && (
             <div className="grid grid-cols-2 gap-3">
@@ -416,11 +421,11 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
             </div>
           )}
           {hint.cnr && <p className="text-xs text-muted">The CNR is printed on every eCourts order and case-status page. eCourts asks for a CAPTCHA, so Nyay Apex does not read it automatically: check it on <a href={ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="text-brand underline dark:text-accent">eCourts</a> and paste the page above.</p>}
-          {error && <Alert tone="bad">{error}</Alert>}
         </div>
+        {error && <div className="border-t border-line px-5 pt-3"><Alert tone="bad">{error}</Alert></div>}
         <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} loading={saving} disabled={!f.title.trim() || !f.case_type.trim()}>Save</Button>
+          <Button onClick={save} loading={saving} disabled={!f.title.trim() || !f.case_type.trim() || (!!hint.cnr && !!(f.cnr ?? "").trim() && !cnr)}>Save</Button>
         </div>
       </div>
     </div>
@@ -461,8 +466,8 @@ function BulkForm({ ids, onClose, onSaved }: { ids: number[]; onClose: () => voi
           </div>
           <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={f.clear_hearing} onChange={(e) => setF({ ...f, clear_hearing: e.target.checked, next_hearing: "" })} />Clear the next hearing date</label>
           <div><Label>Bench</Label><Input value={f.bench} onChange={(e) => setF({ ...f, bench: e.target.value })} placeholder="No change" /></div>
-          {error && <Alert tone="bad">{error}</Alert>}
         </div>
+        {error && <div className="border-t border-line px-5 pt-3"><Alert tone="bad">{error}</Alert></div>}
         <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button onClick={save} loading={saving} disabled={!any}>Apply to {ids.length}</Button>

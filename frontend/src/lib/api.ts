@@ -7,12 +7,24 @@ export class ApiError extends Error {
   }
 }
 
+/** The server's error in words: a FastAPI form check (422) names the field instead of showing raw JSON. */
+function errorText(body: { detail?: unknown } | null): string | null {
+  const d = body?.detail;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d) && d.length) {
+    const first = d[0] as { loc?: (string | number)[]; msg?: string };
+    const field = (first.loc ?? []).filter((x) => x !== "body" && typeof x === "string").join(" ").replace(/_/g, " ");
+    const msg = (first.msg ?? "is not valid").replace(/^Value error, /, "");
+    return field ? `Check "${field}": ${msg}.` : `${msg}.`;
+  }
+  return null;
+}
+
 async function handle<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
     try {
-      const body = await res.json();
-      msg = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? body);
+      msg = errorText(await res.json()) ?? msg;
     } catch {}
     throw new ApiError(res.status, msg);
   }
@@ -70,7 +82,7 @@ export async function postDownload<R>(path: string, body: FormData | unknown, fi
   const res = await rawFetch(path, body instanceof FormData ? { method: "POST", body } : { method: "POST", json: body });
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
-    try { const b = await res.json(); msg = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail ?? b); } catch {}
+    try { msg = errorText(await res.json()) ?? msg; } catch {}
     throw new ApiError(res.status, msg);
   }
   const report = res.headers.get("X-Report");

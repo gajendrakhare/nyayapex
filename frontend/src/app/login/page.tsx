@@ -15,7 +15,11 @@ import { rememberNext, takeNext } from "@/lib/next";
 type Session = { user: Me };
 type Done = (r: Session) => void;
 
-const phoneDigits = (v: string) => v.replace(/\D/g, "").slice(-10);
+/** Same rule as the server: drop a leading +91 or 0, never cut a longer number down (a typo would reach someone else). */
+const phoneDigits = (v: string) => {
+  const d = v.replace(/\D/g, "");
+  return d.length === 12 && d.startsWith("91") ? d.slice(2) : d.length === 11 && d.startsWith("0") ? d.slice(1) : d;
+};
 const isPhone = (v: string) => /^[6-9]\d{9}$/.test(phoneDigits(v));
 const showPhone = (d: string) => `+91 ${d.replace(/(\d{5})(\d{5})/, "$1 $2")}`;
 const isEmail = (v: string) => /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(v.trim());
@@ -48,9 +52,9 @@ export default function LoginPage() {
           <Logo on="dark" className="h-16" />
         </Link>
         <div className="max-w-md">
-          <h1 className="text-3xl font-semibold leading-tight text-white">Your digital co-counsel for the Supreme Court of India.</h1>
+          <h1 className="text-3xl font-semibold leading-tight text-white">Your digital co-counsel for every Indian court.</h1>
           <ul className="mt-8 space-y-3 text-sm">
-            {["Plain-English research grounded in your judgments", "SLP & writ first drafts with risk flags",
+            {["Plain-English research grounded in your judgments", "Drafts in court format for district courts, High Courts, tribunals and the Supreme Court",
               "Registry readiness check before you reach the counter", "Limitation tracking for every matter"].map((t) => (
               <li key={t} className="flex gap-2.5"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />{t}</li>
             ))}
@@ -120,7 +124,8 @@ function PhoneInput({ value, onChange, autoFocus }: { value: string; onChange: (
   return (
     <div className="flex overflow-hidden rounded-lg border border-line bg-surface focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
       <span className="flex items-center border-r border-line bg-surface-2 px-3 text-sm text-ink-2">+91</span>
-      <input value={value} onChange={(e) => onChange(e.target.value)} inputMode="numeric" autoComplete="tel-national" autoFocus={autoFocus}
+      <input value={value} onChange={(e) => onChange(e.target.value)} inputMode="numeric" autoComplete="tel-national" autoFocus={autoFocus} maxLength={16}
+        aria-label="WhatsApp number"
         placeholder="98765 43210" className="w-full bg-transparent px-3 py-2.5 text-base tracking-wide text-ink placeholder:text-muted focus:outline-none" />
     </div>
   );
