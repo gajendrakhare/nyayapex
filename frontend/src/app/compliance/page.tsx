@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, upload, type Case, type Defect, type FilingStatus } from "@/lib/api";
-import { CASE_TYPES, COURT_LEVELS, HIGH_COURTS, STATES, courtLine, levelOf, matterState, tribunalOf, type CourtLevel } from "@/lib/courts";
+import { CASE_TYPES, COURT_LEVELS, HIGH_COURTS, STATES, TRIBUNALS, courtLine, levelOf, matterState, tribunalOf, type CourtLevel } from "@/lib/courts";
 import { useQueryParam } from "@/lib/hooks";
 
 interface Report {
@@ -15,12 +15,19 @@ interface Report {
   court_rule?: { key: string; rule: string; source: string; url: string } | null;
 }
 /** A court whose own paper-book format rule is held, read from its official text. */
-interface CourtRule { key: string; high_court: string | null; issuer: string; states: string[]; rule: string; source: string; url: string }
+interface CourtRule {
+  key: string; high_court: string | null; issuer: string; tribunal?: string | null; match?: string | null;
+  states: string[]; rule: string; source: string; url: string;
+}
 
-/** The held rule for a High Court, or for a State's district courts. */
+/** The held rule for a High Court, a tribunal (`hc` is then the tribunal's name), or a State's district courts. */
 function ruleFor(rules: CourtRule[], level: string, hc?: string | null, state?: string | null) {
   const norm = (v: string) => v.toLowerCase().replace(/\band\b/g, "&");
   if (level === "HC" && hc) return rules.find((r) => r.high_court && norm(hc).includes(norm(r.high_court.replace("High Court of ", ""))));
+  if (level === "TRIBUNAL" && hc) {
+    const hits = rules.filter((r) => r.match && new RegExp(r.match, "i").test(hc));
+    return hits.find((r) => r.key === "nclat") ?? hits[0];  // "NCLAT" also reads as a company law tribunal
+  }
   if (level === "DISTRICT" && state) return rules.find((r) => r.states.includes(state));
   return undefined;
 }
@@ -187,9 +194,10 @@ function FormatCheck({ cases }: { cases: Case[] }) {
   // without a matter: which High Court, or which State's district courts
   const [hcPick, setHcPick] = useState("");
   const [statePick, setStatePick] = useState("");
+  const [trPick, setTrPick] = useState("");
   const [rules, setRules] = useState<CourtRule[]>([]);
   useEffect(() => { api<CourtRule[]>("/api/compliance/court-rules").then(setRules).catch(() => setRules([])); }, []);
-  const rule = matter ? ruleFor(rules, level, matter.court_name, matterState(matter)) : ruleFor(rules, level, hcPick, statePick);
+  const rule = matter ? ruleFor(rules, level, matter.court_name, matterState(matter)) : ruleFor(rules, level, level === "TRIBUNAL" ? trPick : hcPick, statePick);
   const [ctype, setCtype] = useState("");
   const typeList = CASE_TYPES[level as CourtLevel] ?? [];
   const caseType = matter ? matter.case_type : typeList.includes(ctype) ? ctype : typeList[0] ?? "";
@@ -207,6 +215,7 @@ function FormatCheck({ cases }: { cases: Case[] }) {
       form.append("court_level", court);
       if (court === "HC" && hcPick) form.append("court_name", hcPick);
       if (court === "DISTRICT" && statePick) form.append("state", statePick);
+      if (court === "TRIBUNAL" && trPick) form.append("court_name", trPick);
     }
     try { setReport(await upload<Report>("/api/compliance/check", form)); } catch (e) { setError((e as Error).message); }
     setLoading(false);
@@ -224,7 +233,7 @@ function FormatCheck({ cases }: { cases: Case[] }) {
           </button>
           <Button onClick={run} loading={loading} disabled={!file}>Check</Button>
         </div>
-        <div className={clsx("mt-3 grid gap-3", !matter && (court === "HC" || court === "DISTRICT") ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+        <div className={clsx("mt-3 grid gap-3", !matter && (court === "HC" || court === "DISTRICT" || court === "TRIBUNAL") ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
           <div>
             <Label hint="its result is saved to the matter">Matter</Label>
             <Select value={caseId} onChange={(e) => setPicked(e.target.value)} aria-label="Matter">
@@ -247,6 +256,15 @@ function FormatCheck({ cases }: { cases: Case[] }) {
               </Select>
             </div>
           )}
+          {!matter && court === "TRIBUNAL" && (
+            <div>
+              <Label>Tribunal</Label>
+              <Select value={trPick} onChange={(e) => setTrPick(e.target.value)} aria-label="Tribunal">
+                <option value="">— choose —</option>
+                {TRIBUNALS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </Select>
+            </div>
+          )}
           {!matter && court === "DISTRICT" && (
             <div>
               <Label>State</Label>
@@ -265,7 +283,7 @@ function FormatCheck({ cases }: { cases: Case[] }) {
         </div>
         {rule ? (
           <div className="mt-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
-            <span className="font-medium text-ink">{level === "DISTRICT" ? `${rule.issuer} rule for district courts` : `${rule.issuer}'s own rule`}:</span>{" "}
+            <span className="font-medium text-ink">{level === "DISTRICT" ? `${rule.issuer} rule for district courts` : level === "TRIBUNAL" ? `${rule.issuer} Rules` : `${rule.issuer}'s own rule`}:</span>{" "}
             {rule.rule}{" "}
             <a href={rule.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Source: {rule.source}</a>
           </div>
@@ -273,7 +291,7 @@ function FormatCheck({ cases }: { cases: Case[] }) {
           <p className="mt-2 text-xs text-muted">{level === "SC"
             ? "Checked against Supreme Court e-filing practice: A4, Times New Roman 14, margins, index, synopsis, prayer, affidavit, Annexure P-1 …"
             : `General checks: A4, page numbers, blank pages and the prayer. Supreme Court practices (font, margins, synopsis, P-1 marking) are shown as guidance only.${
-              rules.length ? ` Courts whose own rule is held: ${rules.map((r) => r.high_court ? r.high_court.replace("High Court of ", "") : `${r.states.join(", ")} district courts`).join("; ")}.` : ""}`}</p>
+              rules.length ? ` Courts whose own rule is held: ${rules.map((r) => r.tribunal ?? (r.high_court ? r.high_court.replace("High Court of ", "") : `${r.states.join(", ")} district courts`)).join("; ")}.` : ""}`}</p>
         )}
         {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
       </Card>

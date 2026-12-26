@@ -76,13 +76,17 @@ COURT_RULES = {
     },
     "calcutta": {
         "hc": "Calcutta", "states": (), "paper": A4, "paper_name": "A4 white executive bond paper",
-        "font_size": 12, "fonts": ("bookman", "courier"), "font_name": "Bookman Old Style or Courier New",
-        # the Appellate Side's 3.5 cm left margin; the Original Side needs 4 cm (said in the rule text)
+        "font_size": 12, "font_sizes": (12, 14), "fonts": ("bookman", "courier", "times", "tnr"),
+        "font_name": "Bookman Old Style or Courier New 12 (e-filing: also Times New Roman, 12 or 14)",
+        # the smaller of the two rules' margins on each side (paper: Appellate Side 3.5 cm left; e-filing 1.75 in)
         "margins": {"left": 3.5 * CM, "right": 2.5 * CM, "top": 3.5 * CM, "bottom": 3 * CM},
-        "rule": "A4 white executive bond paper; Bookman Old Style or Courier New 12, 1.5 line spacing; margins 3.5 cm top, "
-                "3 cm bottom, 2.5 cm right, and 3.5 cm left on the Appellate Side or 4 cm left on the Original Side.",
+        "rule": "Paper filing: A4 white executive bond paper; Bookman Old Style or Courier New 12, 1.5 line spacing; margins "
+                "3.5 cm top, 3 cm bottom, 2.5 cm right, and 3.5 cm left on the Appellate Side or 4 cm left on the Original "
+                "Side. E-filing: A4; Times New Roman, Bookman Old Style or Courier New, 14 or 12; 1.5 line spacing, justified; "
+                "margins 1.5 in top and bottom, 1.75 in left, 1.0 in right; OCR-searchable PDF or PDF/A, bookmarked.",
         "source": "High Court at Calcutta, Appellate Side Notification No. 584-G dated 18.02.2020 (Kolkata Gazette Extraordinary; "
-                  "part of the Appellate Side and Original Side Rules)",
+                  "part of the Appellate Side and Original Side Rules); e-Filing Rules, clause 6.1 (Notification No. 3096-G "
+                  "dated 16.12.2021)",
         "url": "https://images.assettype.com/barandbench/2020-02/37146ce5-cf4b-497f-869c-7471bfc1e26a/Change_in_pleadings_style__2_.pdf",
     },
 }
@@ -191,6 +195,30 @@ COURT_RULES.update({
     },
 })
 
+# Tribunals: "tribunal" names the forum as the case form does, "match" finds it in a matter's court name.
+COURT_RULES.update({
+    "nclt": {
+        "hc": None, "by": None, "states": (), "tribunal": "NCLT",
+        "match": r"\bnclt\b|national company law tribunal", "checks": {"MARGINS"},
+        "margins": {"left": 5 * CM, "right": 2.5 * CM, "top": 4 * CM, "bottom": 0},
+        "rule": "In English (or with an English translation); typed or printed in double spacing on one side of standard "
+                "petition paper; margins about 4 cm at the top, 5 cm left and 2.5 cm right; paginated, indexed and "
+                "stitched in paper-book form. Paper size and font are not fixed by the rule.",
+        "source": "National Company Law Tribunal Rules, 2016, rule 20(1) (G.S.R. 716(E), 21.07.2016)",
+        "url": "https://nclt.gov.in/sites/default/files/basicpage/Rules_NCLT_latest.pdf",
+    },
+    "nclat": {
+        "hc": None, "by": None, "states": (), "tribunal": "NCLAT",
+        "match": r"\bnclat\b|company law appellate", "checks": {"MARGINS"},
+        "margins": {"left": 5 * CM, "right": 2.5 * CM, "top": 4 * CM, "bottom": 0},
+        "rule": "In English (or with an English translation); typed or printed in double spacing on one side of standard "
+                "paper; margins about 4 cm at the top, 5 cm left and 2.5 cm right; paginated, indexed and stitched in "
+                "paper-book form. Paper size and font are not fixed by the rule.",
+        "source": "National Company Law Appellate Tribunal Rules, 2016, rule 19(1) (G.S.R. 717(E), 21.07.2016)",
+        "url": "https://nclat.nic.in/sites/default/files/2023-06/NCLAT_Rules.pdf",
+    },
+})
+
 SC_RULE = {
     "paper": A4, "paper_name": "A4 (210 × 297 mm)", "font_size": RULES["body_font_size"], "fonts": RULES["font_family_hint"],
     "font_name": "Times New Roman",
@@ -234,6 +262,11 @@ def court_rule(level: str, court_name: str | None, cnr: str | None = None, place
         name = court_name.lower().replace("and", "&")
         for key, r in COURT_RULES.items():
             if r["hc"] and r["hc"].lower().replace("and", "&") in name:
+                return {"key": key, **r}
+    if level == "TRIBUNAL" and court_name:
+        for key, r in COURT_RULES.items():
+            if r.get("match") and re.search(r["match"], court_name, re.I) and not (
+                    key == "nclt" and re.search(COURT_RULES["nclat"]["match"], court_name, re.I)):
                 return {"key": key, **r}
     if level == "DISTRICT":
         st = _state_of(cnr, place, state)
@@ -370,7 +403,8 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
     worst = max((SEVERITY_ORDER[d["severity"]] for d in defects), default=0)
     status = "NOT READY" if worst == 3 else "AT RISK" if worst == 2 else "READY"
     if rule:
-        what = "Paper, font and margins" if ruled >= _RULED else "Paper size"
+        what = "Paper, font and margins" if ruled >= _RULED else " and ".join(
+            {"PAGE_SIZE": "Paper size", "MARGINS": "Margins", "FONT_SIZE": "Font size", "FONT_FAMILY": "Font"}[c] for c in sorted(ruled))
         note = (f"{what} checked against the court's own rule: {rule['source']}. Line spacing and "
                 "paper weight cannot be read from a PDF - check them yourself. Points marked 'Supreme Court practice' "
                 "are guidance. This is not a substitute for scrutiny.")
@@ -399,5 +433,6 @@ def rules_list() -> list[dict]:
     """The courts whose own format rule is held, for the screen."""
     from .state_practice import STATES
     return [{"key": k, "high_court": f"High Court of {r['hc']}" if r["hc"] else None,
-             "issuer": f"High Court of {r['hc'] or r['by']}", "states": [STATES[c]["name"] for c in r["states"] if c in STATES],
+             "issuer": r["tribunal"] if r.get("tribunal") else f"High Court of {r['hc'] or r['by']}",
+             "tribunal": r.get("tribunal"), "match": r.get("match"), "states": [STATES[c]["name"] for c in r["states"] if c in STATES],
              "rule": r["rule"], "source": r["source"], "url": r["url"]} for k, r in COURT_RULES.items()]
