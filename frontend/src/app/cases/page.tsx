@@ -10,6 +10,14 @@ import {
   ALL_STAGES, CASE_STATUSES, CASE_TYPES, CLIENT_SIDES, COURT_LEVELS, DISPOSAL_NATURES, ECOURTS_STAGES, ECOURTS_URL, HINTS, STAGES,
   courtLine, levelLabel, levelOf, parseEcourts, readCnr, type CourtLevel, DISTRICT_COURTS, DISTRICT_PLACES, HC_BENCHES, HIGH_COURTS,
   STATE_FORUMS, STATES, TRIBUNAL_BENCHES, TRIBUNAL_CASE_TYPES, TRIBUNALS } from "@/lib/courts";
+import { DISTRICT_STATES, DISTRICTS_BY_STATE, stateOfDistrict } from "@/lib/districts";
+
+/** State code from a CNR number ("UPJS01..." -> UP); OR and DD are older codes. */
+const cnrState = (cnr: string | null | undefined) => {
+  const code = (cnr ?? "").replace(/[\s-]/g, "").toUpperCase().slice(0, 2);
+  const c = code === "OR" ? "OD" : code === "DD" ? "DN" : code;
+  return DISTRICTS_BY_STATE[c] ? c : undefined;
+};
 
 const PRIORITIES = ["Urgent", "High", "Normal", "Low"];
 const LAST_LEVEL = "nyay.lastCourtLevel";
@@ -143,13 +151,14 @@ const OTHER = "__other__";
 function Pick({ value, options, onChange, placeholder, label, maxLength }: {
   value: string; options: string[]; onChange: (v: string) => void; placeholder?: string; label: string; maxLength?: number }) {
   const [typing, setTyping] = useState(false);
-  const other = typing || (!!value && !options.includes(value));
+  const shown = options.filter((o) => o !== "Other");  // "Other (type it)" below covers it
+  const other = typing || (!!value && !shown.includes(value));
   return (
     <div className="space-y-1.5">
       <Select value={other ? OTHER : value} aria-label={label}
         onChange={(e) => { const v = e.target.value; setTyping(v === OTHER); onChange(v === OTHER ? "" : v); }}>
         {!value && !other && <option value="">Select…</option>}
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        {shown.map((o) => <option key={o} value={o}>{o}</option>)}
         <option value={OTHER}>Other (type it)</option>
       </Select>
       {other && <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={typing}
@@ -202,6 +211,22 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
       ...(b ? { court_place: b.length === 1 ? b[0] : b.includes(f.court_place ?? "") ? f.court_place : "" } : {}),
       ...(t && !t.includes(f.case_type) ? { case_type: t[0] } : {}) });
   };
+  // District court: State -> district -> court. The State is not saved: it follows from the CNR or the district.
+  const [stCode, setStCode] = useState(() => cnrState(value.cnr) ?? stateOfDistrict(value.court_place) ?? "");
+  const districts = stCode ? DISTRICTS_BY_STATE[stCode].districts : [];
+  const pickState = (name: string) => {
+    const code = DISTRICT_STATES.find((s) => s.name === name)?.code ?? "";
+    setStCode(code);
+    if (code && !DISTRICTS_BY_STATE[code].districts.includes(f.court_place ?? "")) setF({ ...f, court_place: "" });
+  };
+  const setCnr = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = e.target.value;
+    const code = cnrState(v);
+    if (level === "DISTRICT" && code && code !== stCode && readCnr(v)) {  // a full CNR names the State
+      setStCode(code);
+      setF({ ...f, cnr: v, ...(DISTRICTS_BY_STATE[code].districts.includes(f.court_place ?? "") ? {} : { court_place: "" }) });
+    } else setF({ ...f, cnr: v });
+  };
   const cnr = readCnr(f.cnr);
   const criminal = /crim|bail|fir|138|ndps|pocso|sessions|magistrate|complaint/i.test(`${f.case_type} ${f.court_name ?? ""}`) ||
     !!(d.fir_no || d.police_station || d.acts_sections);
@@ -217,6 +242,8 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
       cnr: pc ?? f.cnr, next_hearing: next_hearing ?? f.next_hearing, bench: bench ?? f.bench,
       ...(rest.case_status === "Disposed" && STAGES[level].includes("Disposed") ? { stage: "Disposed" } : {}),
       details: { ...d, ...rest, ...(stage ? { ecourts_stage: stage } : {}), ...(case_type ? { ecourts_case_type: case_type } : {}) } });
+    const pasted = cnrState(pc);
+    if (pasted && level === "DISTRICT") setStCode(pasted);
     setPaste(null);
     setFilled(`${n} fields filled from the eCourts page. Check them before saving.`);
   }
@@ -274,13 +301,26 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
           {filled && <Alert tone={filled.startsWith("Nothing") ? "warn" : "good"}>{filled}</Alert>}
 
           <div><Label>Title</Label><Input value={f.title} onChange={set("title")} placeholder="State of X v. Y" /></div>
-          {level !== "SC" && (
+          {level === "DISTRICT" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>State / UT</Label>
+                <Pick label="State" value={DISTRICTS_BY_STATE[stCode]?.name ?? ""} options={DISTRICT_STATES.map((s) => s.name)} onChange={pickState} /></div>
+              <div><Label>District</Label>
+                {stCode
+                  ? <Pick key={`district-${stCode}`} label="District" value={f.court_place ?? ""} options={districts}
+                      onChange={(v) => setF({ ...f, court_place: v })} placeholder="District / city" maxLength={120} />
+                  : <Select disabled aria-label="District"><option>Pick the State first</option></Select>}</div>
+              <div className="col-span-2"><Label>Court</Label>
+                <Pick label="Court" value={courtName} onChange={setCourtName} options={DISTRICT_COURTS} placeholder={hint.court} maxLength={200} /></div>
+            </div>
+          )}
+          {level !== "SC" && level !== "DISTRICT" && (
             <div className="grid grid-cols-2 gap-3">
               <div className={hint.place ? "" : "col-span-2"}>
-                <Label>{level === "DISTRICT" ? "Court" : level === "HC" ? "High Court" : "Forum"}</Label>
+                <Label>{level === "HC" ? "High Court" : "Forum"}</Label>
                 {hint.courtList.length > 0
-                  ? <Pick label={level === "HC" ? "High Court" : level === "DISTRICT" ? "Court" : "Forum"} value={courtName} onChange={setCourtName}
-                      options={level === "HC" ? HIGH_COURTS : level === "TRIBUNAL" ? TRIBUNALS : DISTRICT_COURTS} placeholder={hint.court} maxLength={200} />
+                  ? <Pick label={level === "HC" ? "High Court" : "Forum"} value={courtName} onChange={setCourtName}
+                      options={level === "HC" ? HIGH_COURTS : TRIBUNALS} placeholder={hint.court} maxLength={200} />
                   : <Input value={courtName} onChange={set("court_name")} placeholder={hint.court} />}
               </div>
               {hint.place && <div>
@@ -304,7 +344,7 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
             </div>
             {level === "SC"
               ? <div><Label hint="with year">Diary no.</Label><Input value={f.diary_no ?? ""} onChange={set("diary_no")} placeholder="34272/2026" /></div>
-              : hint.cnr && <div><Label hint="16 characters">CNR number</Label><Input value={f.cnr ?? ""} onChange={set("cnr")} placeholder="UPJS010067862026" className="font-mono uppercase" maxLength={20} /></div>}
+              : hint.cnr && <div><Label hint="16 characters">CNR number</Label><Input value={f.cnr ?? ""} onChange={setCnr} placeholder="UPJS010067862026" className="font-mono uppercase" maxLength={20} /></div>}
           </div>
           {cnr && <p className="-mt-1 text-xs text-ink-2">CNR: {cnr.state} · establishment {cnr.establishment} · case {cnr.serial} of {cnr.year}</p>}
 

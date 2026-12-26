@@ -1,3 +1,5 @@
+import { stateOfDistrict } from "./districts";
+
 /** Courts a matter can be in, with the case types, stages and field hints that fit each (backend: services/courts.py). */
 
 export type CourtLevel = "DISTRICT" | "HC" | "TRIBUNAL" | "SC" | "OTHER";
@@ -86,7 +88,8 @@ export const TRIBUNAL_CASE_TYPES: Record<string, string[]> = {
 
 export const DISTRICT_COURTS = ["District & Sessions Court", "Court of Additional Sessions Judge", "Court of Civil Judge (Senior Division)",
   "Court of Civil Judge (Junior Division)", "Court of Chief Judicial Magistrate", "Court of Judicial Magistrate First Class",
-  "Court of Metropolitan Magistrate", "Family Court", "Motor Accident Claims Tribunal", "Commercial Court", "Special Court (NDPS)",
+  "Court of Metropolitan Magistrate", "Court of Chief Metropolitan Magistrate", "Court of Additional District Judge",
+  "Court of Additional Chief Judicial Magistrate", "Family Court", "Motor Accident Claims Tribunal", "Commercial Court", "Special Court (NDPS)",
   "Special Court (POCSO)", "Special Court (SC/ST Act)", "Court of Small Causes", "Gram Nyayalaya"];
 
 export const CASE_TYPES: Record<CourtLevel, string[]> = {
@@ -358,6 +361,8 @@ export function tribunalOf(court: string | null | undefined, names: string[]): s
 export function matterState(c: { cnr?: string | null; court_name?: string | null; court_place?: string | null }): string | undefined {
   const fromCnr = readCnr(c.cnr)?.state;
   if (fromCnr) return fromCnr;
+  const byDistrict = stateOfDistrict(c.court_place);  // a district court's place: "Lucknow" -> Uttar Pradesh
+  if (byDistrict && CNR_STATES[byDistrict]) return CNR_STATES[byDistrict];
   const text = `${c.court_name ?? ""} ${c.court_place ?? ""}`.toLowerCase();
   if (/\bbombay\b/.test(text)) return "Maharashtra";
   if (/punjab\s*(&|and)\s*haryana/.test(text)) return undefined;  // one High Court for two States
