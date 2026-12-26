@@ -41,7 +41,9 @@ A4, LEGAL = (595, 842), (612, 1008)
 
 # Each court's own format rule, copied from the official text named in "source". Add a court only
 # after reading that text; news reports are not enough. "hc" is the name used in the case form
-# ("High Court of <hc>"); "states" are the eCourts State codes whose district courts the same rule binds.
+# ("High Court of <hc>"), None when the rule binds only district courts; "states" are the eCourts State
+# codes whose district courts the same rule binds. "book": margins are inner/outer for printing on both
+# sides - "left" is the inner margin of an odd page, and the two swap on even pages.
 COURT_RULES = {
     "delhi": {
         "hc": "Delhi", "states": ("DL",), "paper": A4, "paper_name": "A4 (29.7 × 21 cm), not less than 75 GSM",
@@ -85,6 +87,66 @@ COURT_RULES = {
     },
 }
 
+COURT_RULES.update({
+    "bombay": {
+        "hc": "Bombay", "states": ("MH",), "paper": A4, "paper_name": "A4, not less than 75 GSM", "book": True,
+        "font_size": 14, "fonts": ("times", "tnr", "georgia"), "font_name": "Times New Roman or Georgia",
+        "margins": {"left": 5 * CM, "right": 3 * CM, "top": 0, "bottom": 0},
+        "rule": "Superior quality A4, 75 GSM or more, printed on both sides; Times New Roman or Georgia 14; inner margin "
+                "5 cm and outer margin 3 cm.",
+        "source": "High Court of Judicature at Bombay, Circular No. Rule/P.1604/2021 dated 14.07.2021 (High Court, its "
+                  "Benches at Nagpur, Aurangabad and Panaji, and all other Courts in Maharashtra; also in the Appellate "
+                  "Side Rules, Chapter XVII)",
+        "url": "https://bombayhighcourt.gov.in/bhc/libweb/notification/notificbhc/noticebom20210714125354.pdf",
+    },
+    "gujarat_district": {
+        "hc": None, "by": "Gujarat", "states": ("GJ",), "paper": A4, "paper_name": "A4 (29.7 × 21 cm), not less than 75 GSM",
+        "font_size": 14, "font_sizes": (14, 13), "fonts": ("times", "tnr", "lohit", "noto"),
+        "font_name": "Times New Roman 14 (Gujarati: Lohit Gujarati / Noto Sans Gujarati / Noto Serif Gujarati 13)",
+        "margins": {"left": 4 * CM, "right": 4 * CM, "top": 2 * CM, "bottom": 2 * CM},
+        "rule": "A4, 75 GSM or more, printed on both sides; English in Times New Roman 14, Gujarati in Lohit Gujarati / Noto "
+                "Sans Gujarati / Noto Serif Gujarati 13; 1.5 line spacing (quotations and indents 12, single spacing); "
+                "margins 4 cm left and right, 2 cm top and bottom. Not for police papers, charge-sheets, reports, "
+                "vakalatnama, original documents, plans and maps.",
+        "source": "High Court of Gujarat, Circular No. C.2002/2026 dated 15.04.2026 for the District Judiciary of Gujarat "
+                  "(in force from 01.08.2026)",
+        "url": "https://cdnbbsr.s3waas.gov.in/s3ec01494ba9ff03bdad881378a6fd4092/uploads/2026/06/2026060132.pdf",
+    },
+    "orissa": {
+        "hc": "Orissa", "states": (), "paper": A4, "paper_name": "A4 (29.7 × 21 cm), not less than 75 GSM",
+        "font_size": 14, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 5 * CM, "right": 5 * CM, "top": 3 * CM, "bottom": 3 * CM},
+        "rule": "Physical filing: A4, 75 GSM or more, printed on both sides; Times New Roman 14, 1.5 line spacing (quotations "
+                "and indents in single spacing); margins 5 cm left and right, 3 cm top and bottom. E-filing follows the "
+                "High Court of Orissa e-filing Rules, 2024.",
+        "source": "Rules of the High Court of Orissa, 1948, Part II Chapter VI Rule 4(iii)(a), as substituted by Gazette "
+                  "No. 1348 dated 12.07.2024",
+        "url": "https://orissahighcourt.nic.in/uploads/high_court_rules/orissa_high_court_rules_1726206734.pdf",
+    },
+    "telangana": {
+        "hc": "Telangana", "states": ("TS",), "paper": A4, "paper_name": "A4",
+        "font_size": 14, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 1.75 * INCH, "right": 1.0 * INCH, "top": 1.5 * INCH, "bottom": 1.5 * INCH},
+        "rule": "A4, printed on both sides; Times New Roman 14, line spacing 2, justified; margins 1.5 in top and bottom, "
+                "1.75 in left, 1.0 in right; scanned pages at 300 DPI, OCR searchable. (A4 for all filings in the "
+                "High Court from 01.12.2021.)",
+        "source": "e-Filing Rules of the High Court for the State of Telangana and all the Courts in the District Judiciary "
+                  "(Telangana Gazette Extraordinary, 29.10.2020; in force 02.11.2020); High Court circular ROC No. "
+                  "1757/SO/2020 dated 18.11.2021",
+        "url": "https://tshc.gov.in/documents/2024_07_21T19_10_23_admin_2_2021_12_28_18_10_31.pdf",
+    },
+    "gauhati": {
+        "hc": "Gauhati", "states": ("AS", "NL", "MZ", "AR"), "paper": A4, "paper_name": "A4 (29.7 × 21.7 cm), not less than 75 GSM",
+        "font_size": 14, "fonts": ("tahoma",), "font_name": "Tahoma",
+        "margins": {"left": 4 * CM, "right": 4 * CM, "top": 2 * CM, "bottom": 2 * CM},
+        "rule": "A4, 75 GSM or more, printed on both sides; Tahoma 14, 1.5 line spacing (quotations and indents 12, single "
+                "spacing); margins 4 cm left and right, 2 cm top and bottom.",
+        "source": "Gauhati High Court, Notification No. 32 dated 26.04.2021 (all Courts under its jurisdiction: Assam, "
+                  "Nagaland, Mizoram and Arunachal Pradesh)",
+        "url": "https://ghconline.gov.in/General/Notification-26-04-2021.pdf",
+    },
+})
+
 SC_RULE = {
     "paper": A4, "paper_name": "A4 (210 × 297 mm)", "font_size": RULES["body_font_size"], "fonts": RULES["font_family_hint"],
     "font_name": "Times New Roman",
@@ -127,7 +189,7 @@ def court_rule(level: str, court_name: str | None, cnr: str | None = None, place
     if level == "HC" and court_name:
         name = court_name.lower().replace("and", "&")
         for key, r in COURT_RULES.items():
-            if r["hc"].lower().replace("and", "&") in name:
+            if r["hc"] and r["hc"].lower().replace("and", "&") in name:
                 return {"key": key, **r}
     if level == "DISTRICT":
         st = _state_of(cnr, place, state)
@@ -210,7 +272,8 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
                 left, right = min(x0s), w - max(x1s)
                 top, bottom = min(y0s), h - max(y1s)
                 # lenient: short lines leave the right side open and page numbers sit in the top/bottom margin
-                if left < m["left"] * 0.8 or right < m["right"] * 0.5 or top < m["top"] * 0.5 or bottom < m["bottom"] * 0.3:
+                ml, mr = (m["right"], m["left"]) if R.get("book") and i % 2 == 0 else (m["left"], m["right"])
+                if left < ml * 0.8 or right < mr * 0.5 or top < m["top"] * 0.5 or bottom < m["bottom"] * 0.3:
                     margin_pages.append(i)
 
             lines = [l.strip() for l in text.splitlines() if l.strip()]
@@ -226,7 +289,7 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
     if bad_size_pages:
         defects.append(_defect("PAGE_SIZE", "critical", f"{len(bad_size_pages)} page(s) are not {paper}.",
                                f"Re-export these pages on {R['paper_name']}.", bad_size_pages))
-    if body_size and abs(body_size - R["font_size"]) > RULES["body_font_tolerance"]:
+    if body_size and all(abs(body_size - f) > RULES["body_font_tolerance"] for f in R.get("font_sizes", (R["font_size"],))):
         quote = f" (quotations/footnotes may be {RULES['quote_font_size_min']} pt)" if R["font_size"] == 14 else ""
         defects.append(_defect("FONT_SIZE", "major", f"Body text is {body_size} pt; expected {R['font_size']} pt.",
                                f"Set body text to {R['font_size']} pt{quote}."))
@@ -235,7 +298,8 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
                                f"Use {R['font_name']} for the body of the pleading."))
     if margin_pages:
         cm = lambda v: f"{v / CM:.1f}".rstrip("0").rstrip(".") + " cm"
-        want = f"{cm(m['left'])} left, {cm(m['right'])} right, {cm(m['top'])} top and {cm(m['bottom'])} bottom"
+        want = (f"{cm(m['left'])} inner and {cm(m['right'])} outer (book-wise, both sides)" if R.get("book") else
+                f"{cm(m['left'])} left, {cm(m['right'])} right, {cm(m['top'])} top and {cm(m['bottom'])} bottom")
         defects.append(_defect("MARGINS", "major", f"Text runs into the margin on {len(margin_pages)} page(s).",
                                f"Keep margins of about {want}; re-flow the affected pages.", margin_pages))
     if total and len(no_number_pages) > total * 0.2:
@@ -288,5 +352,6 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
 def rules_list() -> list[dict]:
     """The courts whose own format rule is held, for the screen."""
     from .state_practice import STATES
-    return [{"key": k, "high_court": f"High Court of {r['hc']}", "states": [STATES[c]["name"] for c in r["states"] if c in STATES],
+    return [{"key": k, "high_court": f"High Court of {r['hc']}" if r["hc"] else None,
+             "issuer": f"High Court of {r['hc'] or r['by']}", "states": [STATES[c]["name"] for c in r["states"] if c in STATES],
              "rule": r["rule"], "source": r["source"], "url": r["url"]} for k, r in COURT_RULES.items()]
