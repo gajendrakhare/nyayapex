@@ -8,7 +8,8 @@ import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, St
 import { api, type Case, type CaseDetails } from "@/lib/api";
 import {
   ALL_STAGES, CASE_STATUSES, CASE_TYPES, CLIENT_SIDES, COURT_LEVELS, DISPOSAL_NATURES, ECOURTS_STAGES, ECOURTS_URL, HINTS, STAGES,
-  courtLine, levelLabel, levelOf, parseEcourts, readCnr, type CourtLevel, DISTRICT_PLACES } from "@/lib/courts";
+  courtLine, levelLabel, levelOf, parseEcourts, readCnr, type CourtLevel, DISTRICT_COURTS, DISTRICT_PLACES, HC_BENCHES, HIGH_COURTS,
+  STATE_FORUMS, STATES, TRIBUNAL_BENCHES, TRIBUNAL_CASE_TYPES, TRIBUNALS } from "@/lib/courts";
 
 const PRIORITIES = ["Urgent", "High", "Normal", "Low"];
 const LAST_LEVEL = "nyay.lastCourtLevel";
@@ -136,6 +137,34 @@ export default function CasesPage() {
   );
 }
 
+const OTHER = "__other__";
+
+/** A real dropdown of the usual choices, with "Other (type it)" for anything else (e.g. a name as written on eCourts). */
+function Pick({ value, options, onChange, placeholder, label, maxLength }: {
+  value: string; options: string[]; onChange: (v: string) => void; placeholder?: string; label: string; maxLength?: number }) {
+  const [typing, setTyping] = useState(false);
+  const other = typing || (!!value && !options.includes(value));
+  return (
+    <div className="space-y-1.5">
+      <Select value={other ? OTHER : value} aria-label={label}
+        onChange={(e) => { const v = e.target.value; setTyping(v === OTHER); onChange(v === OTHER ? "" : v); }}>
+        {!value && !other && <option value="">Select…</option>}
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value={OTHER}>Other (type it)</option>
+      </Select>
+      {other && <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={typing}
+        maxLength={maxLength} aria-label={`${label} (typed)`} />}
+    </div>
+  );
+}
+
+/** Benches to offer for a High Court or tribunal; null = type the place (suggestions from the district list). */
+function benchesFor(level: CourtLevel, court: string): string[] | null {
+  if (level === "HC") return HC_BENCHES[court] ?? null;
+  if (level === "TRIBUNAL") return TRIBUNAL_BENCHES[court] ?? (STATE_FORUMS.includes(court) ? STATES : null);
+  return null;
+}
+
 function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<Draft>({ ...emptyFor(levelOf(value)), ...value, court_level: levelOf(value) });
   const level = levelOf(f);
@@ -161,6 +190,17 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
     const v = e.target.value;
     // a disposed case is also disposed in the chamber's own stages
     setF({ ...f, details: { ...d, [k]: v }, ...(k === "case_status" && v === "Disposed" && STAGES[level].includes("Disposed") ? { stage: "Disposed" } : {}) });
+  };
+  const courtName = f.court_name ?? "";
+  const benches = benchesFor(level, courtName);
+  const types = level === "TRIBUNAL" ? TRIBUNAL_CASE_TYPES[courtName] ?? CASE_TYPES.TRIBUNAL : CASE_TYPES[level];
+  /** A new High Court or tribunal: offer its own benches and case types; a single bench is filled in. */
+  const setCourtName = (v: string) => {
+    const b = benchesFor(level, v);
+    const t = level === "TRIBUNAL" ? TRIBUNAL_CASE_TYPES[v] ?? CASE_TYPES.TRIBUNAL : null;
+    setF({ ...f, court_name: v,
+      ...(b ? { court_place: b.length === 1 ? b[0] : b.includes(f.court_place ?? "") ? f.court_place : "" } : {}),
+      ...(t && !t.includes(f.case_type) ? { case_type: t[0] } : {}) });
   };
   const cnr = readCnr(f.cnr);
   const criminal = /crim|bail|fir|138|ndps|pocso|sessions|magistrate|complaint/i.test(`${f.case_type} ${f.court_name ?? ""}`) ||
@@ -238,20 +278,29 @@ function CaseForm({ value, onClose, onSaved }: { value: Case | Draft; onClose: (
             <div className="grid grid-cols-2 gap-3">
               <div className={hint.place ? "" : "col-span-2"}>
                 <Label>{level === "DISTRICT" ? "Court" : level === "HC" ? "High Court" : "Forum"}</Label>
-                <Input value={f.court_name ?? ""} onChange={set("court_name")} placeholder={hint.court} list={`courts-${level}`} />
-                {hint.courtList.length > 0 && <datalist id={`courts-${level}`}>{hint.courtList.map((c) => <option key={c} value={c} />)}</datalist>}
+                {hint.courtList.length > 0
+                  ? <Pick label={level === "HC" ? "High Court" : level === "DISTRICT" ? "Court" : "Forum"} value={courtName} onChange={setCourtName}
+                      options={level === "HC" ? HIGH_COURTS : level === "TRIBUNAL" ? TRIBUNALS : DISTRICT_COURTS} placeholder={hint.court} maxLength={200} />
+                  : <Input value={courtName} onChange={set("court_name")} placeholder={hint.court} />}
               </div>
-              {hint.place && <div><Label hint={level === "HC" ? "seat / bench" : undefined}>{level === "HC" ? "Bench" : "District / city"}</Label>
-                <Input value={f.court_place ?? ""} onChange={set("court_place")} placeholder="Lucknow" list="district-places" />
-                <datalist id="district-places">{DISTRICT_PLACES.map((p) => <option key={p} value={p} />)}</datalist></div>}
+              {hint.place && <div>
+                <Label hint={level === "HC" ? "seat / bench" : undefined}>
+                  {level === "HC" || (level === "TRIBUNAL" && benches && benches !== STATES) ? "Bench" : level === "TRIBUNAL" && benches === STATES ? "State" : "District / city"}</Label>
+                {benches
+                  ? <Pick key={`bench-${courtName}`} label="Bench" value={f.court_place ?? ""} options={benches}
+                      onChange={(v) => setF({ ...f, court_place: v })} placeholder="Bench / place" maxLength={120} />
+                  : <><Input value={f.court_place ?? ""} onChange={set("court_place")} placeholder={level === "HC" ? "Pick the High Court first" : "Lucknow"}
+                      list="district-places" disabled={level === "HC" && !courtName} />
+                    <datalist id="district-places">{DISTRICT_PLACES.map((p) => <option key={p} value={p} />)}</datalist></>}
+              </div>}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div className={level === "SC" || hint.cnr ? "" : "col-span-2"}>
               <Label hint={ecourts ? "as on eCourts" : undefined}>Case type</Label>
-              <Input value={f.case_type} onChange={set("case_type")} list={`types-${level}`} maxLength={40} placeholder={CASE_TYPES[level][0]} />
-              <datalist id={`types-${level}`}>{CASE_TYPES[level].map((t) => <option key={t} value={t} />)}</datalist>
+              <Pick key={`type-${level}-${courtName}`} label="Case type" value={f.case_type} options={types}
+                onChange={(v) => setF({ ...f, case_type: v })} placeholder={types[0]} maxLength={40} />
             </div>
             {level === "SC"
               ? <div><Label hint="with year">Diary no.</Label><Input value={f.diary_no ?? ""} onChange={set("diary_no")} placeholder="34272/2026" /></div>

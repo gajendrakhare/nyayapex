@@ -22,6 +22,68 @@ export const TRIBUNALS = ["NCLT", "NCLAT", "ITAT", "CESTAT", "GST Appellate Trib
   "APTEL", "NCDRC", "State Consumer Commission", "District Consumer Commission", "RERA", "RERA Appellate Tribunal",
   "Motor Accident Claims Tribunal", "Labour Court", "Industrial Tribunal", "Family Court"];
 
+/** Each High Court's principal seat first, then its permanent (and circuit) benches. */
+export const HC_BENCHES: Record<string, string[]> = Object.fromEntries(Object.entries({
+  "Allahabad": ["Prayagraj (Allahabad)", "Lucknow"], "Andhra Pradesh": ["Amaravati"],
+  "Bombay": ["Mumbai", "Nagpur", "Aurangabad (Chhatrapati Sambhajinagar)", "Goa (Panaji)", "Kolhapur (circuit bench)"],
+  "Calcutta": ["Kolkata", "Port Blair (circuit bench)", "Jalpaiguri (circuit bench)"], "Chhattisgarh": ["Bilaspur"], "Delhi": ["New Delhi"],
+  "Gauhati": ["Guwahati", "Kohima", "Aizawl", "Itanagar"], "Gujarat": ["Ahmedabad"], "Himachal Pradesh": ["Shimla"],
+  "Jammu & Kashmir and Ladakh": ["Srinagar", "Jammu"], "Jharkhand": ["Ranchi"], "Karnataka": ["Bengaluru", "Dharwad", "Kalaburagi"],
+  "Kerala": ["Ernakulam (Kochi)"], "Madhya Pradesh": ["Jabalpur", "Indore", "Gwalior"], "Madras": ["Chennai", "Madurai"],
+  "Manipur": ["Imphal"], "Meghalaya": ["Shillong"], "Orissa": ["Cuttack"], "Patna": ["Patna"], "Punjab & Haryana": ["Chandigarh"],
+  "Rajasthan": ["Jodhpur", "Jaipur"], "Sikkim": ["Gangtok"], "Telangana": ["Hyderabad"], "Tripura": ["Agartala"],
+  "Uttarakhand": ["Nainital"],
+}).map(([k, v]) => [`High Court of ${k}`, v]));
+
+/** Tribunals with a fixed set of benches (principal bench first). */
+export const TRIBUNAL_BENCHES: Record<string, string[]> = {
+  NCLT: ["Principal Bench, New Delhi", "New Delhi", "Ahmedabad", "Allahabad", "Amaravati", "Bengaluru", "Chandigarh", "Chennai",
+    "Cuttack", "Guwahati", "Hyderabad", "Indore", "Jaipur", "Kochi", "Kolkata", "Mumbai"],
+  NCLAT: ["Principal Bench, New Delhi", "Chennai Bench"],
+  ITAT: ["Agra", "Ahmedabad", "Allahabad", "Amritsar", "Bengaluru", "Bilaspur", "Chandigarh", "Chennai", "Cochin", "Cuttack",
+    "Dehradun", "Delhi", "Guwahati", "Hyderabad", "Indore", "Jabalpur", "Jaipur", "Jodhpur", "Kolkata", "Lucknow", "Mumbai", "Nagpur",
+    "Panaji", "Patna", "Pune", "Raipur", "Rajkot", "Ranchi", "Surat", "Varanasi", "Visakhapatnam"],
+  CESTAT: ["Principal Bench, New Delhi", "Ahmedabad", "Allahabad", "Bengaluru", "Chandigarh", "Chennai", "Hyderabad", "Kolkata", "Mumbai"],
+  NGT: ["Principal Bench, New Delhi", "Central Zone, Bhopal", "Eastern Zone, Kolkata", "Southern Zone, Chennai", "Western Zone, Pune"],
+  CAT: ["Principal Bench, New Delhi", "Ahmedabad", "Allahabad", "Bengaluru", "Chandigarh", "Chennai", "Cuttack", "Ernakulam", "Guwahati",
+    "Hyderabad", "Jabalpur", "Jaipur", "Jammu", "Jodhpur", "Kolkata", "Lucknow", "Mumbai", "Patna", "Srinagar"],
+  AFT: ["Principal Bench, New Delhi", "Chandigarh", "Chennai", "Guwahati", "Jabalpur", "Jaipur", "Kochi", "Kolkata", "Lucknow", "Mumbai",
+    "Srinagar"],
+  SAT: ["Mumbai"], TDSAT: ["New Delhi"], APTEL: ["New Delhi"], NCDRC: ["New Delhi"],
+  DRT: ["Ahmedabad", "Allahabad", "Aurangabad", "Bengaluru", "Chandigarh", "Chennai", "Coimbatore", "Cuttack", "Dehradun", "Delhi",
+    "Ernakulam", "Guwahati", "Hyderabad", "Jabalpur", "Jaipur", "Kolkata", "Lucknow", "Madurai", "Mumbai", "Nagpur", "Patna", "Pune",
+    "Ranchi", "Siliguri", "Visakhapatnam"],
+  DRAT: ["Allahabad", "Chennai", "Delhi", "Kolkata", "Mumbai"],
+};
+/** Forums with one bench per State: the bench is the State. */
+export const STATE_FORUMS = ["State Consumer Commission", "RERA", "RERA Appellate Tribunal", "GST Appellate Tribunal"];
+
+/** Each tribunal's own case types; others fall back to CASE_TYPES.TRIBUNAL. */
+export const TRIBUNAL_CASE_TYPES: Record<string, string[]> = {
+  NCLT: ["CP (IB) - s. 7 IBC", "CP (IB) - s. 9 IBC", "CP (IB) - s. 10 IBC", "IA (IBC)", "CP - ss. 241/242 Companies Act",
+    "CP (CAA) - scheme, ss. 230-232", "CP - other Companies Act", "MA", "Other"],
+  NCLAT: ["Company Appeal (AT) (Insolvency)", "Company Appeal (AT)", "IA", "Review", "Other"],
+  ITAT: ["ITA", "Stay Application (SA)", "Cross Objection (CO)", "Misc. Application (MA)", "Other"],
+  CESTAT: ["Customs Appeal", "Excise Appeal", "Service Tax Appeal", "Misc. / Stay Application", "Other"],
+  "GST Appellate Tribunal": ["Appeal (s. 112 CGST)", "Cross Objection", "Other"],
+  NGT: ["Original Application", "Appeal", "Execution Application", "Review Application", "Other"],
+  CAT: ["Original Application (OA)", "Misc. Application (MA)", "Review Application", "Contempt Petition", "Transfer Application", "Other"],
+  AFT: ["Original Application (OA)", "Appeal (s. 15)", "Misc. Application (MA)", "Other"],
+  SAT: ["Appeal", "Misc. Application", "Other"],
+  DRT: ["Original Application (OA)", "Securitisation Application (SA)", "Interlocutory Application (IA)", "Recovery Proceedings", "Other"],
+  DRAT: ["Appeal (s. 20 RDB Act)", "Appeal (s. 18 SARFAESI)", "IA / Waiver of pre-deposit", "Other"],
+  TDSAT: ["Appeal", "Petition", "Misc. Application", "Other"],
+  APTEL: ["Appeal", "Original Petition", "IA", "Other"],
+  NCDRC: ["Consumer Complaint", "First Appeal", "Revision Petition", "Execution Application", "Other"],
+  "State Consumer Commission": ["Consumer Complaint", "First Appeal", "Revision Petition", "Execution Application", "Other"],
+  "District Consumer Commission": ["Consumer Complaint", "Execution Application", "Other"],
+  RERA: ["Complaint", "Other"], "RERA Appellate Tribunal": ["Appeal", "Other"],
+  "Motor Accident Claims Tribunal": ["Claim Petition", "Execution", "Other"],
+  "Labour Court": ["Industrial Dispute (reference)", "Recovery Application", "Complaint", "Other"],
+  "Industrial Tribunal": ["Industrial Dispute (reference)", "Complaint", "Other"],
+  "Family Court": ["Divorce Petition", "Maintenance", "Custody / Guardianship", "Other"],
+};
+
 export const DISTRICT_COURTS = ["District & Sessions Court", "Court of Additional Sessions Judge", "Court of Civil Judge (Senior Division)",
   "Court of Civil Judge (Junior Division)", "Court of Chief Judicial Magistrate", "Court of Judicial Magistrate First Class",
   "Court of Metropolitan Magistrate", "Family Court", "Motor Accident Claims Tribunal", "Commercial Court", "Special Court (NDPS)",
