@@ -19,7 +19,7 @@ from ..db import get_db
 from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
 from ..services import ai_log, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
 from ..services import statutes as statute_lib
-from ..services.format_check import check_pdf
+from ..services.format_check import check_pdf, rules_list
 from ..services.lint import lint
 from ..services.prompts import DRAFT_SYSTEM, TEMPLATES
 
@@ -239,9 +239,10 @@ def export_draft(body: ExportIn, user: User = Depends(professional), db: Session
 
 @router.post("/compliance/check")
 async def compliance_check(file: UploadFile = File(...), case_id: int | None = Form(None), court_level: str | None = Form(None),
+                           court_name: str | None = Form(None, max_length=200), state: str | None = Form(None, max_length=60),
                            user: User = Depends(professional), db: Session = Depends(get_db)):
     """The matter's court decides which rules apply (an older matter without a court is a Supreme Court matter);
-    without a matter, the court the advocate picked."""
+    without a matter, the court (and High Court or State) the advocate picked."""
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "Upload the final paper-book as a PDF.")
     c = db.get(Case, case_id) if case_id else None
@@ -252,13 +253,22 @@ async def compliance_check(file: UploadFile = File(...), case_id: int | None = F
         tmp.write(await file.read())
         path = Path(tmp.name)
     try:
-        report = check_pdf(path, level, c.court_name if c else None)
+        if c:
+            report = check_pdf(path, level, c.court_name, c.cnr, c.court_place)
+        else:
+            report = check_pdf(path, level, court_name, state=state)
     finally:
         path.unlink(missing_ok=True)
     if c:
         c.filing_status, c.defects = report["status"], len(report["defects"])
         db.commit()
     return report
+
+
+@router.get("/compliance/court-rules")
+def compliance_court_rules(user: User = Depends(professional)):
+    """Courts whose own paper-book format rule Nyay Apex holds, with the official source."""
+    return rules_list()
 
 
 @router.get("/compliance/checklist")

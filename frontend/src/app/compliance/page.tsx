@@ -6,12 +6,23 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
 import { api, upload, type Case, type Defect, type FilingStatus } from "@/lib/api";
-import { CASE_TYPES, COURT_LEVELS, STATES, courtLine, levelOf, matterState, tribunalOf, type CourtLevel } from "@/lib/courts";
+import { CASE_TYPES, COURT_LEVELS, HIGH_COURTS, STATES, courtLine, levelOf, matterState, tribunalOf, type CourtLevel } from "@/lib/courts";
 import { useQueryParam } from "@/lib/hooks";
 
 interface Report {
   status: FilingStatus; pages: number; body_font_size: number; body_font: string;
   annexures_found: string[]; defects: Defect[]; note: string; court_level?: string; checked_as?: string;
+  court_rule?: { key: string; rule: string; source: string; url: string } | null;
+}
+/** A court whose own paper-book format rule is held, read from its official text. */
+interface CourtRule { key: string; high_court: string; states: string[]; rule: string; source: string; url: string }
+
+/** The held rule for a High Court, or for a State's district courts. */
+function ruleFor(rules: CourtRule[], level: string, hc?: string | null, state?: string | null) {
+  const norm = (v: string) => v.toLowerCase().replace(/\band\b/g, "&");
+  if (level === "HC" && hc) return rules.find((r) => norm(hc).includes(norm(r.high_court.replace("High Court of ", ""))));
+  if (level === "DISTRICT" && state) return rules.find((r) => r.states.includes(state));
+  return undefined;
 }
 /** A provision in the Bare Acts library: opens /law?code=…&s=… */
 interface LawRef { code: string; s: string }
@@ -173,6 +184,12 @@ function FormatCheck({ cases }: { cases: Case[] }) {
   const matter = cases.find((c) => String(c.id) === caseId);
   const [court, setCourt] = useState("SC");
   const level = matter ? levelOf(matter) : court;
+  // without a matter: which High Court, or which State's district courts
+  const [hcPick, setHcPick] = useState("");
+  const [statePick, setStatePick] = useState("");
+  const [rules, setRules] = useState<CourtRule[]>([]);
+  useEffect(() => { api<CourtRule[]>("/api/compliance/court-rules").then(setRules).catch(() => setRules([])); }, []);
+  const rule = matter ? ruleFor(rules, level, matter.court_name, matterState(matter)) : ruleFor(rules, level, hcPick, statePick);
   const [ctype, setCtype] = useState("");
   const typeList = CASE_TYPES[level as CourtLevel] ?? [];
   const caseType = matter ? matter.case_type : typeList.includes(ctype) ? ctype : typeList[0] ?? "";
@@ -186,7 +203,11 @@ function FormatCheck({ cases }: { cases: Case[] }) {
     const form = new FormData();
     form.append("file", file);
     if (caseId) form.append("case_id", caseId);
-    else form.append("court_level", court);
+    else {
+      form.append("court_level", court);
+      if (court === "HC" && hcPick) form.append("court_name", hcPick);
+      if (court === "DISTRICT" && statePick) form.append("state", statePick);
+    }
     try { setReport(await upload<Report>("/api/compliance/check", form)); } catch (e) { setError((e as Error).message); }
     setLoading(false);
   }
@@ -203,7 +224,7 @@ function FormatCheck({ cases }: { cases: Case[] }) {
           </button>
           <Button onClick={run} loading={loading} disabled={!file}>Check</Button>
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className={clsx("mt-3 grid gap-3", !matter && (court === "HC" || court === "DISTRICT") ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
           <div>
             <Label hint="its result is saved to the matter">Matter</Label>
             <Select value={caseId} onChange={(e) => setPicked(e.target.value)} aria-label="Matter">
@@ -217,6 +238,24 @@ function FormatCheck({ cases }: { cases: Case[] }) {
               {COURT_LEVELS.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
             </Select>
           </div>
+          {!matter && court === "HC" && (
+            <div>
+              <Label>High Court</Label>
+              <Select value={hcPick} onChange={(e) => setHcPick(e.target.value)} aria-label="High Court">
+                <option value="">— choose —</option>
+                {HIGH_COURTS.map((h) => <option key={h} value={h}>{h.replace("High Court of ", "")}</option>)}
+              </Select>
+            </div>
+          )}
+          {!matter && court === "DISTRICT" && (
+            <div>
+              <Label>State</Label>
+              <Select value={statePick} onChange={(e) => setStatePick(e.target.value)} aria-label="State">
+                <option value="">— choose —</option>
+                {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </Select>
+            </div>
+          )}
           <div>
             <Label hint={matter ? "from the matter" : undefined}>Case type</Label>
             <Select value={caseType} onChange={(e) => setCtype(e.target.value)} disabled={!!matter} aria-label="Case type">
@@ -224,9 +263,18 @@ function FormatCheck({ cases }: { cases: Case[] }) {
             </Select>
           </div>
         </div>
-        <p className="mt-2 text-xs text-muted">{level === "SC"
-          ? "Checked against Supreme Court e-filing practice: A4, Times New Roman 14, margins, index, synopsis, prayer, affidavit, Annexure P-1 …"
-          : "General checks: A4, page numbers, blank pages and the prayer. Supreme Court practices (font, margins, synopsis, P-1 marking) are shown as guidance only."}</p>
+        {rule ? (
+          <div className="mt-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
+            <span className="font-medium text-ink">{level === "DISTRICT" ? `${rule.high_court} rule for district courts` : `${rule.high_court}'s own rule`}:</span>{" "}
+            {rule.rule}{" "}
+            <a href={rule.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Source: {rule.source}</a>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-muted">{level === "SC"
+            ? "Checked against Supreme Court e-filing practice: A4, Times New Roman 14, margins, index, synopsis, prayer, affidavit, Annexure P-1 …"
+            : `General checks: A4, page numbers, blank pages and the prayer. Supreme Court practices (font, margins, synopsis, P-1 marking) are shown as guidance only.${
+              rules.length ? ` Courts whose own rule is held: ${rules.map((r) => r.high_court.replace("High Court of ", "")).join(", ")}.` : ""}`}</p>
+        )}
         {error && <div className="mt-3"><Alert tone="bad">{error}</Alert></div>}
       </Card>
 
@@ -259,7 +307,8 @@ function FormatCheck({ cases }: { cases: Case[] }) {
               ))}
             </ul>
           ) : <div className="p-5"><Alert tone="good">No defects found by the automated check.</Alert></div>}
-          <p className="border-t border-line px-5 py-3 text-xs text-muted">{report.note}</p>
+          <p className="border-t border-line px-5 py-3 text-xs text-muted">{report.note}
+            {report.court_rule && <> <a href={report.court_rule.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Read the rule</a></>}</p>
         </Card>
       ) : <Card><Empty icon={FileCheck2} title="Upload the final paper-book">Checks A4 size, font, margins, pagination, index, synopsis, prayer, affidavit and annexure marking.</Empty></Card>}
     </div>

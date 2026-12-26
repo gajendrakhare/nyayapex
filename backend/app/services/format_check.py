@@ -4,9 +4,10 @@ RULES below reflect common Supreme Court e-filing practice (A4, Times New Roman 
 1.5 spacing, page numbering, indexed annexures). The Registry issues circulars that
 change these from time to time - VERIFY RULES AGAINST THE CURRENT CIRCULAR before pilot.
 
-Only a Supreme Court matter is held to those rules. For a High Court, district court or
-tribunal the same points are reported as guidance (Nyay Apex does not hold each court's own
-rules yet), and only what every court needs - legible numbered pages, a prayer - stays strict.
+Only a Supreme Court matter is held to those rules. A High Court (or a State's district courts)
+whose own format rule has been read from its official text is held to that rule instead - see
+COURT_RULES. For every other court the same points are reported as guidance, and only what every
+court needs - legible numbered pages, a prayer - stays strict.
 """
 
 import re
@@ -35,6 +36,106 @@ RULES = {
 
 SEVERITY_ORDER = {"critical": 3, "major": 2, "minor": 1}
 
+CM, INCH = 28.35, 72.0
+A4, LEGAL = (595, 842), (612, 1008)
+
+# Each court's own format rule, copied from the official text named in "source". Add a court only
+# after reading that text; news reports are not enough. "hc" is the name used in the case form
+# ("High Court of <hc>"); "states" are the eCourts State codes whose district courts the same rule binds.
+COURT_RULES = {
+    "delhi": {
+        "hc": "Delhi", "states": ("DL",), "paper": A4, "paper_name": "A4 (29.7 × 21 cm), not less than 75 GSM",
+        "font_size": 14, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 4 * CM, "right": 4 * CM, "top": 2 * CM, "bottom": 2 * CM},
+        "rule": "A4, 75 GSM or more, printed on both sides; Times New Roman 14, 1.5 line spacing (quotations and indents 12, "
+                "single spacing); margins 4 cm left and right, 2 cm top and bottom.",
+        "source": "High Court of Delhi, Practice Direction No. 90/Rules/DHC dated 10.10.2022 (in force from 01.11.2022; "
+                  "binds the High Court and all District Courts of Delhi)",
+        "url": "https://cdnbbsr.s3waas.gov.in/s3ec021160453108d3e537255e9f7b931f/documents/circular/practice_direction_no_90_dated_10-10-2022.pdf",
+    },
+    "punjab_haryana": {
+        "hc": "Punjab & Haryana", "states": (), "paper": LEGAL, "paper_name": "legal size (8.5 × 14 in), 80 GSM or more",
+        "font_size": 14, "fonts": ("times", "tnr", "thorndale"), "font_name": "Thorndale or Times New Roman",
+        "margins": {"left": 1.25 * INCH, "right": 1.25 * INCH, "top": 1.25 * INCH, "bottom": 0.75 * INCH},
+        "rule": "Legal size paper of 80 GSM or more, in black ink on both sides; Thorndale or Times New Roman 14, double space; "
+                "margins 1.25 in top, 0.75 in bottom, 1.25 in left and right; page number at the top middle of each page.",
+        "source": "High Court of Punjab and Haryana, objection check-list for civil cases (repeated in the e-filing note of 27.01.2026)",
+        "url": "https://highcourtchd.gov.in/sub_pages/top_menu/case_information/objection_civil.pdf",
+    },
+    "madras": {
+        "hc": "Madras", "states": ("TN", "PY"), "paper": A4, "paper_name": "A4",
+        "font_size": 14, "fonts": ("times", "tnr"), "font_name": "Times New Roman (Tamil in Unicode, preferably Marutham)",
+        "margins": {"left": 1.75 * INCH, "right": 1.0 * INCH, "top": 1.5 * INCH, "bottom": 1.5 * INCH},
+        "rule": "A4; Times New Roman 14, 1.5 line spacing, justified; margins 1.5 in top and bottom, 1.75 in left, 1.0 in right; "
+                "Tamil documents in Tamil Unicode (preferably Marutham).",
+        "source": "Madras High Court e-Filing Rules, 2020, as set out in the e-filing SOP for advocates for courts in "
+                  "Tamil Nadu and Puducherry (applies to e-filed documents)",
+        "url": "https://cdnbbsr.s3waas.gov.in/s3ec04e1fc9c082df6cfff8cbcfff2b5a7/uploads/2023/10/2023102742.pdf",
+    },
+    "calcutta": {
+        "hc": "Calcutta", "states": (), "paper": A4, "paper_name": "A4 white executive bond paper",
+        "font_size": 12, "fonts": ("bookman", "courier"), "font_name": "Bookman Old Style or Courier New",
+        # the Appellate Side's 3.5 cm left margin; the Original Side needs 4 cm (said in the rule text)
+        "margins": {"left": 3.5 * CM, "right": 2.5 * CM, "top": 3.5 * CM, "bottom": 3 * CM},
+        "rule": "A4 white executive bond paper; Bookman Old Style or Courier New 12, 1.5 line spacing; margins 3.5 cm top, "
+                "3 cm bottom, 2.5 cm right, and 3.5 cm left on the Appellate Side or 4 cm left on the Original Side.",
+        "source": "High Court at Calcutta, Appellate Side Notification No. 584-G dated 18.02.2020 (Kolkata Gazette Extraordinary; "
+                  "part of the Appellate Side and Original Side Rules)",
+        "url": "https://images.assettype.com/barandbench/2020-02/37146ce5-cf4b-497f-869c-7471bfc1e26a/Change_in_pleadings_style__2_.pdf",
+    },
+}
+
+SC_RULE = {
+    "paper": A4, "paper_name": "A4 (210 × 297 mm)", "font_size": RULES["body_font_size"], "fonts": RULES["font_family_hint"],
+    "font_name": "Times New Roman",
+    "margins": {"left": RULES["margin_lr_min_pt"], "right": RULES["margin_lr_min_pt"],
+                "top": RULES["margin_tb_min_pt"], "bottom": RULES["margin_tb_min_pt"]},
+}
+
+
+def _state_of(cnr: str | None, place: str | None, state: str | None = None) -> str | None:
+    """eCourts State code of a district court matter: the State given (code or name), else the CNR's first
+    two letters, else its district."""
+    from .state_practice import STATES
+    if state:
+        s = state.strip()
+        if s.upper() in STATES:
+            return s.upper()
+        for code, row in STATES.items():
+            if row["name"].lower() == s.lower():
+                return code
+    code = re.sub(r"\s", "", cnr or "").upper()[:2]
+    if re.fullmatch(r"[A-Z]{2}", code):
+        return code
+    if not place:
+        return None
+    from .state_practice import DISTRICTS
+    name = re.sub(r"\s+", " ", place).strip().lower()
+    hits = set()
+    for st, rows in DISTRICTS.items():
+        for r in rows:
+            d = r["name"].lower()
+            short = re.sub(r"\s*\(.*\)", "", d)  # "Chennai (City Civil Court)" -> "chennai"
+            if name in (d, short, f"{short} delhi", f"{short} district"):
+                hits.add(st)
+    return hits.pop() if len(hits) == 1 else None
+
+
+def court_rule(level: str, court_name: str | None, cnr: str | None = None, place: str | None = None,
+               state: str | None = None) -> dict | None:
+    """The verified rule for this court, or None."""
+    if level == "HC" and court_name:
+        name = court_name.lower().replace("and", "&")
+        for key, r in COURT_RULES.items():
+            if r["hc"].lower().replace("and", "&") in name:
+                return {"key": key, **r}
+    if level == "DISTRICT":
+        st = _state_of(cnr, place, state)
+        for key, r in COURT_RULES.items():
+            if st and st in r["states"]:
+                return {"key": key, **r}
+    return None
+
 
 def _defect(code: str, severity: str, issue: str, fix: str, pages: list[int] | None = None) -> dict:
     return {"code": code, "severity": severity, "issue": issue, "fix": fix, "pages": (pages or [])[:20]}
@@ -47,9 +148,13 @@ _SC_ONLY = {"FONT_SIZE", "FONT_FAMILY", "MARGINS", "MISSING_SYNOPSIS", "ANNEXURE
 _SOFTER = {"critical": "major", "major": "minor", "minor": "minor"}
 
 
-def _for_court(d: dict, level: str) -> dict:
+# what a verified court rule settles; the rest of _SC_ONLY stays Supreme Court practice
+_RULED = {"FONT_SIZE", "FONT_FAMILY", "MARGINS", "PAGE_SIZE"}
+
+
+def _for_court(d: dict, level: str, ruled: bool = False) -> dict:
     """Severity of one defect for the matter's court."""
-    if level == "SC":
+    if level == "SC" or (ruled and d["code"] in _RULED):
         return d
     if d["code"] in _SC_ONLY:
         return {**d, "severity": "minor", "issue": d["issue"] + " (Supreme Court practice - check your court's own rules)"}
@@ -61,8 +166,12 @@ def _for_court(d: dict, level: str) -> dict:
     return d
 
 
-def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None = None) -> dict:
+def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None = None,
+              cnr: str | None = None, place: str | None = None, state: str | None = None) -> dict:
     level = court_level if court_level in COURT_LABEL else "SC"
+    rule = court_rule(level, court_name, cnr, place, state)
+    R = rule or SC_RULE
+    m = R["margins"]
     defects: list[dict] = []
     sizes: Counter[float] = Counter()
     fonts: Counter[str] = Counter()
@@ -74,7 +183,7 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
         for i, page in enumerate(doc, start=1):
             w, h = page.rect.width, page.rect.height
             tol = RULES["page_size_tolerance"]
-            if abs(w - RULES["page_size_pt"][0]) > tol or abs(h - RULES["page_size_pt"][1]) > tol:
+            if abs(w - R["paper"][0]) > tol or abs(h - R["paper"][1]) > tol:
                 bad_size_pages.append(i)
 
             text = page.get_text("text")
@@ -93,14 +202,15 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
                         n = len(span["text"])
                         sizes[round(span["size"] * 2) / 2] += n
                         fonts[span["font"].lower()] += n
+                        if re.fullmatch(r"\W*\d{1,4}\W*", span["text"].strip()):
+                            continue  # a page number may sit inside the margin
                         x0, y0, x1, y1 = span["bbox"]
                         x0s.append(x0), x1s.append(x1), y0s.append(y0), y1s.append(y1)
             if x0s:
                 left, right = min(x0s), w - max(x1s)
                 top, bottom = min(y0s), h - max(y1s)
-                if left < RULES["margin_lr_min_pt"] * 0.8 or right < RULES["margin_lr_min_pt"] * 0.5:
-                    margin_pages.append(i)
-                elif top < RULES["margin_tb_min_pt"] * 0.5 or bottom < RULES["margin_tb_min_pt"] * 0.3:
+                # lenient: short lines leave the right side open and page numbers sit in the top/bottom margin
+                if left < m["left"] * 0.8 or right < m["right"] * 0.5 or top < m["top"] * 0.5 or bottom < m["bottom"] * 0.3:
                     margin_pages.append(i)
 
             lines = [l.strip() for l in text.splitlines() if l.strip()]
@@ -112,18 +222,22 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
     body_font = fonts.most_common(1)[0][0] if fonts else ""
     joined = "\n".join(full_text)
 
+    paper = "legal size" if R["paper"] == LEGAL else "A4"
     if bad_size_pages:
-        defects.append(_defect("PAGE_SIZE", "critical", f"{len(bad_size_pages)} page(s) are not A4.",
-                               "Re-export these pages on A4 (210 × 297 mm).", bad_size_pages))
-    if body_size and abs(body_size - RULES["body_font_size"]) > RULES["body_font_tolerance"]:
-        defects.append(_defect("FONT_SIZE", "major", f"Body text is {body_size} pt; expected {RULES['body_font_size']} pt.",
-                               f"Set body text to {RULES['body_font_size']} pt (quotations/footnotes may be {RULES['quote_font_size_min']} pt)."))
-    if body_font and not any(h in body_font for h in RULES["font_family_hint"]):
+        defects.append(_defect("PAGE_SIZE", "critical", f"{len(bad_size_pages)} page(s) are not {paper}.",
+                               f"Re-export these pages on {R['paper_name']}.", bad_size_pages))
+    if body_size and abs(body_size - R["font_size"]) > RULES["body_font_tolerance"]:
+        quote = f" (quotations/footnotes may be {RULES['quote_font_size_min']} pt)" if R["font_size"] == 14 else ""
+        defects.append(_defect("FONT_SIZE", "major", f"Body text is {body_size} pt; expected {R['font_size']} pt.",
+                               f"Set body text to {R['font_size']} pt{quote}."))
+    if body_font and not any(h in body_font for h in R["fonts"]):
         defects.append(_defect("FONT_FAMILY", "minor", f"Dominant font is '{body_font}'.",
-                               "Use Times New Roman for the body of the pleading."))
+                               f"Use {R['font_name']} for the body of the pleading."))
     if margin_pages:
+        cm = lambda v: f"{v / CM:.1f}".rstrip("0").rstrip(".") + " cm"
+        want = f"{cm(m['left'])} left, {cm(m['right'])} right, {cm(m['top'])} top and {cm(m['bottom'])} bottom"
         defects.append(_defect("MARGINS", "major", f"Text runs into the margin on {len(margin_pages)} page(s).",
-                               "Keep ~4 cm left/right and ~2 cm top/bottom margins; re-flow the affected pages.", margin_pages))
+                               f"Keep margins of about {want}; re-flow the affected pages.", margin_pages))
     if total and len(no_number_pages) > total * 0.2:
         defects.append(_defect("PAGINATION", "major", f"{len(no_number_pages)} page(s) have no visible page number.",
                                "Paginate the complete paper-book continuously, including annexures.", no_number_pages))
@@ -143,9 +257,20 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
         defects.append(_defect("ANNEXURE_MARKING", "major", "No annexures marked as ANNEXURE P-1, P-2 …",
                                "Mark each annexure (P-1, P-2 … for petitioner) and list it in the index with page numbers."))
 
-    defects = [_for_court(d, level) for d in defects]
+    defects = [_for_court(d, level, bool(rule)) for d in defects]
     worst = max((SEVERITY_ORDER[d["severity"]] for d in defects), default=0)
     status = "NOT READY" if worst == 3 else "AT RISK" if worst == 2 else "READY"
+    if rule:
+        note = (f"Paper, font and margins checked against the court's own rule: {rule['source']}. Line spacing and "
+                "paper weight cannot be read from a PDF - check them yourself. Points marked 'Supreme Court practice' "
+                "are guidance. This is not a substitute for scrutiny.")
+    elif level == "SC":
+        note = ("Rule-based check against Supreme Court e-filing practice. Verify against the current SC Registry circular; "
+                "this is not a substitute for scrutiny.")
+    else:
+        note = ("General checks only. Nyay Apex does not yet hold this court's own filing rules, so points marked "
+                "'Supreme Court practice' are guidance, not defects. Check the court's rules and practice directions; "
+                "this is not a substitute for scrutiny.")
     return {
         "status": status,
         "pages": total,
@@ -155,9 +280,13 @@ def check_pdf(path: Path, court_level: str | None = "SC", court_name: str | None
         "defects": sorted(defects, key=lambda d: -SEVERITY_ORDER[d["severity"]]),
         "court_level": level,
         "checked_as": COURT_LABEL[level] + (f" - {court_name}" if court_name and level != "SC" else ""),
-        "note": ("Rule-based check against Supreme Court e-filing practice. Verify against the current SC Registry circular; "
-                 "this is not a substitute for scrutiny.") if level == "SC" else
-                ("General checks only. Nyay Apex does not yet hold this court's own filing rules, so points marked "
-                 "'Supreme Court practice' are guidance, not defects. Check the court's rules and practice directions; "
-                 "this is not a substitute for scrutiny."),
+        "note": note,
+        "court_rule": {k: rule[k] for k in ("key", "rule", "source", "url")} if rule else None,
     }
+
+
+def rules_list() -> list[dict]:
+    """The courts whose own format rule is held, for the screen."""
+    from .state_practice import STATES
+    return [{"key": k, "high_court": f"High Court of {r['hc']}", "states": [STATES[c]["name"] for c in r["states"] if c in STATES],
+             "rule": r["rule"], "source": r["source"], "url": r["url"]} for k, r in COURT_RULES.items()]
