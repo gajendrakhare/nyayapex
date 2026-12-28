@@ -1205,13 +1205,17 @@ from .formats_everyday import COURT_DOCS, EVERYDAY_AGREEMENTS, EVERYDAY_GROUP_HI
 assert not (set(COURT_DOCS) | set(EVERYDAY_AGREEMENTS)) & set(FORMATS)
 FORMATS.update(COURT_DOCS)
 FORMATS.update(EVERYDAY_AGREEMENTS)
+from .formats_deeds import DEED_FORMATS, DEED_GROUP_HI  # noqa: E402  (partnership deed, agreement to sell, gift deed)
+
+assert not set(DEED_FORMATS) & set(FORMATS)
+FORMATS.update(DEED_FORMATS)
 for _hk, _names in CASE_TYPES_MORE.items():
     CASE_TYPES.setdefault(_hk, {}).update(_names)
 
 LANGS = ("en", "hi")
 GROUP_HI = {"Criminal": "आपराधिक", "Civil": "दीवानी", "Family": "पारिवारिक", "Notices": "नोटिस", "High Court": "उच्च न्यायालय",
             "Writs & Contempt": "रिट एवं अवमानना", "Criminal (High Court)": "आपराधिक (उच्च न्यायालय)",
-            "Civil (High Court)": "दीवानी (उच्च न्यायालय)", **EXTRA_GROUP_HI, **AGREEMENT_GROUP_HI, **EVERYDAY_GROUP_HI}
+            "Civil (High Court)": "दीवानी (उच्च न्यायालय)", **EXTRA_GROUP_HI, **AGREEMENT_GROUP_HI, **EVERYDAY_GROUP_HI, **DEED_GROUP_HI}
 
 # ---------------------------------------------------------------- the fixed parts of a court draft
 # Everything that is the same in every draft of a kind comes from here, never from the AI: the court line and cause title,

@@ -8,7 +8,9 @@ Every provision cited was read from the library's text: Indian Contract Act, 187
 and Conciliation Act, 1996 (ss. 7, 11, 12(5), 20), Copyright Act, 1957 (ss. 17, 19, 30A), MSMED Act, 2006 (ss. 15, 16),
 Competition Act, 2002 (s. 3(4)), DPDP Act, 2023 (ss. 5, 6, 8), Code on Wages, 2019 (s. 17), POSH Act, 2013 (s. 4), OSH
 Code, 2020 (s. 47), Sale of Goods Act, 1930 (ss. 16, 26, 41, 42, 62), Indian Stamp Act, 1899 (s. 35), Transfer of
-Property Act, 1882 (s. 107), Registration Act, 1908 (s. 17(1)(d)) and Maharashtra Rent Control Act, 1999 (s. 55).
+Property Act, 1882 (ss. 53A, 54, 55, 107, 122, 123, 126), Registration Act, 1908 (s. 17(1)(a), (1)(d), (1A)), Maharashtra
+Rent Control Act, 1999 (s. 55), Indian Partnership Act, 1932 (ss. 11-13, 31, 32, 40-43, 48, 58, 69) and Specific Relief
+Act, 1963 (s. 16).
 """
 
 import re
@@ -19,11 +21,15 @@ KINDS = {
     "employment": "Employment", "recruitment": "Recruitment agency", "nda": "Non-disclosure", "ip": "IP assignment",
     "distribution": "Distribution", "supply": "Supply / purchase of goods", "consultancy": "Consultancy",
     "services": "Services / MSA", "software": "Software licence / SaaS", "premises": "Lease / leave and licence",
+    "partnership": "Partnership deed", "sale_immovable": "Agreement to sell (immovable property)", "gift": "Gift deed",
     "other": "Other agreement",
 }
 
 # The words that usually show the kind of agreement, strongest first.
 _GUESS = [
+    ("gift", r"deed of gift|gift deed|\bthe donee\b"),
+    ("partnership", r"partnership deed|deed of partnership|\bthe partners\b[^.]{0,200}\bfirm\b"),
+    ("sale_immovable", r"agreement (to|for) sell|agreement for sale|\bthe vendor\b[^.]{0,300}\bpurchaser\b"),
     ("premises", r"leave and licen[cs]e|\blessor\b|\blessee\b|\blicensor\b[^.]{0,200}\bpremises\b|lease deed|rent agreement"),
     ("nda", r"non[- ]disclosure|confidentiality agreement"),
     ("employment", r"employment agreement|appointment letter|letter of appointment|\bthe employee\b"),
@@ -38,6 +44,9 @@ _GUESS = [
 
 COMMERCIAL = {"distribution", "supply", "consultancy", "services", "software", "recruitment", "nda", "ip"}
 PAYING = {"distribution", "supply", "consultancy", "services", "software", "recruitment"}
+# Contract checks that do not fit a kind: a gift deed is the donor's deed (no disputes, notices or termination), and a
+# partnership ends by dissolution, which has its own check.
+SKIP = {"gift": {"law", "disputes", "seat", "notices", "termination", "entire"}, "partnership": {"termination"}}
 
 
 def guess_kind(text: str) -> str:
@@ -164,6 +173,52 @@ CHECKS = [
          advice="Add the usual exclusions: public without breach, already known, independently developed, lawfully received."),
     dict(id="nda_return", kinds={"nda"}, title="Return or destruction", law="", need=r"\breturn\b|destroy|destruction", miss="missing",
          advice="Add return or destruction of the information on request or at the end."),
+    # ---- partnership deed
+    dict(id="p_profit", kinds={"partnership"}, title="Share in profits and losses", law="Indian Partnership Act, 1932, s. 13(b)",
+         need=r"profits?[^.;]{0,120}(ratio|proportion|share|per ?cent|%)|share (in|of) (the )?profits", miss="missing",
+         advice="State the ratio in which the partners share profits and bear losses; if it is silent they share equally."),
+    dict(id="p_capital", kinds={"partnership"}, title="Capital", law="Indian Partnership Act, 1932, s. 13(c), (d)",
+         need=r"\bcapital\b", miss="missing", advice="State each partner's capital and whether interest is paid on it."),
+    dict(id="p_retire", kinds={"partnership"}, title="Retirement of a partner", law="Indian Partnership Act, 1932, s. 32",
+         need=r"retire", miss="missing", advice="Say how a partner may retire and how the retiring partner's share is paid."),
+    dict(id="p_death", kinds={"partnership"}, title="Death or insolvency of a partner", law="Indian Partnership Act, 1932, s. 42",
+         need=r"death of (a|any|the) partner|(on|upon) the death|deceased partner", miss="missing",
+         advice="Without a clause, the death or insolvency of a partner dissolves the firm: say whether the firm continues."),
+    dict(id="p_dissolve", kinds={"partnership"}, title="Dissolution and settlement of accounts",
+         law="Indian Partnership Act, 1932, ss. 40, 43, 48", need=r"dissol", miss="missing",
+         advice="Add how the firm may be dissolved and how accounts are settled."),
+    dict(id="p_register", kinds={"partnership"}, title="Registration of the firm", law="Indian Partnership Act, 1932, ss. 58, 69",
+         need=r"regist[^.;]{0,120}(firm|registrar of firms)|register of firms", miss="check",
+         advice="Register the firm: until then partners cannot sue the firm or each other, nor the firm a third party, on contracts."),
+    # ---- agreement to sell immovable property
+    dict(id="s_title", kinds={"sale_immovable"}, title="Title and documents", law="Transfer of Property Act, 1882, s. 55(1)",
+         need=r"\btitle\b", miss="missing",
+         advice="Add the vendor's title, delivery of title documents and disclosure of material defects."),
+    dict(id="s_encumbrance", kinds={"sale_immovable"}, title="Encumbrances", law="", need=r"encumbranc|free from (all )?(charges|liens|mortgage)",
+         miss="missing", advice="Say that the property is free from encumbrances, or list those that remain."),
+    dict(id="s_price", kinds={"sale_immovable"}, title="Price and payment schedule", law="",
+         need=r"(sale )?consideration|(total|sale) price", miss="missing", advice="State the total price and when each part is paid."),
+    dict(id="s_date", kinds={"sale_immovable"}, title="Date for the sale deed", law="Limitation Act, 1963, Schedule, Art. 54",
+         need=r"(on or before|within|not later than)[^.;]{0,60}(days?|months?|\d{4})", miss="check",
+         advice="Fix the date by which the sale deed is to be signed: the three years for a suit for specific performance run from it."),
+    dict(id="s_register", kinds={"sale_immovable"}, title="Registration and part performance",
+         law="Registration Act, 1908, s. 17(1A); Transfer of Property Act, 1882, ss. 53A, 54",
+         need=r"regist", miss="missing",
+         advice="The agreement creates no interest in the property; if possession is given under it, register it to rely on part performance."),
+    # ---- gift deed
+    dict(id="g_accept", kinds={"gift"}, title="Acceptance by the donee", law="Transfer of Property Act, 1882, s. 122",
+         need=r"accept", miss="missing", advice="Record the donee's acceptance in the donor's lifetime; the donee should sign."),
+    dict(id="g_voluntary", kinds={"gift"}, title="Voluntary and without consideration", law="Transfer of Property Act, 1882, s. 122",
+         need=r"without (any )?consideration|love and affection|voluntar", miss="missing",
+         advice="State that the gift is made voluntarily and without consideration."),
+    dict(id="g_witness", kinds={"gift"}, title="Two attesting witnesses", law="Transfer of Property Act, 1882, s. 123",
+         need=r"witness", miss="missing", advice="A gift of immovable property must be attested by at least two witnesses."),
+    dict(id="g_register", kinds={"gift"}, title="Registration", law="Transfer of Property Act, 1882, s. 123; Registration Act, 1908, s. 17(1)(a)",
+         need=r"regist", miss="check",
+         advice="A gift of immovable property must be made by a registered instrument (moveable property: registered or by delivery)."),
+    dict(id="g_revoke", kinds={"gift"}, title="Revocation at the donor's will", law="Transfer of Property Act, 1882, s. 126",
+         bad=r"revo[a-z]*[^.;]{0,80}(at (any time|will)|sole discretion|(mere )?will of the donor|as (he|she) (deems|thinks) fit)|donor may[^.;]{0,30}revoke",
+         advice="A gift revocable at the mere will of the donor is void to that extent; only an agreed event not depending on the donor's will may revoke it."),
 ]
 
 
@@ -212,6 +267,8 @@ def review(text: str, kind: str | None = None, spans: list[tuple[int, int, int]]
                     "page": _page(spans, m.start()) if m else None})
 
     for c in CHECKS:
+        if c["id"] in SKIP.get(kind, ()):
+            continue
         if c.get("kinds") and kind not in c["kinds"]:
             continue
         if c.get("when") and not re.search(c["when"], text, re.I):

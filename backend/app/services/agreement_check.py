@@ -12,7 +12,8 @@ from . import agreement_review, stamp_duty
 TEMPLATE_KIND = {"agr_employment": "employment", "agr_recruitment": "recruitment", "agr_nda_mutual": "nda",
                  "agr_nda_oneway": "nda", "agr_ip_assignment": "ip", "agr_distribution": "distribution",
                  "agr_supply": "supply", "agr_consultancy": "consultancy", "agr_services": "services",
-                 "agr_software": "software", "agr_leave_licence": "premises", "agr_rent": "premises"}
+                 "agr_software": "software", "agr_leave_licence": "premises", "agr_rent": "premises",
+                 "agr_partnership": "partnership", "agr_sale": "sale_immovable", "agr_gift": "gift"}
 
 F = "[TO BE FILLED]"
 
@@ -139,7 +140,7 @@ FIXES: dict[str, tuple[str, str]] = {
              "Licensor is responsible for getting it registered."),
 }
 
-DEEDS = {"agr_poa_special", "agr_poa_general"}
+DEEDS = {"agr_poa_special", "agr_poa_general", "agr_gift"}
 DEED_SKIP = {"law", "disputes", "seat", "notices", "termination", "entire"}
 BLANK_RE = re.compile(r"\[(?:TO BE FILLED|भरें)[^\]]*\]")
 VERIFY_RE = re.compile(r"\[(?:VERIFY|जाँचें)[^\]]*\]")

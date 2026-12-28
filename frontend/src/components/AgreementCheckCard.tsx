@@ -22,6 +22,10 @@ const LOOK: Record<Status, { label: string; tone: "bad" | "warn" | "neutral" | "
 const VERDICT = { risk: "bad", incomplete: "warn", check: "good" } as const;
 
 /** Put a clause, numbered after the last clause, before the Schedule or the signature block. */
+
+// Agreements where no one is paid for goods or services, so the MSMED Act's 45 days do not arise.
+const NO_MSME = ["agr_nda_mutual", "agr_nda_oneway", "agr_employment", "agr_leave_licence", "agr_ip_assignment", "agr_rent",
+  "agr_poa_special", "agr_poa_general", "agr_mou", "agr_partnership", "agr_sale", "agr_gift"];
 export function insertClause(text: string, title: string, clause: string): string {
   const lines = text.split("\n");
   let at = lines.findIndex((l) => /^\s*(SCHEDULE|ANNEXURE)\b/.test(l) || /^\s*IN WITNESS WHEREOF/i.test(l));
@@ -101,7 +105,7 @@ export function AgreementCheckCard({ template, draft, details, onDraft }: {
       pad={false}>
       <div className="space-y-3 px-5 py-4 text-sm">
         <p className="text-xs text-muted">Checks the draft against Indian law (Contract Act ss. 27, 28, 56, 74; Arbitration Act s. 12(5); Copyright Act s. 19; Competition Act s. 3; labour codes; DPDP Act; stamp duty) and the sector rules of the industry chosen. No AI, no charge.</p>
-        {!["agr_nda_mutual", "agr_nda_oneway", "agr_employment", "agr_leave_licence", "agr_ip_assignment"].includes(template) && (
+        {!NO_MSME.includes(template) && (
           <div className="max-w-xs"><Label>Is the party being paid a micro or small enterprise (MSMED Act)?</Label>
             <Select value={msme} onChange={(e) => setMsme(e.target.value)}><option value="unknown">Not known</option><option value="yes">Yes</option><option value="no">No</option></Select></div>
         )}
