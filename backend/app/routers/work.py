@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 
 from ..auth import member, require_types
 from ..db import get_db
-from ..models import AuditEvent, Case, Document, Statute, StatuteSection, UsageLog, User
-from ..services import ai_log, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
+from ..models import AuditEvent, Case, Chunk, Document, Statute, StatuteSection, UsageLog, User
+from ..services import agreement_review, ai_log, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
 from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf, rules_list
 from ..services.lint import lint
@@ -166,6 +166,73 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
                               "clause and figure, settle the commercial terms with the parties, and approve it before it is signed."}
     return {"draft": text, "ai_log_id": log_id, "flags": lint(text), "ai_generated": True,
             "disclaimer": "AI-generated first draft. Non-binding; " + ("the Advocate-on-Record" if not fmt or "SC" in district_formats._courts(fmt) else "the advocate in charge") + " must review, verify every fact and authority, and approve before filing."}
+
+
+# ---------- Agreement review ----------
+
+class AgreementReviewIn(BaseModel):
+    document_id: int | None = None
+    text: str = Field("", max_length=400_000)
+    kind: str = ""                 # one of agreement_review.KINDS, or empty to guess from the text
+    client_side: str = Field("", max_length=300)   # the party the review is for
+    state: str = Field("", max_length=60)          # where it is signed: stamp duty and registration
+    industry: str = Field("", max_length=120)
+    msme: Literal["yes", "no", "unknown"] = "unknown"  # is the party being paid a micro or small enterprise?
+    concerns: str = Field("", max_length=3000)     # what the client cares about most
+    ai: bool = False
+
+
+@router.get("/drafting/agreement-review/kinds")
+def agreement_kinds(_: User = Depends(professional)):
+    return [{"key": k, "label": v} for k, v in agreement_review.KINDS.items()]
+
+
+@router.post("/drafting/agreement-review")
+def review_agreement(body: AgreementReviewIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+    """The free checklist always; the AI review only when asked."""
+    spans, d = [], None
+    if body.document_id:
+        d = db.get(Document, body.document_id)
+        if not d or d.workspace_id != user.workspace_id or d.kind != "record":
+            raise HTTPException(404, "Document not found")
+        if d.status != "done":
+            raise HTTPException(400, "The document is still being read. Try again when it shows as ready.")
+        parts, pos = [], 0
+        for c in db.query(Chunk).filter(Chunk.document_id == d.id).order_by(Chunk.idx):
+            parts.append(c.text)
+            spans.append((pos, pos + len(c.text) + 2, c.page_start))
+            pos += len(c.text) + 2
+        text = "\n\n".join(parts)
+    else:
+        text = body.text
+    if len(text.strip()) < 200:
+        raise HTTPException(400, "Choose an uploaded agreement or paste its full text.")
+    out = agreement_review.review(text, body.kind or None, spans, state=body.state.strip(), msme=body.msme)
+    out.update({"source": d.filename if d else "Pasted text", "pages": d.pages if d else None, "characters": len(text)})
+    if not body.ai:
+        return out
+    found = "\n".join(f"- {x['status'].upper()}: {x['title']}" + (f" ({x['law']})" if x["law"] else "") for x in out["findings"] if x["status"] != "ok")
+    brief = "\n".join(l for l in [
+        f"Kind of agreement: {out['kind_label']}",
+        f"Client (review on behalf of): {body.client_side}" if body.client_side else "Client: not stated - review neutrally",
+        f"State where signed: {body.state}" if body.state else "",
+        f"Industry: {body.industry}" if body.industry else "",
+        {"yes": "The party being paid IS a micro or small enterprise.", "no": "The party being paid is NOT a micro or small enterprise."}.get(body.msme, ""),
+        f"Client's concerns: {body.concerns}" if body.concerns else "",
+    ] if l)
+    limit = 150_000
+    text_ai = text if len(text) <= limit else text[:limit] + "\n[... the rest of the agreement was not sent ...]"
+    out["ai_review"] = llm.ask(db, feature="agreement_review", system=agreement_review.AI_SYSTEM,
+                               user=f"{brief}\n\nAUTOMATIC CHECKLIST RESULTS:\n{found or '- none'}\n\nAGREEMENT:\n{text_ai}",
+                               smart=True, effort="high", max_tokens=12000, workspace_id=user.workspace_id)
+    out["ai_review"] = district_formats._BOLD.sub(r"\2", district_formats._MD_HEAD.sub("", out["ai_review"] or "")).strip()
+    out["ai_log_id"] = ai_log.record(db, feature="agreement_review", output=out["ai_review"], user=user,
+                                     case_id=d.case_id if d else None, document_id=d.id if d else None,
+                                     prompt=f"Agreement review: {out['kind_label']}; {brief}"[:4000], sources=[out["source"]])
+    out["truncated"] = len(text) > limit
+    out["disclaimer"] = ("AI-generated review. Non-binding; the advocate or counsel in charge must read the agreement, verify "
+                         "every point and provision, and decide what to advise.")
+    return out
 
 
 @router.post("/drafting/lint")

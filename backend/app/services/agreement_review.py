@@ -1,0 +1,267 @@
+"""Review of an existing agreement against an Indian-law checklist.
+
+The checklist runs without AI and costs nothing: each check looks for words in the agreement and reports a risk, a
+missing clause, a point to check, or that the clause is there, with the passage and its page. Words cannot prove that a
+clause is valid, so every result is a pointer for the advocate, not an opinion.
+
+Every provision cited was read from the library's text: Indian Contract Act, 1872 (ss. 27, 28, 56, 74, 205), Arbitration
+and Conciliation Act, 1996 (ss. 7, 11, 12(5), 20), Copyright Act, 1957 (ss. 17, 19, 30A), MSMED Act, 2006 (ss. 15, 16),
+Competition Act, 2002 (s. 3(4)), DPDP Act, 2023 (ss. 5, 6, 8), Code on Wages, 2019 (s. 17), POSH Act, 2013 (s. 4), OSH
+Code, 2020 (s. 47), Sale of Goods Act, 1930 (ss. 16, 26, 41, 42, 62), Indian Stamp Act, 1899 (s. 35), Transfer of
+Property Act, 1882 (s. 107), Registration Act, 1908 (s. 17(1)(d)) and Maharashtra Rent Control Act, 1999 (s. 55).
+"""
+
+import re
+
+KINDS = {
+    "employment": "Employment", "recruitment": "Recruitment agency", "nda": "Non-disclosure", "ip": "IP assignment",
+    "distribution": "Distribution", "supply": "Supply / purchase of goods", "consultancy": "Consultancy",
+    "services": "Services / MSA", "software": "Software licence / SaaS", "premises": "Lease / leave and licence",
+    "other": "Other agreement",
+}
+
+# The words that usually show the kind of agreement, strongest first.
+_GUESS = [
+    ("premises", r"leave and licen[cs]e|\blessor\b|\blessee\b|\blicensor\b[^.]{0,200}\bpremises\b|lease deed|rent agreement"),
+    ("nda", r"non[- ]disclosure|confidentiality agreement"),
+    ("employment", r"employment agreement|appointment letter|letter of appointment|\bthe employee\b"),
+    ("recruitment", r"recruitment|placement (agency|services)|\bcandidates?\b"),
+    ("ip", r"deed of assignment|assignment of (copyright|intellectual property)|\bassignor\b"),
+    ("software", r"\bsaas\b|software licen[cs]e|subscription term|end user licen[cs]e|licensed software"),
+    ("distribution", r"\bdistributor\b|distribution agreement"),
+    ("supply", r"supply agreement|purchase agreement|\bsupplier\b|purchase order"),
+    ("consultancy", r"\bconsultan(t|cy)\b|independent contractor"),
+    ("services", r"master services|service agreement|statement of work|\bservice provider\b"),
+]
+
+COMMERCIAL = {"distribution", "supply", "consultancy", "services", "software", "recruitment", "nda", "ip"}
+PAYING = {"distribution", "supply", "consultancy", "services", "software", "recruitment"}
+
+
+def guess_kind(text: str) -> str:
+    low = text[:20000].lower()
+    return next((k for k, p in _GUESS if re.search(p, low)), "other")
+
+
+# Each check: id, kinds it applies to (None = every agreement), title, law, and how it is found:
+#   when: it runs only if this is found; bad: found = a risk; need: found = there, not found = missing / check.
+CHECKS = [
+    dict(id="law", title="Governing law", law="", need=r"governed by|governing law|laws of (the republic of )?india",
+         miss="missing", advice="Say that the laws of India govern the agreement."),
+    dict(id="disputes", title="Dispute resolution", law="",
+         need=r"arbitrat|jurisdiction of|exclusive jurisdiction|courts? (at|in) [A-Z]", miss="missing",
+         advice="Add a dispute clause: arbitration with a seat, or the courts that will have jurisdiction."),
+    dict(id="seat", title="Seat of arbitration", law="Arbitration and Conciliation Act, 1996, s. 20", when=r"arbitrat",
+         need=r"\bseat\b|place of arbitration", miss="check",
+         advice="Name the seat (the place of arbitration). Failing agreement the tribunal decides it (s. 20(2)), which invites a dispute."),
+    dict(id="unilateral", title="One party appoints the arbitrator", law="Arbitration and Conciliation Act, 1996, s. 12(5) and Seventh Schedule",
+         when=r"arbitrat",
+         bad=r"(sole )?arbitrator[^.;]{0,160}(appointed|nominated|named|chosen) (solely |exclusively |only )?by (the )?"
+             r"(company|employer|buyer|purchaser|client|licensor|lessor|provider|first party|lender|owner|principal|bank|seller|supplier|licensee|lessee)"
+             r"|(company|employer|buyer|purchaser|client|licensor|lessor|provider|lender|owner|principal|bank) (alone )?shall (appoint|nominate) (a |the )?(sole )?arbitrator",
+         advice="A person whose relationship with a party falls in the Seventh Schedule cannot be an arbitrator, and the bar can be "
+                "waived only in writing after the dispute arises. Have both parties appoint jointly, or failing that under s. 11."),
+    dict(id="restraint", title="Restraint after the agreement ends", law="Indian Contract Act, 1872, s. 27",
+         bad=r"(non[- ]?compet|(shall|will) not[^.;]{0,160}(engage|carry on|be employed|compete|competing|similar business|rival|deal in|join|work for))"
+             r"[^.;]{0,200}(after|following|post|subsequent to|from the date of)[^.;]{0,80}(termination|expiry|cessation|leaving|resignation|end)",
+         advice="An agreement restraining anyone from a lawful profession, trade or business is void to that extent (the only "
+                "exception is the sale of goodwill). Keep only confidentiality and a narrow, short non-solicitation."),
+    dict(id="timebar", title="Time limit for claims or bar on suits", law="Indian Contract Act, 1872, s. 28",
+         bad=r"(no|any) (claim|suit|action|proceeding)s?[^.;]{0,140}(unless|if not|not)[^.;]{0,80}(within|before)[^.;]{0,30}(days?|months?|years?)"
+             r"|(barred|waived|extinguished|forfeited|released)[^.;]{0,100}(within|after|expiry of)[^.;]{0,30}(days?|months?|years?)"
+             r"|shall not (be entitled to )?(file|institute|bring) (any )?(suit|claim|proceeding)",
+         advice="A clause that bars a party from enforcing its rights by legal proceedings, limits the time to do so, or extinguishes "
+                "rights on the expiry of a period is void to that extent; an arbitration clause is saved."),
+    dict(id="ld", title="Liquidated damages / penalty", law="Indian Contract Act, 1872, s. 74", when=r"liquidated damages|penalt(y|ies)|forfeit",
+         need=r"(not|shall not) exceed|maximum (of|aggregate)|capped|\bcap\b", miss="check",
+         advice="The named sum is the upper limit: the court awards reasonable compensation up to it. Keep it a genuine "
+                "pre-estimate and give a cap."),
+    dict(id="stamp", title="Stamp duty", law="Indian Stamp Act, 1899, s. 35 (or the State's Act)",
+         advice="Check that duty under the State's Stamp Act was paid at signing. An instrument not duly stamped cannot be "
+                "admitted in evidence or acted upon until the duty and the penalty are paid."),
+    dict(id="termination", title="Termination", law="", need=r"terminat", miss="missing",
+         advice="Add how and when each party can end the agreement, and what happens on termination."),
+    dict(id="notices", title="Notices", law="", need=r"\bnotices?\b[^.;]{0,100}(in writing|be (sent|given|delivered|served))|addresses? for notice",
+         miss="missing", advice="Add a notices clause: addresses, e-mail, and when a notice is treated as received."),
+    dict(id="entire", title="Entire agreement and amendments", law="",
+         need=r"entire (agreement|understanding)|whole agreement|supersedes", miss="check",
+         advice="Add that this is the entire agreement and can be changed only in writing signed by both."),
+    dict(id="conf", kinds=COMMERCIAL | {"employment"}, title="Confidentiality", law="", need=r"confidential", miss="missing",
+         advice="Add a confidentiality clause."),
+    dict(id="liability", kinds=COMMERCIAL, title="Limitation of liability", law="",
+         need=r"limitation of liability|aggregate liability|liability[^.;]{0,60}(shall not exceed|limited to|capped)", miss="check",
+         advice="Agree a cap and exclude indirect loss, with carve-outs for fraud, confidentiality and IP indemnity."),
+    dict(id="fm", kinds=COMMERCIAL - {"nda", "ip"}, title="Force majeure", law="Indian Contract Act, 1872, s. 56", need=r"force majeure",
+         miss="check", advice="Without a force majeure clause the parties fall back on frustration (s. 56): a contract becomes void "
+                              "only when performance becomes impossible or unlawful. Spell out the events, notice and termination."),
+    dict(id="dpdp", title="Personal data", law="Digital Personal Data Protection Act, 2023, ss. 8(1), 8(2), 8(5), 8(6)",
+         when=r"personal (data|information)|employee (data|records)|customer data|aadhaar|candidate'?s? (data|cv|details)|\bcvs?\b",
+         need=r"digital personal data protection|dpdp", miss="check",
+         advice="Personal data changes hands under this agreement. A Data Processor may act only under a valid contract; add "
+                "instructions, reasonable security safeguards, notice of any breach (so the Data Fiduciary can inform the Board "
+                "and the persons affected) and erasure at the end. Check which DPDP provisions are in force."),
+    # employment
+    dict(id="notice_period", kinds={"employment"}, title="Notice period", law="", need=r"notice period|\d+\s*(days?|months?)'?s? (written )?notice",
+         miss="missing", advice="State the notice period for each side, and pay in lieu."),
+    dict(id="final_dues", kinds={"employment"}, title="Final dues on leaving", law="Code on Wages, 2019, s. 17(2)",
+         advice="Wages due on resignation, removal, dismissal or retrenchment must be paid within two working days. Check that "
+                "the full and final settlement clause does not allow longer for wages."),
+    dict(id="posh", kinds={"employment"}, title="Prevention of sexual harassment", law="POSH Act, 2013, s. 4",
+         need=r"sexual harassment|\bposh\b|internal (complaints )?committee", miss="check",
+         advice="Refer to the anti-harassment policy and the Internal Committee the employer must constitute."),
+    dict(id="emp_ip", kinds={"employment"}, title="Ownership of work", law="Copyright Act, 1957, s. 17(c); s. 19",
+         need=r"intellectual property|copyright|inventions?", miss="check",
+         advice="Work made in the course of a contract of service belongs to the employer; add an assignment of inventions and "
+                "rights not covered by s. 17(c), in writing."),
+    # IP
+    dict(id="ip_territory", kinds={"ip", "consultancy", "services", "software", "employment"}, title="Territory of the assignment or licence",
+         law="Copyright Act, 1957, s. 19(6) (and s. 30A for licences)", when=r"assign[^.;]{0,120}(copyright|intellectual property)|licen[cs]e[^.;]{0,80}(software|copyright|programme|program)",
+         need=r"worldwide|throughout the world|all (countries|territories)|universe|territor(y|ies)", miss="risk",
+         advice="If the territory is not stated, an assignment (and, by s. 30A, a licence) extends only within India."),
+    dict(id="ip_term", kinds={"ip", "consultancy", "services", "software", "employment"}, title="Duration of the assignment or licence",
+         law="Copyright Act, 1957, s. 19(5) (and s. 30A for licences)", when=r"assign[^.;]{0,120}(copyright|intellectual property)|licen[cs]e[^.;]{0,80}(software|copyright|programme|program)",
+         need=r"perpetu|full term|entire term|whole term|term of (the )?copyright|subscription term|licen[cs]e term|for a (period|term) of", miss="risk",
+         advice="If the period is not stated, it is deemed to be five years from the date of assignment."),
+    dict(id="ip_lapse", kinds={"ip", "consultancy", "services"}, title="Lapse if the rights are not used", law="Copyright Act, 1957, s. 19(4)",
+         when=r"assign[^.;]{0,120}(copyright|intellectual property)", need=r"shall not lapse|19\s*\(4\)|non[- ]exercise|not be deemed to (have )?lapse",
+         miss="check", advice="A right not exercised within one year is deemed to lapse unless the assignment says otherwise."),
+    # distribution
+    dict(id="rpm", kinds={"distribution"}, title="Resale price maintenance", law="Competition Act, 2002, s. 3(4)(e)",
+         bad=r"(shall|will) not (re)?sell[^.;]{0,60}(below|less than|lower than)|minimum (re)?sale price|resale price[^.;]{0,40}(fixed|stipulated|determined) by",
+         advice="Fixing the resale price is resale price maintenance unless it is clearly stated that lower prices may be "
+                "charged; it is void if it causes an appreciable adverse effect on competition in India."),
+    dict(id="exclusive", kinds={"distribution", "supply"}, title="Exclusivity", law="Competition Act, 2002, s. 3(4)(b), (c)",
+         when=r"exclusiv", advice="Exclusive dealing and exclusive distribution are judged by their effect on competition in India: "
+                                  "keep the scope, territory and period no wider than the business needs."),
+    dict(id="agency", kinds={"distribution"}, title="Agent or distributor?", law="Indian Contract Act, 1872, s. 205",
+         when=r"\bas (an |the )?agent\b|\bagency\b|\bcommission agent\b",
+         advice="If the relationship is agency, a principal who revokes a fixed-term agency without sufficient cause must pay "
+                "compensation. Say clearly whether the relationship is principal to principal."),
+    # supply
+    dict(id="risk_title", kinds={"supply", "distribution"}, title="Passing of risk and title", law="Sale of Goods Act, 1930, s. 26",
+         need=r"\brisk\b[^.;]{0,120}(pass|transfer)|title[^.;]{0,80}(pass|transfer)|property in the goods", miss="check",
+         advice="Unless otherwise agreed, risk passes with property. State when each passes."),
+    dict(id="inspection", kinds={"supply"}, title="Inspection and acceptance", law="Sale of Goods Act, 1930, ss. 41, 42",
+         need=r"inspect|acceptance|reject", miss="check",
+         advice="State the time to examine and reject; otherwise acceptance is deemed after a reasonable time."),
+    dict(id="warranty", kinds={"supply", "distribution"}, title="Quality and warranty", law="Sale of Goods Act, 1930, ss. 16, 62",
+         need=r"warrant", miss="check", advice="Say which implied conditions as to quality and fitness apply, and the warranty period."),
+    # services
+    dict(id="manpower", kinds={"services", "consultancy"}, title="Staff deployed at the client's premises", law="OSH Code, 2020, s. 47",
+         when=r"(deploy|depute|provide|supply)[^.;]{0,30}(personnel|manpower|staff|workers|contract labour)",
+         advice="Supplying or engaging contract labour needs the contractor's licence. Add the licence and compliance with "
+                "wages and social security as the provider's duty."),
+    # recruitment
+    dict(id="consent", kinds={"recruitment"}, title="Candidates' consent", law="DPDP Act, 2023, ss. 5, 6",
+         need=r"consent", miss="check", advice="CVs should be shared only after the notice under s. 5 and a free, specific and informed consent under s. 6."),
+    # NDA
+    dict(id="nda_excl", kinds={"nda"}, title="Exclusions from confidential information", law="",
+         need=r"public domain|publicly available|already (known|in (its|the) possession)|independently developed", miss="missing",
+         advice="Add the usual exclusions: public without breach, already known, independently developed, lawfully received."),
+    dict(id="nda_return", kinds={"nda"}, title="Return or destruction", law="", need=r"\breturn\b|destroy|destruction", miss="missing",
+         advice="Add return or destruction of the information on request or at the end."),
+]
+
+
+def _excerpt(text: str, m: re.Match) -> str:
+    a = max(text.rfind(".", 0, m.start()) + 1, m.start() - 250)
+    b = text.find(".", m.end())
+    b = m.end() + 250 if b == -1 or b - m.end() > 250 else b + 1
+    return " ".join(text[a:b].split())
+
+
+def _page(spans: list[tuple[int, int, int]], pos: int) -> int | None:
+    return next((p for s, e, p in spans if s <= pos < e), None)
+
+
+def _days_over_45(text: str) -> re.Match | None:
+    for m in re.finditer(r"(within|in|of|not later than)\s+(\d{2,3})\s*(\([^)]{0,30}\)\s*)?(calendar |working |business )?days?", text, re.I):
+        ctx = text[max(0, m.start() - 160): m.end() + 160].lower()
+        if int(m.group(2)) > 45 and re.search(r"pay|invoice|bill|dues|consideration|fees", ctx):
+            return m
+    return None
+
+
+def _lease_over_year(text: str) -> re.Match | None:
+    """A lease that needs a registered instrument: more than a year, from year to year, or a yearly rent."""
+    if m := re.search(r"from year to year|yearly rent|annual rent", text, re.I):
+        return m
+    for m in re.finditer(r"(period|term) of\s+(\d{1,3})\s*(\([^)]{0,30}\)\s*)?(years?|months?)", text, re.I):
+        n, unit = int(m.group(2)), m.group(4).lower()
+        if (unit.startswith("year") and n >= 2) or (unit.startswith("month") and n > 12):
+            return m
+    return None
+
+
+def review(text: str, kind: str | None = None, spans: list[tuple[int, int, int]] | None = None,
+           state: str = "", msme: str = "unknown") -> dict:
+    """Run the checklist. `spans` maps character ranges of `text` to page numbers; `state` is where it is signed;
+    `msme` says whether the party paid is a micro or small enterprise (yes / no / unknown)."""
+    guessed = guess_kind(text)
+    kind = kind if kind in KINDS else guessed
+    spans = spans or []
+    out = []
+
+    def add(c: dict, status: str, m: re.Match | None = None, advice: str | None = None):
+        out.append({"id": c["id"], "title": c["title"], "law": c.get("law", ""), "status": status,
+                    "advice": advice or c["advice"], "excerpt": _excerpt(text, m) if m else "",
+                    "page": _page(spans, m.start()) if m else None})
+
+    for c in CHECKS:
+        if c.get("kinds") and kind not in c["kinds"]:
+            continue
+        if c.get("when") and not re.search(c["when"], text, re.I):
+            continue
+        if c.get("bad"):
+            m = re.search(c["bad"], text, re.I)
+            if m:
+                add(c, "risk", m)
+            elif not c.get("need"):
+                continue
+        if c.get("need"):
+            m = re.search(c["need"], text, re.I)
+            add(c, "ok", m) if m else add(c, c.get("miss", "missing"))
+        elif not c.get("bad"):
+            add(c, "check", re.search(c["when"], text, re.I) if c.get("when") else None)
+
+    if state:  # the State is known: name it in the stamp check
+        for x in out:
+            if x["id"] == "stamp":
+                x["advice"] = f"Signed in {state}: check that duty under {state}'s Stamp Act (or the Indian Stamp Act, 1899 as it applies there) was paid at signing. " + x["advice"].split(". ", 1)[1]
+    if kind in PAYING and msme != "no" and (m := _days_over_45(text)):
+        add({"id": "msme", "title": "Payment period over 45 days", "law": "MSMED Act, 2006, ss. 15, 16"}, "risk" if msme == "yes" else "check", m,
+            ("The party paid is a micro or small enterprise: " if msme == "yes" else "If the party paid is a micro or small enterprise, ")
+            + "the agreed period cannot exceed 45 days from acceptance, and on delay the buyer owes compound interest at three "
+              "times the RBI bank rate whatever the agreement says.")
+    if kind == "premises":
+        if re.search(r"\blease\b", text, re.I) and (m := _lease_over_year(text)):
+            add({"id": "registration", "title": "Registration of the lease",
+                 "law": "Transfer of Property Act, 1882, s. 107; Registration Act, 1908, s. 17(1)(d)"}, "risk", m,
+                "A lease from year to year, for more than one year, or reserving a yearly rent can be made only by a registered instrument.")
+        mh = r"maharashtra|mumbai|pune|thane|nagpur|nashik|navi mumbai"
+        if re.search(mh, text, re.I) or re.search(mh, state, re.I):
+            add({"id": "mh55", "title": "Registration in Maharashtra", "law": "Maharashtra Rent Control Act, 1999, s. 55"}, "check",
+                re.search(mh, text, re.I),
+                "Every leave and licence or letting of premises in Maharashtra must be in writing and registered; the landlord is responsible.")
+
+    order = {"risk": 0, "missing": 1, "check": 2, "ok": 3}
+    out.sort(key=lambda x: order[x["status"]])
+    counts = {s: sum(1 for x in out if x["status"] == s) for s in order}
+    return {"kind": kind, "kind_label": KINDS[kind], "guessed": guessed, "findings": out, "counts": counts}
+
+
+AI_SYSTEM = (
+    "You review an agreement governed by the laws of India for the advocate or in-house counsel in charge, on behalf of "
+    "the party named as the client. Start with KEY TERMS: the parties, date, term and renewal, price and payment, main "
+    "obligations of each party, termination, liability and indemnity, governing law and disputes - one line each, with "
+    "the clause number; write 'not stated' where the agreement is silent. Then go through it clause by clause and report "
+    "only what matters to the client: clauses void or unenforceable under Indian law (Indian Contract Act, "
+    "1872, ss. 23, 27, 28, 74), one-sided or unclear terms, missing protections for the client, inconsistent defined terms, "
+    "wrong statute names or repealed law, and terms that need sector rules. For each point write: the clause number and "
+    "a few words quoted from it, the problem, the law if one applies (exact Act and section; cite no case law), and the "
+    "wording you suggest. Group the points under RISKS, MISSING, and IMPROVEMENTS, most serious first, judged from the "
+    "client's side and the client's concerns if given. End with NEGOTIATION POINTS: the five changes the client should "
+    "ask for first. The automatic "
+    "checklist results are given; do not repeat a point it already makes unless you add to it. Plain text, numbered "
+    "points, no markdown, no introduction or closing remarks. If you are unsure of a provision, mark it [VERIFY]."
+)

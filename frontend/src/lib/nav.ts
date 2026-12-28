@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Building2, FolderOpen, FileQuestionMark, FileSearch, FileText, Gavel, HandHeart, House,
+  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Building2, FolderOpen, FileCheck2, FileQuestionMark, FileSearch, FileText, Gavel, HandHeart, House,
   Landmark, Languages, LayoutDashboard, Library, MessageCircleQuestionMark, MessagesSquare, PenLine, Scale, ScrollText, ShieldCheck, UserRoundSearch, Users,
 } from "lucide-react";
 import type { Me } from "./api";
@@ -54,6 +54,7 @@ export const NAV: { group: string; items: Item[] }[] = [
     items: [
       { href: "/documents", label: "Document Intelligence", icon: FileText, feature: "documents" },
       { href: "/drafting", label: "Drafting Assistant", icon: PenLine, feature: "drafting" },
+      { href: "/agreement-review", label: "Agreement Review", icon: FileCheck2, feature: "drafting" },
       { href: "/compliance", label: "Registry Compliance", icon: ShieldCheck, feature: "compliance" },
     ],
   },
