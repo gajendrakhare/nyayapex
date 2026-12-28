@@ -19,7 +19,8 @@ interface Detail {
   id: number; name: string; email: string | null; phone: string | null; role: string | null; verification: string; profile: Record<string, unknown>;
   onboarded: boolean; created_at: string; last_login_at: string | null; suspended_at: string | null; is_admin: boolean; has_password: boolean;
   referred_by: { id: number; name: string; email: string | null; phone: string | null } | null;
-  referrals: { id: number; name: string; email: string | null; phone: string | null; created_at: string }[];
+  referrals: { id: number; name: string; email: string | null; phone: string | null; created_at: string; status: string }[];
+  programme: { qualified: number; level: string | null; months_total: number };
   workspace: null | { id: number; name: string; type: string; created_at: string; members: { id: number; name: string; email: string | null; role: string | null }[];
     matters: number; documents: number; ai_usd_30d: number; ai_usd_all: number; ai_by_feature: { name: string; usd: number; calls: number }[] };
 }
@@ -144,8 +145,8 @@ function UserDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
                   ? <b className="text-ink">{u.referred_by.name || "Unnamed"} <span className="font-normal text-muted">({u.referred_by.email ?? u.referred_by.phone ?? `#${u.referred_by.id}`})</span></b>
                   : "no one (signed up directly)"}</p>
                 {u.referrals.length > 0 && (<>
-                  <div className="mt-3 text-xs font-medium text-muted">Brought in ({u.referrals.length})</div>
-                  <ul className="mt-1 space-y-1 text-sm">{u.referrals.map((r) => <li key={r.id} className="flex justify-between gap-2"><span className="text-ink">{r.name || r.email || r.phone || `#${r.id}`}</span><span className="text-xs text-muted">{when(r.created_at)}</span></li>)}</ul>
+                  <div className="mt-3 text-xs font-medium text-muted">Brought in ({u.referrals.length}) · {u.programme.qualified} counting · {u.programme.level ?? "no level"} · {u.programme.months_total} months banked</div>
+                  <ul className="mt-1 space-y-1 text-sm">{u.referrals.map((r) => <li key={r.id} className="flex justify-between gap-2"><span className="text-ink">{r.name || r.email || r.phone || `#${r.id}`}</span><span className="text-xs text-muted">{r.status.replace("_", " ")} · {when(r.created_at)}</span></li>)}</ul>
                 </>)}
               </Panel>
             )}

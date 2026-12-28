@@ -16,6 +16,7 @@ from ..config import settings
 from ..db import IS_PG, get_db
 from ..models import (AdvocateProfile, AIIncident, Case, Consultation, Document, Enquiry, JobRun, Statute, StatuteSection,
                       UsageLog, User, Workspace)
+from ..services import referrals
 from .auth import _is_platform_admin, platform_admin
 
 router = APIRouter(prefix="/api/control", tags=["control"])
@@ -157,8 +158,10 @@ def user_detail(user_id: int, _: User = Depends(platform_admin), db: Session = D
            "has_password": bool(u.password_hash), "workspace": None}
     ref = db.get(User, u.referred_by_id) if u.referred_by_id else None
     out["referred_by"] = {"id": ref.id, "name": ref.name, "email": ref.email, "phone": ref.phone} if ref else None
-    out["referrals"] = [{"id": r.id, "name": r.name, "email": r.email, "phone": r.phone, "created_at": r.created_at}
+    out["referrals"] = [{"id": r.id, "name": r.name, "email": r.email, "phone": r.phone, "created_at": r.created_at,
+                         "status": referrals.status(db, r, u)}
                         for r in db.query(User).filter(User.referred_by_id == u.id).order_by(User.id.desc()).all()]
+    out["programme"] = referrals.summary(db, u)
     if ws:
         out["workspace"] = {
             "id": ws.id, "name": ws.name, "type": ws.type, "created_at": ws.created_at,
@@ -174,6 +177,29 @@ def user_detail(user_id: int, _: User = Depends(platform_admin), db: Session = D
                               .filter(UsageLog.workspace_id == ws.id).group_by(UsageLog.feature).all()],
         }
     return out
+
+
+@router.get("/referrals")
+def referral_board(_: User = Depends(platform_admin), db: Session = Depends(get_db)):
+    """Everyone who has brought people in: joined, counting, level and free months banked for the paid plan."""
+    referrals.refresh(db)
+    joined = dict(db.query(User.referred_by_id, func.count(User.id)).filter(User.referred_by_id.isnot(None)).group_by(User.referred_by_id).all())
+    counted = dict(db.query(User.referred_by_id, func.count(User.id)).filter(User.referred_by_id.isnot(None),
+                   User.referral_qualified_at.isnot(None)).group_by(User.referred_by_id).all())
+    people = {u.id: u for u in db.query(User).filter(User.id.in_(list(joined)))} if joined else {}
+    rows = []
+    for uid, n in joined.items():
+        u = people.get(uid)
+        q = counted.get(uid, 0)
+        level, months = referrals.level_for(q)
+        rows.append({"id": uid, "name": u.name if u else "", "email": u.email if u else None, "phone": u.phone if u else None,
+                     "account": u.workspace.type if u and u.workspace else (u.kind if u else ""), "joined": n, "counts": q,
+                     "level": level, "months": months})
+    rows.sort(key=lambda r: (-r["counts"], -r["joined"], r["id"]))
+    total_join = sum(joined.values())
+    return {"referrers": rows, "joined": total_join, "counts": sum(counted.values()),
+            "joiner_months": sum(counted.values()) * referrals.JOINER_MONTHS, "referrer_months": sum(r["months"] for r in rows),
+            "levels": [{"needed": a, "name": b, "months": c} for a, b, c in referrals.LEVELS]}
 
 
 class SuspendIn(BaseModel):

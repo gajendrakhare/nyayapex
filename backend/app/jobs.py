@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .db import SessionLocal, prepare_database
 from .models import Case, JobRun, Task, User
-from .services import access, causelist, notify
+from .services import access, causelist, notify, referrals
 
 REMINDER_HOUR_IST = 17  # evening reminders go out on the first run after 5 pm
 CORPUS_WEEKDAY, CORPUS_HOUR_IST = 6, 20  # Sunday evening, so that night's citation-graph rebuild links the new judgments
@@ -84,6 +84,8 @@ def main(argv: list[str]) -> None:
             out["causelist"] = causelist.sync(db)
         if what in ("reminders", "all"):
             out["reminders"] = reminders(db, force="--force" in argv)
+        if what in ("referrals", "all"):
+            out["referrals"] = referrals.refresh(db)
         now = datetime.now(causelist.IST)
         if what == "corpus" or (what == "all" and now.weekday() == CORPUS_WEEKDAY and now.hour >= CORPUS_HOUR_IST
                                 and _once_today(db, "corpus")):

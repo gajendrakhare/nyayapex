@@ -15,7 +15,7 @@ from ..auth import current_user, end_session, member, require_roles, start_sessi
 from ..config import settings
 from ..db import get_db
 from ..models import ROLES, ClientAccess, Invite, User, Workspace
-from ..services import mailer, notify, otp, passwords, storage
+from ..services import mailer, notify, otp, passwords, referrals, storage
 from ..services.ratelimit import client_ip, hit
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -163,6 +163,8 @@ def verify_otp(body: VerifyIn, request: Request, response: Response, db: Session
     if not user:
         user = User(phone=phone, referred_by_id=_referrer(db, body.ref))
         db.add(user)
+        db.flush()
+        referrals.joined(db, user)
     if user.suspended_at:
         raise HTTPException(403, "This account is suspended. Contact Nyay Apex support.")
     user.last_login_at = datetime.utcnow()
@@ -222,6 +224,8 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     user = User(email=email, phone=phone, name=body.name.strip(), password_hash=passwords.hash_password(body.password),
                 last_login_at=datetime.utcnow(), referred_by_id=_referrer(db, body.ref))
     db.add(user)
+    db.flush()
+    referrals.joined(db, user)
     db.commit()
     start_session(response, user)
     return {"user": user_dict(user, db)}
@@ -413,16 +417,20 @@ def referral(user: User = Depends(current_user), db: Session = Depends(get_db)):
     Only each person's name, account type and the dates are shown - never their number or email.
     """
     code = _referral_code(db, user)  # every account can refer: advocates, firms, corporate teams, students, individuals, clients
+    referrals.refresh(db, referrer_id=user.id)
     rows = db.query(User).filter(User.referred_by_id == user.id).order_by(User.id.desc()).all()
     return {
         "code": code,
         "url": f"{settings.app_url.rstrip('/')}/login?view=register&ref={code}",
         "count": len(rows),
+        "account_type": user.workspace.type if user.workspace else user.kind,
+        "programme": referrals.summary(db, user),
         "referred": [{
             "name": u.name or "",
             "account": ACCOUNT_LABELS.get(u.workspace.type, u.workspace.type) if u.workspace else ("Client" if u.kind == "client" else ""),
             "joined": u.created_at,
             "set_up": bool(u.onboarded),
+            "status": referrals.status(db, u, user),
         } for u in rows],
     }
 

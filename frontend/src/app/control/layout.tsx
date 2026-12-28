@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Activity, Bot, Inbox, LayoutDashboard, Loader2, LogOut, Server, ShieldCheck, Users } from "lucide-react";
+import { Activity, Bot, Gift, Inbox, LayoutDashboard, Loader2, LogOut, Server, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 const NAV = [
   { href: "/control", label: "Dashboard", icon: LayoutDashboard },
   { href: "/control/users", label: "Users & accounts", icon: Users },
+  { href: "/control/referrals", label: "Referrals", icon: Gift },
   { href: "/control/ai", label: "AI usage", icon: Bot },
   { href: "/control/inbox", label: "Verifications & inbox", icon: Inbox },
   { href: "/control/system", label: "System health", icon: Server },

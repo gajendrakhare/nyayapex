@@ -245,6 +245,7 @@ class User(Base):
     # link this account was created through (set once, at sign-up, never changed afterwards)
     referral_code: Mapped[str | None] = mapped_column(String(16), unique=True, index=True)
     referred_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    referral_qualified_at: Mapped[datetime | None] = mapped_column(DateTime)  # when this referral started to count (services/referrals.py)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     workspace: Mapped[Workspace | None] = relationship(back_populates="members")
