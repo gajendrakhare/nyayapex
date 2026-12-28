@@ -61,7 +61,7 @@ export const NAV: { group: string; items: Item[] }[] = [
     group: "Practice",
     items: [
       { href: "/cases", label: "Cases & Hearings", icon: Briefcase, feature: "cases" },
-      { href: "/chamber", label: "Chamber", icon: Building2, feature: "cases" },
+      { href: "/chamber", label: "Registry & Files", icon: Building2, feature: "cases" },
       { href: "/district-guide", label: "District Courts Guide", icon: Landmark, feature: "cases" },
       { href: "/courtroom", label: "Courtroom Assistant", icon: Gavel, feature: "courtroom" },
     ],

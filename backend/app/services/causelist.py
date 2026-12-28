@@ -1,4 +1,8 @@
-"""Supreme Court cause lists -> matters. Zero tokens.
+"""Cause lists -> matters. Zero tokens.
+
+Supreme Court lists are read from sci.gov.in on a schedule (below). Lists of High Courts, district courts and tribunals
+are added by the chamber (PDF or pasted text, see import_other): their sites differ and many sit behind a CAPTCHA, which
+is never bypassed. Those lists are matched by CNR, or by case type + number + year within the same court only.
 
 The cause-list page on sci.gov.in links every published list as a plain PDF (daily lists per court, and the tentative
 advance list). Only those public links are read. The page's search form is CAPTCHA-protected and is never used.
@@ -71,11 +75,27 @@ def keys_for(type_text: str, number_text: str) -> list[str]:
     return [f"{t}:{n}:{year}" for n in range(a, b + 1)]
 
 
+def court_prefix(level: str | None, name: str | None, place: str | None) -> str:
+    """Keys of a non-SC court carry the court itself, so "WP(C) 12/2025" of one High Court never matches another's."""
+    slug = re.sub(r"[^a-z0-9]", "", f"{name or ''} {place or ''}".lower())[:70]
+    return f"{(level or 'other').lower()}~{slug}"
+
+
 def case_keys(case: Case) -> dict[str, str]:
-    """Keys under which this matter can appear in a cause list -> how it was matched. The lists read are the Supreme
-    Court's, so a matter in another court has none (its "SLP 123/2024"-like number must not match an SC listing)."""
+    """Keys under which this matter can appear in a cause list -> how it was matched. A Supreme Court matter is keyed by
+    case/diary number; any other matter by its CNR, and by number + year within its own court (the case type is checked
+    when matching, see type_matches)."""
     out: dict[str, str] = {}
     if (getattr(case, "court_level", None) or "SC") != "SC":
+        if getattr(case, "cnr", None):
+            out[f"cnr:{case.cnr.strip().upper()}"] = "cnr"
+        if case.case_number:
+            m = NUM_RE.search(case.case_number)
+            if m:
+                pre = court_prefix(case.court_level, case.court_name, case.court_place)
+                a, b, year = int(m.group(1)), int(m.group(2) or m.group(1)), m.group(3)
+                for n in range(a, (b if a <= b <= a + 60 else a) + 1):
+                    out[f"{pre}:{n}:{year}"] = "case_number"
         return out
     if case.case_number:
         cn = case.case_number.strip()
@@ -180,6 +200,49 @@ def _describe(e: CauseListEntry) -> str:
     return f"listed on {e.list_date:%d %b %Y}{' in ' + where if where else ''} (daily cause list)"
 
 
+# How case types are written: on the matter ("Writ Petition (Civil)") and in a list ("W.P.(C)"). Letters only, lower case.
+TYPE_EQUIV = [
+    {"wpc", "writpetitioncivil", "wpcivil", "writpetitionc"}, {"wpcrl", "writpetitioncriminal", "writpetitioncrl", "wpcriminal"},
+    {"wp", "writpetition"}, {"wa", "writappeal"}, {"lpa", "letterspatentappeal"}, {"crlmc", "criminalmisccase", "crlmisccase",
+    "criminalmiscellaneouscase", "crlmmo"}, {"bailappln", "bailapplication", "bailappl"}, {"fa", "firstappeal"},
+    {"sa", "secondappeal"}, {"rfa", "regularfirstappeal"}, {"rsa", "regularsecondappeal"},
+    {"crla", "crlappeal", "criminalappeal", "crlapl", "crlap"}, {"crlrev", "crlrevp", "criminalrevision", "crlrevision", "crlrevpet"},
+    {"crp", "civilrevisionpetition", "civilrevision", "cr"}, {"cs", "civilsuit"}, {"os", "originalsuit"},
+    {"oa", "originalapplication"}, {"ta", "transferapplication"}, {"ma", "miscellaneousappeal", "miscappeal"},
+    {"cp", "companypetition"}, {"cmp", "civilmiscpetition", "civilmiscellaneouspetition"}, {"arbp", "arbitrationpetition"},
+    {"omp", "originalmiscpetition"}, {"cont", "contemptpetition", "contcas", "contemptcase"},
+    {"execution", "ex", "exp", "executionpetition"}, {"misc", "miscellaneous", "miscase"}, {"mact", "macp", "motoraccidentclaim"},
+]
+
+
+def _type_letters(text: str) -> str:
+    t = re.sub(r"[^a-z]", "", (text or "").lower())
+    return t[:-2] if t.endswith("no") and len(t) > 3 else t
+
+
+def type_matches(case: Case, entry_case_no: str) -> bool:
+    """Does the case type in a list line agree with the matter? The list's type is the text just before the number
+    (it may still carry party names before it, so the matter's type is looked for at its end)."""
+    head = re.split(r"\d", entry_case_no or "", maxsplit=1)[0]
+    listed = _type_letters(head)[-25:]
+    if not listed:
+        return False
+    mine = set()
+    cn = case.case_number or ""
+    for raw in (re.split(r"\d", cn, maxsplit=1)[0], case.case_type or ""):
+        t = _type_letters(raw)
+        if len(t) >= 2:
+            mine.add(t)
+            for group in TYPE_EQUIV:
+                if t in group:
+                    mine |= group
+    return any(len(t) >= 2 and listed.endswith(t) for t in mine)
+
+
+def _accept(case: Case, e: CauseListEntry, how: str) -> bool:
+    return how != "case_number" or (case.court_level or "SC") == "SC" or type_matches(case, e.case_no)
+
+
 def match_cases(db: Session, entries: list[CauseListEntry], workspace_id: int | None = None) -> int:
     """Attach new entries to matters with the same case/diary number; notify and update the next hearing.
     A list uploaded by one account (workspace_id) is matched only to that account's matters."""
@@ -190,12 +253,14 @@ def match_cases(db: Session, entries: list[CauseListEntry], workspace_id: int | 
     if not index:
         return 0
     found = 0
-    q = db.query(Case).filter((Case.case_number.isnot(None)) | (Case.diary_no.isnot(None)))
+    q = db.query(Case).filter((Case.case_number.isnot(None)) | (Case.diary_no.isnot(None)) | (Case.cnr.isnot(None)))
     if workspace_id is not None:
         q = q.filter(Case.workspace_id == workspace_id)
     for case in q:
         for key, how in case_keys(case).items():
             for e in index.get(key, []):
+                if not _accept(case, e, how):
+                    continue
                 if db.query(CauseListMatch.id).filter(CauseListMatch.case_id == case.id, CauseListMatch.entry_id == e.id).first():
                     continue
                 db.add(CauseListMatch(case_id=case.id, entry_id=e.id, matched_by=how))
@@ -287,6 +352,9 @@ def rematch_case(db: Session, case: Case) -> int:
                if set(e.case_keys or []) & keys.keys()]
     n = 0
     for e in entries:
+        how = keys[next(k for k in e.case_keys if k in keys)]
+        if not _accept(case, e, how):
+            continue
         if not db.query(CauseListMatch.id).filter(CauseListMatch.case_id == case.id, CauseListMatch.entry_id == e.id).first():
             db.add(CauseListMatch(case_id=case.id, entry_id=e.id, matched_by=keys[next(k for k in e.case_keys if k in keys)]))
             n += 1
@@ -351,3 +419,112 @@ def entry_dict(e: CauseListEntry) -> dict:
     return {"id": e.id, "list_date": e.list_date, "kind": e.kind, "court": e.court.title() if e.court else "", "bench": e.bench,
             "item_no": e.item_no, "case_no": e.case_no, "parties": e.parties, "remarks": e.remarks[:400],
             "page": e.page, "description": _describe(e)}
+
+
+# ---------------------------------------------------------------- High Courts, district courts, tribunals
+
+CNR_RE = re.compile(r"\b([A-Z]{4}\d{12})\b")
+GEN_REF_RE = re.compile(
+    r"(?P<type>[A-Za-z][A-Za-z.()&\s-]{0,60}?)[\s/.-]*(?:No\.?\s*)?(?P<a>\d{1,7})(?:\s*-\s*(?P<b>\d{1,7}))?"
+    r"\s*(?:/|-|\s+of\s+)\s*(?P<y>(?:19|20)\d{2})(?!\d)", re.I)
+ITEM_LEAD_RE = re.compile(r"^(\d{1,4})[.)]?(?:\s+|$)")
+COURT_HEAD_RE = re.compile(r"\b((?:COURT|CT\.?)\s*(?:ROOM\s*)?NO\.?\s*[:-]?\s*\d{1,3}[A-Z]?|BENCH\s*(?:NO\.?)?\s*[:-]?\s*\d{1,3}|"
+                           r"DIVISION BENCH[- ]?\s*[IVX\d]*|SINGLE BENCH[- ]?\s*[IVX\d]*)", re.I)
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
+ANY_DATE_RE = re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})\b|\b(\d{1,2})(?:st|nd|rd|th)?\s+"
+                         r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+((?:19|20)\d{2})\b", re.I)
+
+
+def find_list_date(text: str) -> date | None:
+    """The first plausible date (a week back to two months ahead) near the top of the list."""
+    today = today_ist()
+    for m in ANY_DATE_RE.finditer(text[:4000]):
+        try:
+            d = (date(int(m.group(3)), int(m.group(2)), int(m.group(1))) if m.group(1)
+                 else date(int(m.group(6)), MONTHS[m.group(5).lower()[:3]], int(m.group(4))))
+        except ValueError:
+            continue
+        if today - timedelta(days=7) <= d <= today + timedelta(days=60):
+            return d
+    return None
+
+
+def parse_generic(pages: list[str], prefix: str) -> list[dict]:
+    """Every case reference in any court's list: item no., court room / bench, case no., keys, the line as remarks.
+    Formats differ court to court, so lines are read for "<type> <no>/<year>" and CNRs rather than for a fixed layout."""
+    items: list[dict] = []
+    for pno, text in enumerate(pages, start=1):
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        court = bench = item = ""
+        for i, ln in enumerate(lines):
+            cm = COURT_HEAD_RE.search(ln)
+            if cm:
+                court = re.sub(r"\s+", " ", cm.group(1)).strip()[:60]
+                bench = ", ".join(x for x in lines[i + 1:i + 7] if x.upper().startswith(("HON", "JUSTICE", "SHRI", "SMT")))[:400]
+            lead = ITEM_LEAD_RE.match(ln)
+            if lead and not GEN_REF_RE.match(ln):
+                item = lead.group(1)
+            context = " ".join(lines[i:i + 2])[:900]
+            cnrs = [f"cnr:{c}" for c in CNR_RE.findall(ln.upper())]
+            first = len(items)
+            for m in GEN_REF_RE.finditer(ln):
+                a, b, year = int(m.group("a")), int(m.group("b") or m.group("a")), m.group("y")
+                if b < a or b - a > 60:
+                    b = a
+                if not _type_letters(m.group("type")):
+                    continue
+                items.append({"item_no": item[:20], "case_no": re.sub(r"\s+", " ", m.group(0)).strip()[-120:],
+                              "case_keys": [f"{prefix}:{n}:{year}" for n in range(a, b + 1)], "court": court, "bench": bench,
+                              "page": pno, "parties": ln[m.end():].strip(" -:,")[:300], "aor_codes": [], "remarks": context})
+            if cnrs and len(items) > first:  # one line = one listing: its CNR joins the case number's entry
+                items[first]["case_keys"] += cnrs
+            else:
+                for key in cnrs:
+                    items.append({"item_no": item[:20], "case_no": key[4:], "case_keys": [key], "court": court, "bench": bench,
+                                  "page": pno, "parties": "", "aor_codes": [], "remarks": context})
+    return items
+
+
+def court_label(level: str, name: str, place: str) -> str:
+    return ", ".join(x for x in (name, place) if x) or level
+
+
+def import_other(db: Session, user: User, *, level: str, court_name: str, court_place: str = "", data: bytes | None = None,
+                 text: str | None = None, list_date: date | None = None) -> dict:
+    """A High Court / district court / tribunal list, uploaded as a PDF or pasted as text by the chamber.
+    Matched only to this account's matters in that court."""
+    if data:
+        if not data.startswith(b"%PDF"):
+            raise ValueError("Upload the cause list as a PDF, or paste its text.")
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            pages = [p.get_text() for p in doc]
+        if sum(len(p.strip()) for p in pages) < 50:
+            raise ValueError("This PDF has no readable text (it is a scanned image). Copy the list from the court's website and paste it instead.")
+        raw = data
+    elif text and text.strip():
+        pages, raw = [text], text.encode("utf-8")
+    else:
+        raise ValueError("Upload the cause list PDF or paste its text.")
+    list_date = list_date or find_list_date(pages[0])
+    if not list_date:
+        raise ValueError("The list date could not be read. Enter the date of the list.")
+    prefix = court_prefix(level, court_name, court_place)
+    ws = user.workspace_id
+    sha = hashlib.sha256(raw).hexdigest()
+    key = f"upload:{ws}:{prefix[:120]}:{sha}"[:300]
+    f = db.query(CauseListFile).filter(CauseListFile.url == key).first()
+    if f:
+        return {"list_date": f.list_date, "kind": f.kind, "items": f.items, "matches": 0, "already": True, "shared": False,
+                "court": court_label(level, court_name, court_place)}
+    f = CauseListFile(url=key, list_date=list_date, kind="daily", workspace_id=ws, added_by=user.id)
+    db.add(f)
+    items = parse_generic(pages, prefix)
+    f.sha256, f.items, f.error, f.fetched_at = sha, len(items), "", datetime.utcnow()
+    db.flush()
+    rows = [CauseListEntry(file_id=f.id, list_date=list_date, kind="daily", **it) for it in items]
+    db.add_all(rows)
+    db.flush()
+    found = match_cases(db, rows, workspace_id=ws)
+    db.commit()
+    return {"list_date": list_date, "kind": "daily", "items": len(items), "matches": found, "already": False, "shared": False,
+            "court": court_label(level, court_name, court_place)}

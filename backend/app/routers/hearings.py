@@ -277,14 +277,42 @@ def my_listings(user: User = Depends(member), db: Session = Depends(get_db)):
             "last_read": _last_read(db), "source": causelist.INDEX_URL}
 
 
+@router.get("/causelist/courts")
+def list_courts(user: User = Depends(member), db: Session = Depends(get_db)):
+    """The courts this chamber's matters are in, to say whose cause list is being added. Supreme Court first."""
+    seen: dict[tuple, dict] = {}
+    for c in db.query(Case).filter(access.visible_cases_filter(user)):
+        level = c.court_level or "SC"
+        k = ("SC", "", "") if level == "SC" else (level, (c.court_name or "").strip(), (c.court_place or "").strip())
+        row = seen.setdefault(k, {"level": k[0], "name": k[1] or ("Supreme Court of India" if level == "SC" else ""), "place": k[2],
+                                  "matters": 0, "tracked": 0})
+        row["matters"] += 1
+        row["tracked"] += 1 if causelist.case_keys(c) else 0
+    order = {"SC": 0, "HC": 1, "TRIBUNAL": 2, "DISTRICT": 3}
+    return sorted(seen.values(), key=lambda r: (order.get(r["level"], 9), r["name"], r["place"]))
+
+
 @router.post("/causelist/import")
 async def import_list(file: UploadFile | None = File(None), url: str = Form(""), user: User = Depends(matter_user),
-                      db: Session = Depends(get_db)):
-    """Add a cause list: paste its sci.gov.in PDF link (read from the court, shared with everyone) or upload the PDF
-    (matched only to this account's matters)."""
+                      court_level: str = Form("SC", max_length=12), court_name: str = Form("", max_length=200),
+                      court_place: str = Form("", max_length=120), text: str = Form("", max_length=2_000_000),
+                      list_date: date | None = Form(None), db: Session = Depends(get_db)):
+    """Add a cause list. Supreme Court: its sci.gov.in PDF link (read from the court, shared with everyone) or the PDF.
+    Any other court: the PDF or the list's text copied from the court's website, matched only to this account's
+    matters in that court."""
     data = await file.read() if file else None
     if data and len(data) > 40 * 1024 * 1024:
         raise HTTPException(413, "PDF larger than 40 MB.")
+    if (court_level or "SC") != "SC":
+        if not court_name.strip():
+            raise HTTPException(400, "Choose the court whose list this is.")
+        try:
+            return causelist.import_other(db, user, level=court_level, court_name=court_name.strip(), court_place=court_place.strip(),
+                                          data=data, text=text or None, list_date=list_date)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except Exception as e:  # unreadable PDF
+            raise HTTPException(400, f"Could not read this cause list: {str(e)[:200]}")
     if not url.strip() and not data:
         raise HTTPException(400, "Paste the PDF link or choose the PDF.")
     try:

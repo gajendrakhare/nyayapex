@@ -4,7 +4,6 @@ import clsx from "clsx";
 import { AlertTriangle, Building2, FolderOpen, Inbox } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CauseListImport } from "@/components/Hearings";
 import { Alert, Badge, Card, Empty, PageHeader, Spinner, StatusBadge, fmtDate } from "@/components/ui";
 import { api, type FilingStatus } from "@/lib/api";
 
@@ -23,13 +22,11 @@ export default function ChamberPage() {
 
   return (
     <>
-      <PageHeader title="Chamber" subtitle="Registry queue, where every physical file is, and filing alerts — for the whole chamber." />
+      <PageHeader title="Registry & Files" subtitle="Registry queue, where every physical file is, and filing alerts for the whole chamber. Hearings, tasks and cause lists are on the Chamber Dashboard." />
       {error && <Alert tone="bad">{error}</Alert>}
       {!d && !error && <Spinner />}
       {d && (
         <div className="space-y-6">
-          <Card title="Add today's cause list"><CauseListImport onDone={load} /></Card>
-
           <Card title={<span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-warn-ink" />Filing alerts ({d.alerts.length})</span>} pad={false}>
             {d.alerts.length ? (
               <ul className="divide-y divide-line">

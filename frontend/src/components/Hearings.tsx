@@ -40,35 +40,83 @@ export function ListingRow({ l, showCase }: { l: Listing; showCase?: boolean }) 
   );
 }
 
-/** Add a published cause list: by its sci.gov.in PDF link (read from the court) or as a downloaded PDF. */
-export function CauseListImport({ onDone, compact }: { onDone?: () => void; compact?: boolean }) {
+interface CourtOpt { level: string; name: string; place: string; matters: number; tracked: number }
+type Court = { level: string; name: string; place: string };
+const courtKey = (c: Court) => `${c.level}|${c.name}|${c.place}`;
+const courtText = (c: CourtOpt | Court) => c.level === "SC" ? "Supreme Court of India" : [c.name, c.place].filter(Boolean).join(", ") || c.level;
+const WHERE: Record<string, string> = {
+  HC: "Open the High Court's website → Cause List, and download the day's list for your court (PDF). If the site shows the list on screen instead, select it, copy and paste it below.",
+  DISTRICT: "Open services.ecourts.gov.in → Cause List → choose State, District, Court Complex and your Court, then Civil or Criminal. Select the list shown, copy and paste it below (or print it to PDF and upload).",
+  TRIBUNAL: "Download the bench's cause list from the tribunal's website (PDF), or copy the list shown on screen and paste it below.",
+};
+
+/** Add a cause list for any court of the chamber's matters. Supreme Court: its sci.gov.in link or PDF. Other courts: the
+ *  PDF or the list's text copied from the court's site (their sites differ and many need a CAPTCHA, so they are not read
+ *  automatically). Matters are found by CNR or case type + number + year in that court only. */
+export function CauseListImport({ onDone, compact, court }: { onDone?: () => void; compact?: boolean; court?: Court }) {
+  const [courts, setCourts] = useState<CourtOpt[] | null>(null);
+  const [pick, setPick] = useState<string>(court ? courtKey(court) : "SC||");
   const [url, setUrl] = useState("");
+  const [text, setText] = useState("");
+  const [day, setDay] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  useEffect(() => { api<CourtOpt[]>("/api/causelist/courts").then(setCourts).catch(() => setCourts([])); }, []);
+
+  const options: CourtOpt[] = [...(courts ?? [])];
+  if (!options.some((o) => o.level === "SC")) options.unshift({ level: "SC", name: "Supreme Court of India", place: "", matters: 0, tracked: 0 });
+  if (court && !options.some((o) => courtKey(o) === courtKey(court))) options.push({ ...court, matters: 1, tracked: 0 });
+  const sel = options.find((o) => courtKey(o) === pick) ?? options[0];
+  const sc = sel.level === "SC";
 
   async function send(form: FormData) {
     setBusy(true); setMsg(null);
+    if (!sc) {
+      form.append("court_level", sel.level); form.append("court_name", sel.name); form.append("court_place", sel.place);
+      if (day) form.append("list_date", day);
+    }
     try {
-      const r = await upload<{ list_date: string; kind: string; items: number; matches: number; already: boolean; shared?: boolean }>("/api/causelist/import", form);
-      setMsg({ tone: "good", text: r.already ? `Already added: ${r.kind} list of ${fmtDate(r.list_date)}.`
-        : `${r.kind === "daily" ? "Daily" : "Advance"} list of ${fmtDate(r.list_date)}: ${r.items} items read, ${r.matches} of your matters found.` });
-      setUrl(""); onDone?.();
+      const r = await upload<{ list_date: string; kind: string; items: number; matches: number; already: boolean; court?: string }>("/api/causelist/import", form);
+      const where = r.court ? ` (${r.court})` : "";
+      setMsg({ tone: "good", text: r.already ? `Already added: list of ${fmtDate(r.list_date)}${where}.`
+        : `${r.kind === "advance" ? "Advance" : "Daily"} list of ${fmtDate(r.list_date)}${where}: ${r.items} ${sc ? "items" : "case entries"} read, ${r.matches} of your matters found.` });
+      setUrl(""); setText(""); onDone?.();
     } catch (e) { setMsg({ tone: "bad", text: (e as Error).message }); }
     setBusy(false);
   }
 
   return (
     <div className={clsx("space-y-2", !compact && "text-sm")}>
-      {!compact && <p className="text-ink-2">Open <a href="https://www.sci.gov.in/cause-list/" target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline dark:text-accent">sci.gov.in → Cause List</a>, right-click a list (e.g. a court&apos;s daily list or the advance list) → Copy link, and paste it here. One list covers every matter in the chamber.</p>}
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(); f.append("url", url); send(f); }}>
-        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.sci.gov.in/jonew/cl/…pdf" className="font-mono text-xs" />
-        <Button type="submit" variant="secondary" loading={busy && !!url} disabled={!url.trim()}><Link2 className="h-4 w-4" />Add</Button>
-      </form>
+      {!court && !compact && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-ink">Whose list?</span>
+          <Select value={courtKey(sel)} onChange={(e) => { setPick(e.target.value); setMsg(null); }} className="w-auto max-w-full">
+            {options.map((o) => <option key={courtKey(o)} value={courtKey(o)}>{courtText(o)}{o.matters ? ` · ${o.matters} matter${o.matters > 1 ? "s" : ""}` : ""}</option>)}
+          </Select>
+        </div>
+      )}
+      {sc ? (<>
+        {!compact && <p className="text-ink-2">Supreme Court lists are read automatically every morning. To add one now: open <a href="https://www.sci.gov.in/cause-list/" target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline dark:text-accent">sci.gov.in → Cause List</a>, right-click a list → Copy link, and paste it here.</p>}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(); f.append("url", url); send(f); }}>
+          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.sci.gov.in/jonew/cl/…pdf" className="font-mono text-xs" />
+          <Button type="submit" variant="secondary" loading={busy && !!url} disabled={!url.trim()}><Link2 className="h-4 w-4" />Add</Button>
+        </form>
+      </>) : (<>
+        <p className="text-xs text-ink-2">{WHERE[sel.level] ?? WHERE.TRIBUNAL} Your matters in this court are found by CNR or by case type, number and year.</p>
+        {sel.matters > 0 && sel.tracked < sel.matters && <p className="text-xs text-warn-ink">{sel.matters - sel.tracked} of {sel.matters} matters here have no case number or CNR yet, so they cannot be found in a list.</p>}
+        <div className="flex flex-wrap items-end gap-2">
+          <div><Label hint="if not printed on the list">List date</Label><Input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="w-44" /></div>
+        </div>
+        <Textarea rows={compact ? 3 : 4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the cause list text here…" className="font-mono text-xs" />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" loading={busy && !!text} disabled={!text.trim()} onClick={() => { const f = new FormData(); f.append("text", text); send(f); }}><ListChecks className="h-4 w-4" />Read pasted list</Button>
+        </div>
+      </>)}
       <div className="flex items-center gap-2">
         <input ref={file} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f0 = e.target.files?.[0]; e.target.value = ""; if (f0) { const f = new FormData(); f.append("file", f0); send(f); } }} />
-        <Button type="button" variant="ghost" loading={busy && !url} onClick={() => file.current?.click()} className="whitespace-nowrap"><FileUp className="h-4 w-4" />Upload PDF</Button>
-        <span className="text-xs text-muted">An uploaded PDF is matched only to your chamber&apos;s matters.</span>
+        <Button type="button" variant="ghost" loading={busy && !url && !text} onClick={() => file.current?.click()} className="whitespace-nowrap"><FileUp className="h-4 w-4" />Upload PDF</Button>
+        <span className="text-xs text-muted">An uploaded or pasted list is matched only to your chamber&apos;s matters.</span>
       </div>
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
     </div>
@@ -119,10 +167,12 @@ export function Hearings({ m, reload }: { m: Matter; reload: () => void }) {
         <Card title="Cause list" pad={false}>
           {upcoming.length ? <ul className="divide-y divide-line">{upcoming.map((l) => <ListingRow key={l.id} l={l} />)}</ul>
             : <Empty icon={CalendarClock} title="Not in any published cause list yet">
-                {data.tracking.keys.length ? "Add the day's cause list below (or on the Chamber page). When this matter is in it, the team is notified and the next hearing is set."
-                  : "Enter the case number or diary number (with year) to track this matter in the cause lists."}
+                {data.tracking.keys.length ? "Add the day's cause list below (or on the Chamber Dashboard). When this matter is in it, the team is notified and the next hearing is set."
+                  : (m.case.court_level ?? "SC") === "SC" ? "Enter the case number or diary number (with year) to track this matter in the cause lists."
+                  : "Enter the case number with year (as the court's list prints it, e.g. W.P.(C) 1234/2025), or the CNR in the matter details, to track it in the cause lists."}
               </Empty>}
-          <div className="border-t border-line px-5 py-3"><CauseListImport compact onDone={load} /></div>
+          <div className="border-t border-line px-5 py-3"><CauseListImport compact onDone={load}
+            court={(m.case.court_level ?? "SC") === "SC" ? undefined : { level: m.case.court_level!, name: (m.case.court_name ?? "").trim(), place: (m.case.court_place ?? "").trim() }} /></div>
           {past.length > 0 && (
             <details className="border-t border-line px-5 py-2 text-sm text-ink-2">
               <summary className="cursor-pointer py-1">Earlier listings ({past.length})</summary>

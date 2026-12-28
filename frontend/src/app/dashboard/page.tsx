@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { AlertTriangle, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Circle, FileText, Hourglass, Coins, ListTodo, PenLine, ShieldCheck, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ListingRow } from "@/components/Hearings";
+import { CauseListImport, ListingRow } from "@/components/Hearings";
 import { Alert, Badge, Card, Empty, PageHeader, Spinner, StatusBadge, fmtDate } from "@/components/ui";
 import { api, type Dashboard, type FilingStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -109,9 +109,8 @@ export default function DashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api<Dashboard>("/api/dashboard").then(setData).catch((e) => setError(e.message));
-  }, []);
+  const load = () => api<Dashboard>("/api/dashboard").then(setData).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
 
   // Date only after data arrives on the client, so it is never baked into the prerender
   const today = data ? new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : undefined;
@@ -151,12 +150,16 @@ export default function DashboardPage() {
 
           <GettingStarted data={data} />
 
-          {(data.listings.length > 0 || data.my_tasks.length > 0) && (
+          {(
             <div className="grid gap-6 lg:grid-cols-3">
-              <Card title="In the cause lists" className="lg:col-span-2" pad={false}
+              <Card title="Cause lists" className="lg:col-span-2" pad={false}
                 actions={<Link href="/cases" className="inline-flex items-center gap-1 text-xs font-medium text-brand dark:text-accent">Matters <ArrowRight className="h-3 w-3" /></Link>}>
                 {data.listings.length ? <ul className="divide-y divide-line">{data.listings.map((l) => <ListingRow key={`${l.id}-${l.case_id}`} l={l} showCase />)}</ul>
-                  : <Empty icon={CalendarClock} title="None of your matters is in a published list yet" />}
+                  : <Empty icon={CalendarClock} title="None of your matters is in a cause list yet">Supreme Court lists are read every morning. For High Courts, district courts and tribunals, add the day&apos;s list below.</Empty>}
+                <details className="border-t border-line px-5 py-3" open={data.listings.length === 0 || undefined}>
+                  <summary className="cursor-pointer text-sm font-medium text-ink">Add a cause list (any court)</summary>
+                  <div className="mt-3"><CauseListImport onDone={load} /></div>
+                </details>
               </Card>
               <Card title="My open tasks" pad={false}>
                 {data.my_tasks.length ? (
