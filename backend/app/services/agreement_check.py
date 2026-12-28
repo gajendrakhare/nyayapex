@@ -12,7 +12,7 @@ from . import agreement_review, stamp_duty
 TEMPLATE_KIND = {"agr_employment": "employment", "agr_recruitment": "recruitment", "agr_nda_mutual": "nda",
                  "agr_nda_oneway": "nda", "agr_ip_assignment": "ip", "agr_distribution": "distribution",
                  "agr_supply": "supply", "agr_consultancy": "consultancy", "agr_services": "services",
-                 "agr_software": "software", "agr_leave_licence": "premises"}
+                 "agr_software": "software", "agr_leave_licence": "premises", "agr_rent": "premises"}
 
 F = "[TO BE FILLED]"
 
@@ -139,6 +139,8 @@ FIXES: dict[str, tuple[str, str]] = {
              "Licensor is responsible for getting it registered."),
 }
 
+DEEDS = {"agr_poa_special", "agr_poa_general"}
+DEED_SKIP = {"law", "disputes", "seat", "notices", "termination", "entire"}
 BLANK_RE = re.compile(r"\[(?:TO BE FILLED|भरें)[^\]]*\]")
 VERIFY_RE = re.compile(r"\[(?:VERIFY|जाँचें)[^\]]*\]")
 BASICS = [("p1", "first Party's name"), ("p2", "second Party's name"), ("place", "place of signing"), ("date", "date")]
@@ -149,6 +151,9 @@ def check(template: str, text: str, details: dict[str, str], msme: str = "unknow
     place = (details.get("place") or "").strip()
     state = stamp_duty.state_of(place)
     r = agreement_review.review(text, kind, state=state or "", msme=msme, industry=details.get("industry"))
+    if template in DEEDS:  # a power of attorney is one person's deed: no dispute, notice or termination clause is due
+        r["findings"] = [x for x in r["findings"] if x["id"] not in DEED_SKIP]
+        r["counts"] = {s: sum(1 for x in r["findings"] if x["status"] == s) for s in ("risk", "missing", "check", "ok")}
     for x in r["findings"]:
         if x["status"] in ("risk", "missing") and x["id"] in FIXES:
             x["fix_title"], x["fix"] = FIXES[x["id"]]

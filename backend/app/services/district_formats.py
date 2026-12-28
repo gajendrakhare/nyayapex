@@ -1200,13 +1200,18 @@ from .formats_agreements import AGREEMENT_GROUP_HI, FORMATS_AGREEMENTS  # noqa: 
 
 assert not set(FORMATS_AGREEMENTS) & set(FORMATS), set(FORMATS_AGREEMENTS) & set(FORMATS)
 FORMATS.update(FORMATS_AGREEMENTS)
+from .formats_everyday import COURT_DOCS, EVERYDAY_AGREEMENTS, EVERYDAY_GROUP_HI  # noqa: E402  (affidavit, vakalatnama, rent, MoU, POA)
+
+assert not (set(COURT_DOCS) | set(EVERYDAY_AGREEMENTS)) & set(FORMATS)
+FORMATS.update(COURT_DOCS)
+FORMATS.update(EVERYDAY_AGREEMENTS)
 for _hk, _names in CASE_TYPES_MORE.items():
     CASE_TYPES.setdefault(_hk, {}).update(_names)
 
 LANGS = ("en", "hi")
 GROUP_HI = {"Criminal": "आपराधिक", "Civil": "दीवानी", "Family": "पारिवारिक", "Notices": "नोटिस", "High Court": "उच्च न्यायालय",
             "Writs & Contempt": "रिट एवं अवमानना", "Criminal (High Court)": "आपराधिक (उच्च न्यायालय)",
-            "Civil (High Court)": "दीवानी (उच्च न्यायालय)", **EXTRA_GROUP_HI, **AGREEMENT_GROUP_HI}
+            "Civil (High Court)": "दीवानी (उच्च न्यायालय)", **EXTRA_GROUP_HI, **AGREEMENT_GROUP_HI, **EVERYDAY_GROUP_HI}
 
 # ---------------------------------------------------------------- the fixed parts of a court draft
 # Everything that is the same in every draft of a kind comes from here, never from the AI: the court line and cause title,
@@ -1360,6 +1365,8 @@ def assemble(fid: str, lang: str, body: str, court_name: str | None = None, cour
     if not _plain(f) and opening:
         out += [opening[lang], ""]
     out.append(body.strip())
+    if _plain(f) and f.get("closing"):  # a plain court document's own ending: deponent and verification, signatures
+        out += [""] + f["closing"][lang]
     if not _plain(f):
         if f.get("prayer_formula", True):
             out += ["", f"{' ' * 4}{_forum_word(f, GENERAL_PRAYER[lang])}", "", DUTY_BOUND[lang].format(party=party.upper() if lang == "en" else party)]
