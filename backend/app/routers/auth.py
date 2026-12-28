@@ -408,13 +408,11 @@ def _referral_code(db: Session, user: User) -> str:
 
 @router.get("/auth/referral")
 def referral(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """The member's own sign-up link, and the people who created an account through it.
+    """The account's own sign-up link, and the people who created an account through it.
 
     Only each person's name, account type and the dates are shown - never their number or email.
     """
-    if user.kind == "client":
-        raise HTTPException(403, "Referral links are for Nyay Apex members.")
-    code = _referral_code(db, user)
+    code = _referral_code(db, user)  # every account can refer: advocates, firms, corporate teams, students, individuals, clients
     rows = db.query(User).filter(User.referred_by_id == user.id).order_by(User.id.desc()).all()
     return {
         "code": code,

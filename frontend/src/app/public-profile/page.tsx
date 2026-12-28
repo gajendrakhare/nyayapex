@@ -5,6 +5,7 @@ import { BadgeCheck, Eye, Globe, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PlacePicker } from "@/components/PlacePicker";
+import { ReferralCard } from "@/components/ReferralCard";
 import { Alert, Badge, Button, Card, Input, Label, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { AdvocateOptions, MyProfile } from "@/lib/consult";
@@ -113,6 +114,7 @@ export default function PublicProfilePage() {
             {!data.verified && <p className="mt-2 text-xs text-warn-ink">Publishing opens once Nyay Apex has verified your Bar enrolment.</p>}
           </Card>
           <p className="text-xs leading-relaxed text-muted">{data.disclaimer}</p>
+          <ReferralCard />
         </div>
       </div>
     </>
