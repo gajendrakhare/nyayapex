@@ -194,6 +194,17 @@ COURT_RULES.update({
         "source": "High Court of Madhya Pradesh Rules, 2008, Chapter 10 Rule 3(b)-(c) (as amended up to 26.07.2024)",
         "url": "https://mphc.gov.in/PDF/web_pdf/RR/MP%20HIGH%20COURT%20RULES%20AMENDED%2014.03.2025_.pdf",
     },
+    "himachal_district": {
+        "hc": None, "by": "Himachal Pradesh", "states": ("HP",), "paper": A4, "paper_name": "A4, 80 GSM",
+        "font_size": 16, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 4 * CM, "right": 4 * CM, "top": 2 * CM, "bottom": 2 * CM},
+        "rule": "All pleadings, applications and petitions before the civil and criminal courts: A4, 80 GSM; margins 2 cm top "
+                "and bottom, 4 cm left and right; Times New Roman 16 (headings 18); 1.5 line spacing; printed on both sides.",
+        "source": "High Court of Himachal Pradesh Notification No. HHC/Rules/Vol.V./97-I-16227-41 dated 03.08.2021, "
+                  "substituting clause I of para 1, Chapter 16, Part A, Vol. IV of the Punjab and Haryana High Court Rules and "
+                  "Orders as applicable to Himachal Pradesh",
+        "url": "https://highcourt.hp.gov.in/pdf/NotificationAmendmentRule04082021.pdf",
+    },
     # paper size only: font and margins are not in the rule, so they stay guidance ("checks")
     "karnataka_district": {
         "hc": None, "by": "Karnataka", "states": ("KA",), "paper": A4, "paper_name": "metric A-4 size (durable white or azure laid paper)",
