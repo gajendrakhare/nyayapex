@@ -61,8 +61,9 @@ function Shell({ children }: { children: ReactNode }) {
   const personal = !!useAuth().user?.features.includes("personal");
 
   return (
-    <div className="flex h-full min-h-screen">
-      {/* Desktop sidebar */}
+    <div className="flex min-h-screen">
+      {/* Desktop sidebar. The wrapper has no h-full: a box only one screen tall carries the sticky sidebar and top bar
+          away once the page scrolls past it. */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 lg:block print:hidden">
         <Suspense><Sidebar /></Suspense>
       </aside>
