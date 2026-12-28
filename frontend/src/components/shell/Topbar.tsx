@@ -43,10 +43,10 @@ function UserMenu() {
               <div className="text-xs text-muted">{contactOf(user)}</div>
               <div className="mt-1 text-xs text-ink-2">{user.role_label} · {user.workspace?.name}</div>
               {user.verification !== "not_required" && (
-                <div className={clsx("mt-2 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+                <Link href="/account#professional" onClick={() => setOpen(false)} className={clsx("mt-2 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
                   user.verification === "verified" ? "bg-good/10 text-good-ink" : user.verification === "rejected" ? "bg-bad/10 text-bad-ink" : "bg-warn/15 text-warn-ink")}>
                   {VERIFY_LABEL[user.verification]}
-                </div>
+                </Link>
               )}
             </div>
             <div className="my-1 border-t border-line" />

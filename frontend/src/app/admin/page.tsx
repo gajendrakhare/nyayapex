@@ -19,11 +19,15 @@ const FIELDS: [string, string][] = [
 export default function AdminPage() {
   const [items, setItems] = useState<Pending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<number, string>>({});
   const load = useCallback(() => api<Pending[]>("/api/admin/verifications").then(setItems).catch((e) => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
   async function decide(id: number, status: "verified" | "rejected") {
-    await api(`/api/admin/verifications/${id}`, { method: "POST", json: { status } });
+    if (status === "rejected" && !(notes[id] ?? "").trim()) { setError("Write the reason first: the member sees it and corrects their details."); return; }
+    setError(null);
+    try { await api(`/api/admin/verifications/${id}`, { method: "POST", json: { status, note: notes[id] ?? "" } }); }
+    catch (e) { setError((e as Error).message); }
     load();
   }
 
@@ -49,10 +53,20 @@ export default function AdminPage() {
                         <div key={k}><dt className="text-xs text-muted">{label}</dt><dd className="font-mono text-ink">{String(u.profile[k])}</dd></div>
                       ))}
                     </dl>
+                    {u.profile.proof ? (
+                      <Button variant="secondary" className="mt-3" onClick={() => {
+                        const pr = u.profile.proof as { filename: string };
+                        download(`/api/admin/verifications/${u.id}/proof`, pr.filename).catch((e) => setError(e.message));
+                      }}><Download className="h-4 w-4" />ID document: {(u.profile.proof as { filename: string }).filename}</Button>
+                    ) : <p className="mt-3 text-xs text-muted">No ID document uploaded: check the details against the State Bar Council roll / college.</p>}
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="secondary" onClick={() => decide(u.id, "rejected")}><X className="h-4 w-4" />Reject</Button>
-                    <Button onClick={() => decide(u.id, "verified")}><Check className="h-4 w-4" />Verify</Button>
+                  <div className="flex w-full flex-col gap-2 sm:w-72">
+                    <Textarea rows={2} placeholder="Reason, if rejecting (the member sees it)" value={notes[u.id] ?? ""} maxLength={300}
+                      onChange={(e) => setNotes({ ...notes, [u.id]: e.target.value })} />
+                    <div className="flex gap-2">
+                      <Button variant="secondary" onClick={() => decide(u.id, "rejected")}><X className="h-4 w-4" />Reject</Button>
+                      <Button onClick={() => decide(u.id, "verified")}><Check className="h-4 w-4" />Verify</Button>
+                    </div>
                   </div>
                 </li>
               ))}

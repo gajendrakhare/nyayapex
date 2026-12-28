@@ -1,10 +1,14 @@
 "use client";
 
-import { BellRing, CalendarDays, CheckCircle2, Copy, Gift, KeyRound, Mail, MessageCircle, Share2, UserRound } from "lucide-react";
+import clsx from "clsx";
+import { BadgeCheck, BellRing, CalendarDays, CheckCircle2, Copy, Gift, KeyRound, Mail, MessageCircle, Share2, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, Button, Card, Input, Label, PageHeader, Select } from "@/components/ui";
 import { api, type Me } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { PlacePicker } from "@/components/PlacePicker";
+import { ProofUpload } from "@/components/ProofUpload";
+import { BAR_COUNCILS, COURSES, COURTS, PRACTICE, enrolmentYearError, type Proof } from "@/lib/professional";
 
 type Msg = { tone: "good" | "bad"; text: string } | null;
 
@@ -18,6 +22,7 @@ export default function AccountPage() {
         <PasswordCard user={user} onSaved={refresh} />
         <PhoneCard user={user} onSaved={refresh} />
         <ProfileCard user={user} onSaved={refresh} />
+        {user.onboarded && user.kind !== "client" && <ProfessionalCard user={user} onSaved={refresh} />}
         {user.kind !== "client" && <CalendarCard />}
         <AlertsCard user={user} onSaved={refresh} />
         {user.kind !== "client" && <ReferralCard />}
@@ -175,6 +180,117 @@ function CalendarCard() {
               <Button variant="ghost" onClick={() => set({}, "DELETE")}>Turn off</Button></div>
           </>
         ) : <Button onClick={() => set({})} disabled={!cal}>Create calendar link</Button>}
+        {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+      </div>
+    </Card>
+  );
+}
+
+type Kind = "advocate" | "student" | "individual" | "office";
+/** Same rule as the server (_profile_kind). */
+function kindOf(u: Me): Kind {
+  const t = u.workspace?.type;
+  if (t === "student") return "student";
+  if (t === "individual") return "individual";
+  if (t === "advocate" || ["aor", "senior", "junior"].includes(u.role ?? "") || (t === "firm" && u.profile?.bar_enrolment_no)) return "advocate";
+  return "office";
+}
+const CHECKED = ["bar_enrolment_no", "state_bar_council", "is_aor", "aor_code", "college", "student_id", "college_email"];
+const VERIFY: Record<string, { text: string; cls: string }> = {
+  verified: { text: "Verified", cls: "bg-good/10 text-good-ink" },
+  pending: { text: "Verification pending", cls: "bg-warn/15 text-warn-ink" },
+  rejected: { text: "Verification not approved", cls: "bg-bad/10 text-bad-ink" },
+};
+type Prof = Record<string, string | boolean | string[]>;
+
+function ProfessionalCard({ user, onSaved }: { user: Me; onSaved: () => Promise<unknown> }) {
+  const kind = kindOf(user);
+  const start = (user.profile ?? {}) as Prof;
+  const [p, setP] = useState<Prof>(start);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [saving, setSaving] = useState(false);
+  const set = (k: string, v: string | boolean | string[]) => setP((x) => ({ ...x, [k]: v }));
+  const toggle = (k: string, v: string) => { const cur = (p[k] as string[] | undefined) ?? []; set(k, cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]); };
+  const str = (k: string) => (p[k] as string | undefined) ?? "";
+  const changedChecked = CHECKED.some((k) => String(start[k] ?? "") !== String(p[k] ?? ""));
+  const v = VERIFY[user.verification];
+  const note = start.verification_note as string | undefined;
+
+  async function save() {
+    setMsg(null);
+    if (kind === "advocate" && !str("bar_enrolment_no").trim() && user.workspace?.type === "advocate") { setMsg({ tone: "bad", text: "Bar Council enrolment number is required." }); return; }
+    const yErr = kind === "advocate" ? enrolmentYearError(str("enrolment_year")) : null;
+    if (yErr) { setMsg({ tone: "bad", text: yErr }); return; }
+    setSaving(true);
+    try {
+      await api("/api/auth/professional", { method: "PATCH", json: { profile: p } });
+      await onSaved();
+      setMsg({ tone: "good", text: changedChecked && (kind === "advocate" || kind === "student") ? "Saved. Your details go to the Nyay Apex team for a fresh check." : "Saved." });
+    } catch (e) { setMsg({ tone: "bad", text: (e as Error).message }); }
+    setSaving(false);
+  }
+
+  const chips = (k: string, options: string[]) => (
+    <div className="flex flex-wrap gap-1.5">{options.map((o) => (
+      <button key={o} type="button" onClick={() => toggle(k, o)} className={clsx("rounded-full border px-3 py-1 text-xs transition",
+        ((p[k] as string[] | undefined) ?? []).includes(o) ? "border-brand bg-brand text-brand-ink" : "border-line text-ink-2 hover:border-brand/40")}>{o}</button>
+    ))}</div>
+  );
+
+  const title = { advocate: "Bar Council details", student: "College details", individual: "Where you live", office: "Your role" }[kind];
+  return (
+    <Card title={<span id="professional" className="flex items-center gap-2"><BadgeCheck className="h-4 w-4 text-muted" />{title}</span>}>
+      <div className="space-y-3 text-sm">
+        {v && (kind === "advocate" || kind === "student") && (
+          <div className="space-y-2">
+            <span className={clsx("inline-flex rounded-md px-2 py-0.5 text-xs font-medium", v.cls)}>{v.text}</span>
+            {user.verification === "rejected" && note && <Alert tone="bad">Reason: {note} Correct the details below or upload a clearer document; it then goes for a fresh check.</Alert>}
+            {user.verification === "pending" && <p className="text-xs text-muted">The Nyay Apex team checks these details, usually within two working days.</p>}
+          </div>
+        )}
+        {kind === "advocate" && (<>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><Label>Enrolment number</Label><Input value={str("bar_enrolment_no")} onChange={(e) => set("bar_enrolment_no", e.target.value)} placeholder="D/1234/2015" className="font-mono" /></div>
+            <div><Label>Year of enrolment</Label><Input inputMode="numeric" value={str("enrolment_year")} onChange={(e) => set("enrolment_year", e.target.value.replace(/\D/g, "").slice(0, 4))} /></div>
+            <div className="sm:col-span-2"><Label>State Bar Council</Label>
+              <Select value={str("state_bar_council")} onChange={(e) => set("state_bar_council", e.target.value)}>
+                <option value="">Select…</option>
+                {str("state_bar_council") && !BAR_COUNCILS.includes(str("state_bar_council")) && <option>{str("state_bar_council")}</option>}
+                {BAR_COUNCILS.map((b) => <option key={b}>{b}</option>)}
+              </Select></div>
+          </div>
+          <label className="flex items-center gap-2 text-ink"><input type="checkbox" checked={!!p.is_aor} onChange={(e) => set("is_aor", e.target.checked)} className="accent-[var(--brand)]" />I am an Advocate-on-Record (Supreme Court)</label>
+          {!!p.is_aor && <div className="sm:w-1/2"><Label>AOR code</Label><Input value={str("aor_code")} onChange={(e) => set("aor_code", e.target.value)} className="font-mono" /></div>}
+          <div><Label hint="optional">Practice areas</Label>{chips("practice_areas", PRACTICE)}</div>
+          <div><Label hint="optional">Courts</Label>{chips("courts", COURTS)}</div>
+          <div><Label hint="speeds up verification">Bar Council ID card or Certificate of Practice</Label>
+            <ProofUpload proof={start.proof as unknown as Proof | undefined} label="Upload ID card" onUploaded={() => onSaved()} /></div>
+        </>)}
+        {kind === "student" && (<>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2"><Label>College / university</Label><Input value={str("college")} onChange={(e) => set("college", e.target.value)} /></div>
+            <div><Label>Course</Label><Select value={str("course")} onChange={(e) => set("course", e.target.value)}><option value="">—</option>{COURSES.map((c) => <option key={c}>{c}</option>)}</Select></div>
+            <div><Label>Year</Label><Select value={str("year")} onChange={(e) => set("year", e.target.value)}><option value="">—</option>{["1", "2", "3", "4", "5"].map((y) => <option key={y}>{y}</option>)}</Select></div>
+            <div><Label hint="optional">College email</Label><Input type="email" value={str("college_email")} onChange={(e) => set("college_email", e.target.value)} /></div>
+            <div><Label hint="optional">Student ID</Label><Input value={str("student_id")} onChange={(e) => set("student_id", e.target.value)} /></div>
+          </div>
+          <div><Label hint="speeds up verification">College ID card</Label>
+            <ProofUpload proof={start.proof as unknown as Proof | undefined} label="Upload ID card" onUploaded={() => onSaved()} /></div>
+        </>)}
+        {kind === "individual" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PlacePicker hint="optional" state={str("state")} city={str("city")} onChange={(x) => setP((o) => ({ ...o, ...x }))} />
+            <div className="sm:col-span-2"><Label hint="optional">Occupation</Label><Input value={str("occupation")} onChange={(e) => set("occupation", e.target.value)} /></div>
+          </div>
+        )}
+        {kind === "office" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><Label>Designation</Label><Input value={str("designation")} onChange={(e) => set("designation", e.target.value)} placeholder="General Counsel" /></div>
+            <div><Label hint="optional">Department</Label><Input value={str("department")} onChange={(e) => set("department", e.target.value)} /></div>
+          </div>
+        )}
+        {changedChecked && user.verification === "verified" && <p className="text-xs text-warn-ink">Changing these details sends your profile for a fresh check; until then it shows as pending.</p>}
+        <Button onClick={save} loading={saving}>Save</Button>
         {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
       </div>
     </Card>

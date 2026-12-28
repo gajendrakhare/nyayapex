@@ -1,11 +1,12 @@
 """Login (WhatsApp OTP), onboarding for the four account types, team invites, verification queue."""
 
+import hashlib
 import re
 import secrets
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import false, or_
 from sqlalchemy.orm import Session
@@ -14,7 +15,7 @@ from ..auth import current_user, end_session, member, require_roles, start_sessi
 from ..config import settings
 from ..db import get_db
 from ..models import ROLES, ClientAccess, Invite, User, Workspace
-from ..services import mailer, otp, passwords
+from ..services import mailer, notify, otp, passwords, storage
 from ..services.ratelimit import client_ip, hit
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -451,6 +452,76 @@ def update_me(body: PrefsIn, user: User = Depends(current_user), db: Session = D
     return user_dict(user, db)
 
 
+# ---------- Professional details (after sign-up) ----------
+
+KEPT_KEYS = ("proof", "whatsapp_alerts", "email_alerts")
+# changing any of these needs a fresh check by the Nyay Apex team
+CHECKED_KEYS = ("bar_enrolment_no", "state_bar_council", "is_aor", "aor_code", "college", "student_id", "college_email")
+PROOF_TYPES = {".pdf": b"%PDF", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".png": b"\x89PNG"}
+PROOF_MAX_MB = 5
+
+
+def _profile_kind(u: User) -> str:
+    """Which set of details this member keeps: advocate, student, individual or office (corporate / firm staff)."""
+    t = u.workspace.type if u.workspace else None
+    if t == "student":
+        return "student"
+    if t == "individual":
+        return "individual"
+    if t == "advocate" or u.role in ADVOCATE_ROLES or (t == "firm" and (u.profile or {}).get("bar_enrolment_no")):
+        return "advocate"
+    return "office"
+
+
+class DetailsIn(BaseModel):
+    profile: dict
+
+
+@router.patch("/auth/professional")
+def update_professional(body: DetailsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not user.onboarded or user.kind == "client":
+        raise HTTPException(400, "Finish setting up your account first.")
+    kind = _profile_kind(user)
+    keys = {"advocate": ADVOCATE_KEYS, "student": STUDENT_KEYS, "individual": INDIVIDUAL_KEYS}.get(kind, CORPORATE_KEYS)
+    new = _clean(body.profile, keys)
+    old = user.profile or {}
+    if kind == "advocate":
+        _check_advocate(new, required=user.workspace is not None and user.workspace.type == "advocate" or user.role in ADVOCATE_ROLES)
+    elif kind == "student" and not new.get("college"):
+        raise HTTPException(400, "College / university is required.")
+    changed = any(str(old.get(k) or "") != str(new.get(k) or "") for k in CHECKED_KEYS)
+    kept = {k: v for k, v in old.items() if k in KEPT_KEYS}
+    if changed and kind in ("advocate", "student") and new.get("bar_enrolment_no", new.get("college")):
+        user.verification = "pending"  # the team checks the new details again
+    elif "verification_note" in old and user.verification == "rejected":
+        kept["verification_note"] = old["verification_note"]
+    user.profile = {**new, **kept}
+    db.commit()
+    return user_dict(user, db)
+
+
+@router.post("/auth/verification-proof")
+async def upload_proof(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Bar Council ID card / Certificate of Practice (advocates) or college ID (students), seen only by the Nyay Apex team."""
+    if user.kind == "client":
+        raise HTTPException(403, "Not needed for a client account.")
+    suffix = "." + (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    data = await file.read(PROOF_MAX_MB * 1024 * 1024 + 1)
+    if len(data) > PROOF_MAX_MB * 1024 * 1024:
+        raise HTTPException(413, f"File larger than {PROOF_MAX_MB} MB.")
+    if suffix not in PROOF_TYPES or not data.startswith(PROOF_TYPES[suffix]):
+        raise HTTPException(400, "Upload a PDF, JPG or PNG file.")
+    sha = hashlib.sha256(data).hexdigest()
+    storage.write(data, sha, suffix)
+    prof = {k: v for k, v in (user.profile or {}).items() if k != "verification_note"}
+    prof["proof"] = {"sha": sha, "suffix": suffix, "filename": (file.filename or "document")[-120:], "uploaded_at": datetime.utcnow().isoformat()}
+    user.profile = prof
+    if user.verification == "rejected":
+        user.verification = "pending"
+    db.commit()
+    return user_dict(user, db)
+
+
 # ---------- Onboarding ----------
 
 class OnboardIn(BaseModel):
@@ -489,6 +560,9 @@ def _check_advocate(profile: dict, required: bool) -> str:
         raise HTTPException(400, "Enter the enrolment number as on your Bar Council card, e.g. D/1234/2015.")
     if not profile.get("state_bar_council"):
         raise HTTPException(400, "Select your State Bar Council.")
+    year = str(profile.get("enrolment_year") or "")
+    if year and not (year.isdigit() and 1950 <= int(year) <= datetime.utcnow().year):
+        raise HTTPException(400, f"Year of enrolment must be between 1950 and {datetime.utcnow().year}.")
     if profile.get("is_aor") and not profile.get("aor_code"):
         raise HTTPException(400, "Enter your AOR code, or untick Advocate-on-Record.")
     return "pending"
@@ -569,7 +643,8 @@ def onboard(body: OnboardIn, user: User = Depends(current_user), db: Session = D
     if body.email:
         _set_email(db, user, body.email)
     user.workspace_id, user.role = ws.id, role
-    user.profile, user.verification = profile, verification
+    kept = {k: v for k, v in (user.profile or {}).items() if k in KEPT_KEYS}  # proof uploaded during sign-up, alert settings
+    user.profile, user.verification = {**profile, **kept}, verification
     user.language, user.citation_pref = body.language, body.citation_pref
     user.consent_at = user.ai_ack_at = datetime.utcnow()
     user.onboarded = True
@@ -716,6 +791,7 @@ def pending_verifications(_: User = Depends(platform_admin), db: Session = Depen
 
 class DecisionIn(BaseModel):
     status: Literal["verified", "rejected"]
+    note: str = Field("", max_length=300)  # shown to the member when rejected, so they know what to correct
 
 
 @router.post("/admin/verifications/{user_id}")
@@ -724,5 +800,22 @@ def decide(user_id: int, body: DecisionIn, _: User = Depends(platform_admin), db
     if not u:
         raise HTTPException(404, "User not found.")
     u.verification = body.status
+    prof = {k: v for k, v in (u.profile or {}).items() if k != "verification_note"}
+    if body.status == "rejected":
+        prof["verification_note"] = body.note.strip() or "The details could not be matched with the record."
+        text = f"Your verification was not approved: {prof['verification_note']} Correct your details or upload a clearer document."
+    else:
+        text = "Your profile is now verified on Nyay Apex."
+    u.profile = prof
+    notify.notify(db, [u], text, kind="account", link="/account#professional")
     db.commit()
     return _member_dict(u)
+
+
+@router.get("/admin/verifications/{user_id}/proof")
+def verification_proof(user_id: int, _: User = Depends(platform_admin), db: Session = Depends(get_db)):
+    u = db.get(User, user_id)
+    proof = (u.profile or {}).get("proof") if u else None
+    if not proof:
+        raise HTTPException(404, "No document uploaded.")
+    return storage.download(storage.read(proof["sha"], proof["suffix"]), proof["filename"])

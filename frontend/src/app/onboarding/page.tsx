@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { PlacePicker } from "@/components/PlacePicker";
+import { ProofUpload } from "@/components/ProofUpload";
 import { Alert, Button, Input, Label, Select } from "@/components/ui";
 import { api, contactOf, inviteContact, type AccountType, type Me } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
 import { takeNext } from "@/lib/next";
+import { BAR_COUNCILS, COURSES, COURTS, PRACTICE, enrolmentYearError, type Proof } from "@/lib/professional";
 
 const TYPES: { id: AccountType; title: string; sub: string; icon: typeof Scale }[] = [
   { id: "advocate", title: "Individual Advocate", sub: "AOR, senior or independent practitioner", icon: Scale },
@@ -18,16 +20,6 @@ const TYPES: { id: AccountType; title: string; sub: string; icon: typeof Scale }
   { id: "student", title: "Law Student", sub: "Learn research & drafting on real tools (no client matters)", icon: GraduationCap },
   { id: "individual", title: "Individual (not a lawyer)", sub: "Follow your own case, understand legal papers and the law in simple words", icon: User },
 ];
-
-const BAR_COUNCILS = [
-  "Andhra Pradesh", "Assam, Nagaland, Meghalaya, Manipur, Tripura, Mizoram & Arunachal Pradesh", "Bihar", "Chhattisgarh", "Delhi",
-  "Gujarat", "Himachal Pradesh", "Jammu & Kashmir and Ladakh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh",
-  "Maharashtra & Goa", "Odisha", "Punjab & Haryana", "Rajasthan", "Tamil Nadu & Puducherry", "Telangana", "Uttar Pradesh",
-  "Uttarakhand", "West Bengal",
-];
-const PRACTICE = ["Constitutional", "Civil", "Criminal", "Service", "Tax", "Arbitration", "Corporate & Commercial", "Land & Property",
-  "Family", "Environment", "Intellectual Property", "Consumer"];
-const COURTS = ["Supreme Court", "High Court", "District Courts", "Tribunals (NCLT/NGT/ITAT…)"];
 
 type Profile = Record<string, string | boolean | string[]>;
 type Step = "invite" | "type" | "details" | "consent" | "team";
@@ -70,6 +62,7 @@ export default function OnboardingPage() {
     if (name.trim().length < 2) return "Enter your full name.";
     if (needsBar && !(profile.bar_enrolment_no as string)?.trim()) return "Bar Council enrolment number is required.";
     if (needsBar && !profile.state_bar_council) return "Select your State Bar Council.";
+    if (needsBar && enrolmentYearError(profile.enrolment_year as string)) return enrolmentYearError(profile.enrolment_year as string);
     if (needsBar && profile.is_aor && !(profile.aor_code as string)?.trim()) return "Enter your AOR code.";
     if (mode === "create" && (type === "firm" || type === "corporate") && wsName.trim().length < 2)
       return type === "firm" ? "Enter the firm / chamber name." : "Enter the company name.";
@@ -238,6 +231,8 @@ export default function OnboardingPage() {
                   {!!profile.is_aor && <div className="mt-3 sm:w-1/2"><Label>AOR code</Label><Input value={(profile.aor_code as string) ?? ""} onChange={(e) => setP("aor_code", e.target.value)} className="font-mono" /></div>}
                   <div className="mt-4"><Label hint="optional">Practice areas</Label><Chips options={PRACTICE} value={(profile.practice_areas as string[]) ?? []} onToggle={(v) => toggle("practice_areas", v)} /></div>
                   <div className="mt-4"><Label hint="optional">Courts</Label><Chips options={COURTS} value={(profile.courts as string[]) ?? []} onToggle={(v) => toggle("courts", v)} /></div>
+                  <div className="mt-4"><Label hint="optional, speeds up verification">Bar Council ID card or Certificate of Practice</Label>
+                    <ProofUpload proof={user?.profile?.proof as Proof | undefined} label="Upload ID card" onUploaded={() => refresh()} /></div>
                 </Section>
               )}
 
@@ -247,7 +242,7 @@ export default function OnboardingPage() {
                     <div className="sm:col-span-2"><Label>College / university</Label><Input value={(profile.college as string) ?? ""} onChange={(e) => setP("college", e.target.value)} placeholder="e.g. NLU Delhi" /></div>
                     <div><Label>Course</Label>
                       <Select value={(profile.course as string) ?? ""} onChange={(e) => setP("course", e.target.value)}>
-                        <option value="">—</option>{["BA LLB (5 yr)", "BBA LLB (5 yr)", "LLB (3 yr)", "LLM", "PhD"].map((c) => <option key={c}>{c}</option>)}
+                        <option value="">—</option>{COURSES.map((c) => <option key={c}>{c}</option>)}
                       </Select></div>
                     <div><Label>Year</Label>
                       <Select value={(profile.year as string) ?? ""} onChange={(e) => setP("year", e.target.value)}>
@@ -255,6 +250,8 @@ export default function OnboardingPage() {
                       </Select></div>
                     <div><Label hint="optional">College email</Label><Input type="email" value={(profile.college_email as string) ?? ""} onChange={(e) => setP("college_email", e.target.value)} /></div>
                     <div><Label hint="optional">Student ID</Label><Input value={(profile.student_id as string) ?? ""} onChange={(e) => setP("student_id", e.target.value)} /></div>
+                    <div className="sm:col-span-2"><Label hint="optional, speeds up verification">College ID card</Label>
+                      <ProofUpload proof={user?.profile?.proof as Proof | undefined} label="Upload ID card" onUploaded={() => refresh()} /></div>
                   </div>
                 </Section>
               )}
