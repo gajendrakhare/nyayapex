@@ -381,9 +381,12 @@ def law_search(q: str, user: User = Depends(member), db: Session = Depends(get_d
 
 
 LAW_ASK_SYSTEM = (
-    "You help a user find the provisions of Indian criminal or labour law in the library that relate to a situation or question. "
+    "You help a user find the provisions of Indian law in the library that relate to a situation, a question or a document. "
     "You are given candidate sections from the official bare acts, each labelled like [BNS 303]. Choose only from them. "
-    "List the 3 to 5 most relevant sections, most relevant first. For each: the label in square brackets, its heading, "
+    "If the user's document is given, relate the sections to the facts and words of that document: first explain, in "
+    "order, the sections the document itself names (marked 'named in the document'), saying what each provides and how it "
+    "relates to what the document says; then add the other candidates that fit its facts. "
+    "List the 3 to 5 most relevant sections (up to 8 when a document names more), most relevant first. For each: the label in square brackets, its heading, "
     "then one or two plain sentences on what it provides and why it may relate to the question. "
     "If a provision of another act (not given) is clearly the main one, name the act in one line without quoting it. "
     "If none of the candidates fits, say so plainly. "
@@ -391,7 +394,8 @@ LAW_ASK_SYSTEM = (
     "case would turn out. For criminal law, mention that for acts before 1 July 2024 the IPC, CrPC or Evidence Act applies "
     "instead. For labour law, the four Labour Codes (COW, IRC, SSC, OSHC) are in force from 21 November 2025; the older Acts "
     "they replaced (labels such as IDA, EPFA, PGA, FA) govern matters before that date, subject to the savings sections. "
-    "Write in {lang}. Under 200 words. No preamble, no remarks about page numbers or about what the material lacks."
+    "Write in {lang}. Under 200 words, or under 350 words when a document is given. No preamble, no remarks about page "
+    "numbers or about what the material lacks."
 )
 KEYWORDS_SYSTEM = (
     "Turn the user's question about Indian law (in any language) into 3 to 8 English search keywords as the statute would "
@@ -404,19 +408,49 @@ LABEL_RE = re.compile(r"\[(" + "|".join(sorted(S.CATALOGUE, key=len, reverse=Tru
 
 
 class LawAskIn(BaseModel):
-    question: str = Field(min_length=4, max_length=1000)
+    question: str = Field("", max_length=1000)
     lang: Literal["en", "hi"] = "en"
+    document_id: int | None = None  # one of the user's documents: its facts and the sections it names
+
+
+DOC_QUESTION = {"en": "Which provisions of law relate to the facts in this document, and what do the sections it names provide?",
+                "hi": "इस दस्तावेज़ के तथ्यों पर कौन-सी धाराएँ लागू होती हैं, और इसमें लिखी धाराएँ क्या कहती हैं?"}
+
+
+def _doc_text(db: Session, user: User, doc_id: int) -> tuple[Document, str]:
+    d = db.get(Document, doc_id)
+    if not d or d.workspace_id != user.workspace_id:
+        raise HTTPException(404, "Document not found")
+    if d.case_id:
+        access.case_for(db, user, d.case_id)
+    if d.status != "done":
+        raise HTTPException(400, "The document is still being read. Try again when it shows as ready.")
+    text = "\n\n".join(c.text for c in db.query(Chunk).filter(Chunk.document_id == d.id).order_by(Chunk.idx))
+    if len(text.strip()) < 30:
+        raise HTTPException(400, "No text could be read from this document. Try a text PDF or Word file.")
+    return d, text
 
 
 @router.post("/law/ask")
 def law_ask(body: LawAskIn, user: User = Depends(member), db: Session = Depends(get_db)):
-    """'Which section applies?' in plain words: library search finds candidates, AI picks and explains among them."""
+    """'Which section applies?' in plain words: library search finds candidates, AI picks and explains among them.
+    With a document, the sections it names come first and the AI relates the sections to its facts."""
     q = " ".join(body.question.split())
+    d, doc = (None, "")
+    if body.document_id:
+        d, doc = _doc_text(db, user, body.document_id)
+        q = q or DOC_QUESTION[body.lang]
+    elif len(q) < 4:
+        raise HTTPException(400, "Write your question, or attach a document.")
+    refs = S.find_references(doc)  # the sections the document names, most-named first
+    named = sorted(dict.fromkeys(refs), key=lambda k: -refs.count(k))[:10]
+    doc_brief = re.sub(r"\s+", " ", doc[:6000])
     english = legal_hindi.english_terms(q)
     ascii_part = re.sub(r"[^\x00-\x7F]+", " ", q).strip()
     words = " ".join([ascii_part, *english]).strip()
     try:  # a failed keyword step only narrows the search; the answer is still given
-        raw_kw = llm.ask(db, feature="law_ask", system=KEYWORDS_SYSTEM, user=q, max_tokens=300, think=False, workspace_id=user.workspace_id)
+        raw_kw = llm.ask(db, feature="law_ask", system=KEYWORDS_SYSTEM, user=q + (f"\n\nThe user's document (start):\n{doc_brief}" if doc else ""),
+                         max_tokens=300, think=False, workspace_id=user.workspace_id)
     except HTTPException:
         raw_kw = ""
     keywords = re.sub(r"[^A-Za-z ,()-]", " ", raw_kw or "")[:300]
@@ -425,7 +459,19 @@ def law_ask(body: LawAskIn, user: User = Depends(member), db: Session = Depends(
         if common in words.lower():
             words += " " + statutory
     ids: list[int] = []
-    for code, n in S.parse_provisions(q):  # named provisions first
+    named_ids: set[int] = set()
+    missing_named: list[str] = []
+    for code, n in named:  # the sections the document names come first
+        sec = _section(db, code, n)
+        if sec:
+            ids.append(sec.id); named_ids.add(sec.id)
+            for c in correspondence(db, code, n):
+                sec2 = _section(db, c["code"], c["section"]) if c.get("section") else None
+                if sec2:
+                    ids.append(sec2.id)
+        else:
+            missing_named.append(f"{code} {n}")
+    for code, n in S.parse_provisions(q):  # then provisions named in the question
         sec = _section(db, code, n)
         if sec:
             ids.append(sec.id)
@@ -442,15 +488,23 @@ def law_ask(body: LawAskIn, user: User = Depends(member), db: Session = Depends(
             ids += [r[0] for r in _text_search(db, kw, kw)[:2]]
         if words:
             ids += [r[0] for r in _text_search(db, words, "")]
-    ids = list(dict.fromkeys(ids))[:14]
+    ids = list(dict.fromkeys(ids))[:22 if doc else 14]
     if not ids:
-        return {"answer": None, "sections": [], "note": "No related section was found in the bare acts in the library. Try other words."}
+        return {"answer": None, "sections": [], "document": d.filename if d else None, "missing_named": missing_named,
+                "note": "No related section was found in the bare acts in the library. Try other words."}
     codes = {x.id: x.code for x in db.query(Statute)}
     secs = {x.id: x for x in db.query(StatuteSection).filter(StatuteSection.id.in_(ids))}
     cands = [secs[i] for i in ids if i in secs]
-    material = "\n\n".join(f"[{codes[x.statute_id]} {x.number}] {x.title}\n{(x.text or '')[:1400]}" for x in cands)
+    material = "\n\n".join(f"[{codes[x.statute_id]} {x.number}] {x.title}" + (" (named in the document)" if x.id in named_ids else "")
+                           + f"\n{(x.text or '')[:1400]}" for x in cands)
+    limit = 24000
+    doc_part = ""
+    if doc:
+        doc_part = (f"\n\nTHE USER'S DOCUMENT ({d.filename}):\n{doc[:limit]}"
+                    + ("\n[... the rest of the document was not sent ...]" if len(doc) > limit else ""))
     answer = llm.ask(db, feature="law_ask", system=LAW_ASK_SYSTEM.format(lang=LAW_LANG[body.lang]),
-                     user=f"Candidate sections:\n{material}\n\nQuestion: {q}", max_tokens=2000, think=False, workspace_id=user.workspace_id)
+                     user=f"Candidate sections:\n{material}{doc_part}\n\nQuestion: {q}", max_tokens=3000 if doc else 2000,
+                     think=False, workspace_id=user.workspace_id)
     known = {(codes[x.statute_id], x.number): x for x in cands}
     cited = []
     for code, n in LABEL_RE.findall(answer or ""):
@@ -458,10 +512,13 @@ def law_ask(body: LawAskIn, user: User = Depends(member), db: Session = Depends(
             cited.append((code, n))
     # a label the AI made up (not among the candidates) is not linked
     answer = LABEL_RE.sub(lambda m: m[0] if (m[1], m[2]) in known else f"{m[1]} {m[2]} (not verified)", answer or "")
-    log_id = ai_log.record(db, feature="law_ask", output=answer, user=user, prompt=q, sources=[f"{c} s.{n}" for c, n in cited])
+    log_id = ai_log.record(db, feature="law_ask", output=answer, user=user, prompt=q, sources=[f"{c} s.{n}" for c, n in cited],
+                           document_id=d.id if d else None, case_id=d.case_id if d else None)
     return {"answer": answer, "ai_log_id": log_id, "ai_generated": True,
-            "sections": [{"code": c, "number": n, "title": known[(c, n)].title} for c, n in cited],
-            "candidates": len(cands),
+            "sections": [{"code": c, "number": n, "title": known[(c, n)].title, "named": known[(c, n)].id in named_ids} for c, n in cited],
+            "candidates": len(cands), "document": d.filename if d else None,
+            "named": [{"code": c, "number": n} for c, n in named], "missing_named": missing_named,
+            "truncated": len(doc) > limit,
             "disclaimer": "AI suggestion of sections to read, chosen from the bare acts in the library. Read the full text of each "
                           "section; this is not legal advice."}
 

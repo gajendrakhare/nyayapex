@@ -1,13 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowRightLeft, BookOpen, Search, Sparkles } from "lucide-react";
+import { ArrowRightLeft, BookOpen, FileText, FileUp, Search, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AiText, LangToggle, type Lang } from "@/components/personal/kit";
 import { CODE_LABEL, Provision, provisionName, shortNumber, type Correspondence, type ProvisionData } from "@/components/Provision";
 import { ReportAI } from "@/components/ReportAI";
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, upload, type Doc } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { NAV_SEARCH_EVENT, useQueryParam } from "@/lib/hooks";
 
@@ -201,7 +201,10 @@ function Converter() {
   );
 }
 
-interface AskRes { answer: string | null; sections: { code: string; number: string; title: string }[]; ai_log_id?: number; note?: string; disclaimer?: string }
+interface AskRes {
+  answer: string | null; sections: { code: string; number: string; title: string; named?: boolean }[]; ai_log_id?: number; note?: string; disclaimer?: string;
+  document?: string | null; named?: { code: string; number: string }[]; missing_named?: string[]; truncated?: boolean;
+}
 
 const ASK_EXAMPLES = ["Someone snatched my phone and threatened me", "Police refused to register my complaint", "किसी ने धोखे से पैसे ले लिए",
   "Husband's family harasses wife for dowry", "Is a WhatsApp chat valid evidence?"];
@@ -214,28 +217,82 @@ function AskAi() {
   const [res, setRes] = useState<AskRes | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [docs, setDocs] = useState<Doc[] | null>(null);
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const hi = lang === "hi";
 
-  async function ask(text = q, l = lang) {
-    if (text.trim().length < 4) return;
+  async function ask(text = q, l = lang, d = doc) {
+    if (text.trim().length < 4 && !d) return;
     setLoading(true); setError(null); setRes(null);
-    try { setRes(await api<AskRes>("/api/law/ask", { method: "POST", json: { question: text.trim(), lang: l } })); }
+    try { setRes(await api<AskRes>("/api/law/ask", { method: "POST", json: { question: text.trim(), lang: l, document_id: d?.id ?? null } })); }
     catch (e) { setError((e as Error).message); }
     setLoading(false);
   }
+  function openPicker() {
+    setPicking(!picking);
+    if (!docs) api<Doc[]>("/api/documents").then((x) => setDocs(x.filter((y) => y.status === "done"))).catch(() => setDocs([]));
+  }
+  async function uploadFile(f: File) {
+    setError(null); setUploading(`${hi ? "अपलोड हो रहा है" : "Uploading"} ${f.name}…`);
+    try {
+      const fd = new FormData(); fd.append("file", f); fd.append("use_ai", "false");
+      const d = await upload<Doc>("/api/documents", fd);
+      setUploading(`${hi ? "पढ़ा जा रहा है" : "Reading"} ${f.name}…`);
+      for (let i = 0; i < 120; i++) {  // text extraction only (no AI): usually a few seconds, a scanned file longer
+        const x = await api<Doc>(`/api/documents/${d.id}`);
+        if (x.status === "done") { setDoc(x); setDocs(null); setPicking(false); setRes(null); setUploading(null); return; }
+        if (x.status === "failed") throw new Error(`Could not read ${f.name}. Try a text PDF or Word file.`);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      throw new Error("Reading the file is taking long. Choose it from 'My documents' when it is ready.");
+    } catch (e) { setError((e as Error).message); }
+    setUploading(null);
+  }
 
   return (
-    <Card className="mb-6" title={<span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-accent-ink" />Not sure which section? Ask AI</span>}
+    <Card className="mb-6" title={<span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-accent-ink" />Not sure which section? Ask AI, or add your document</span>}
       actions={<LangToggle value={lang} onChange={(l) => { setLang(l); if (res) ask(q, l); }} />}>
       <form onSubmit={(e) => { e.preventDefault(); ask(); }} className="space-y-3">
-        <Textarea rows={2} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Describe the situation in your own words, in English or Hindi"
+        <Textarea rows={2} value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder={doc ? (hi ? "दस्तावेज़ के बारे में अपना सवाल लिखें (या खाली छोड़ें: लागू धाराएँ बताई जाएँगी)" : "Ask about the document (or leave blank to see which sections apply to it)")
+            : "Describe the situation in your own words, in English or Hindi"}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }} />
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {doc ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/5 px-2.5 py-1.5 text-ink">
+              <FileText className="h-3.5 w-3.5 text-brand dark:text-accent" />{doc.filename}{doc.pages ? ` · ${doc.pages} p.` : ""}
+              <button type="button" aria-label="Remove the document" onClick={() => { setDoc(null); setRes(null); }} className="ml-1 text-muted hover:text-ink"><X className="h-3.5 w-3.5" /></button>
+            </span>
+          ) : <span className="text-muted">{hi ? "अपना दस्तावेज़ जोड़ें (FIR, नोटिस, अनुबंध, आदेश…):" : "Add your document (FIR, notice, agreement, order…):"}</span>}
+          <label className={clsx("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 font-medium text-ink-2 hover:border-brand/40 hover:text-ink", uploading && "pointer-events-none opacity-60")}>
+            <FileUp className="h-3.5 w-3.5" />{uploading ?? (hi ? "फ़ाइल अपलोड करें" : "Upload a file")}
+            <input type="file" className="hidden" accept=".pdf,.docx,.txt" disabled={!!uploading}
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ""; }} />
+          </label>
+          <button type="button" onClick={openPicker} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 font-medium text-ink-2 hover:border-brand/40 hover:text-ink">
+            <FileText className="h-3.5 w-3.5" />{hi ? "मेरे दस्तावेज़" : "My documents"}
+          </button>
+          <span className="text-muted">PDF, Word, text</span>
+        </div>
+        {picking && (
+          <div className="max-w-md">
+            {docs === null ? <Spinner /> : docs.length === 0 ? <p className="text-xs text-muted">{hi ? "अभी कोई पढ़ा हुआ दस्तावेज़ नहीं है।" : "No documents read yet. Upload one."}</p> : (
+              <Select value="" onChange={(e) => { const x = docs.find((y) => String(y.id) === e.target.value); if (x) { setDoc(x); setPicking(false); setRes(null); } }}>
+                <option value="">{hi ? "— दस्तावेज़ चुनें —" : "— choose a document —"}</option>
+                {docs.map((d) => <option key={d.id} value={d.id}>{d.filename}</option>)}
+              </Select>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
-            {!res && ASK_EXAMPLES.map((x) => (
+            {!res && !doc && ASK_EXAMPLES.map((x) => (
               <button key={x} type="button" onClick={() => { setQ(x); ask(x); }} className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2 hover:border-brand/40 hover:text-ink">{x}</button>
             ))}
           </div>
-          <Button type="submit" loading={loading} disabled={q.trim().length < 4}><Sparkles className="h-4 w-4" />Find sections</Button>
+          <Button type="submit" loading={loading} disabled={q.trim().length < 4 && !doc}><Sparkles className="h-4 w-4" />{doc ? (hi ? "दस्तावेज़ की धाराएँ समझें" : "Explain the law for this document") : "Find sections"}</Button>
         </div>
       </form>
       {loading && <Spinner label={lang === "hi" ? "धाराएँ खोज रहे हैं…" : "Reading the bare acts…"} />}
@@ -243,6 +300,14 @@ function AskAi() {
       {res && !loading && (
         <div className="mt-5 border-t border-line pt-4">
           {res.note && <p className="text-sm text-ink-2">{res.note}</p>}
+          {res.document && (
+            <p className="mb-3 text-xs text-muted">
+              {hi ? "दस्तावेज़" : "Document"}: <span className="text-ink">{res.document}</span>
+              {res.named && res.named.length > 0 && <> · {hi ? "इसमें लिखी धाराएँ" : "sections it names"}: {res.named.map((x) => provisionName(x.code, x.number)).join(", ")}</>}
+              {res.missing_named && res.missing_named.length > 0 && <> · {hi ? "लाइब्रेरी में नहीं" : "not in the library yet"}: {res.missing_named.join(", ")}</>}
+              {res.truncated && <> · {hi ? "लंबे दस्तावेज़ का शुरुआती हिस्सा ही पढ़ा गया" : "only the first part of a long document was read"}</>}
+            </p>
+          )}
           {res.answer && (
             <>
               <div className="mb-3"><Badge tone="accent"><Sparkles className="h-3 w-3" />AI suggestion · read each section</Badge></div>
@@ -253,13 +318,14 @@ function AskAi() {
                     <button key={`${x.code}${x.number}`} onClick={() => { go(x.code, x.number); window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }); }}
                       className="rounded-lg border border-line bg-surface px-3 py-1.5 text-left text-xs hover:border-brand/40">
                       <span className="font-mono font-semibold text-ink">{provisionName(x.code, x.number)}</span> <span className="text-ink-2">{x.title}</span>
+                      {x.named && <span className="ml-1 rounded bg-accent-soft px-1 text-[10px] text-accent-ink">{hi ? "दस्तावेज़ में" : "in the document"}</span>}
                     </button>
                   ))}
                 </div>
               )}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span>{res.disclaimer}</span>
-                <ReportAI feature="law_ask" excerpt={res.answer} context={{ question: q }} logId={res.ai_log_id} />
+                <ReportAI feature="law_ask" excerpt={res.answer} context={{ question: q, document: res.document ?? "" }} logId={res.ai_log_id} />
               </div>
             </>
           )}
