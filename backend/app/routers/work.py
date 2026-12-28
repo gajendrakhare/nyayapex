@@ -1,6 +1,5 @@
 """Drafting Assistant, Registry Compliance, AI usage."""
 
-import io
 import json
 import re
 import tempfile
@@ -386,33 +385,27 @@ def draft_readiness(body: ReadinessIn, user: User = Depends(professional), db: S
 class ExportIn(ReadinessIn):
     title: str = Field("Draft", max_length=200)
     ai_log_id: int | None = None
+    template: str = Field("", max_length=80)  # the format drafted: an agreement is laid out as an agreement
 
 
 @router.post("/drafting/export")
 def export_draft(body: ExportIn, user: User = Depends(professional), db: Session = Depends(get_db)):
-    """Word file of the draft. Unless every readiness check passes, every page is headed as a draft not for filing."""
-    import docx
-    from docx.shared import Pt
+    """Word file of the draft, laid out as a typed legal document. Unless every readiness check passes, every page is
+    headed as a draft."""
+    from ..services import draft_docx
+    from ..services.district_formats import FORMATS
 
     r = readiness(db, user, body)
-    d = docx.Document()
-    d.styles["Normal"].font.name = "Times New Roman"
-    d.styles["Normal"].font.size = Pt(14)
-    if re.search(r"[ऀ-ॿ]", body.text):  # Hindi: Devanagari is a complex script in Word
-        from docx.oxml.ns import qn
-        d.styles["Normal"].element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:cs"), "Mangal")
-    if not r["ready"]:
-        d.sections[0].header.paragraphs[0].text = "DRAFT - NOT FILING-READY (open checks in Nyay Apex)"
-    for para in body.text.split("\n"):
-        d.add_paragraph(para)
-    buf = io.BytesIO()
-    d.save(buf)
+    agreement = bool(FORMATS.get(body.template, {}).get("agreement"))
+    mark = "" if r["ready"] else ("Draft for review - not for signature" if agreement else "DRAFT - NOT FILING-READY")
+    data = draft_docx.render(body.text, title=body.title, agreement=agreement, mark=mark,
+                             author=(user.name or (user.workspace.name if user.workspace else "") or ""))
     db.add(AuditEvent(entity="draft", entity_id=body.ai_log_id or 0, user_id=user.id,
                       event="exported_ready" if r["ready"] else "exported_draft",
                       detail={"title": body.title, "checks": {c["key"]: c["ok"] for c in r["checks"]}, "chars": len(body.text)}))
     db.commit()
     name = re.sub(r"[^A-Za-z0-9 ._()-]", "", body.title)[:80] or "Draft"
-    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     headers={"Content-Disposition": f'attachment; filename="{name}{"" if r["ready"] else " - DRAFT"}.docx"',
                              "X-Report": json.dumps({"ready": r["ready"]})})
 

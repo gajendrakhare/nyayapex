@@ -22,11 +22,16 @@ KINDS = {
     "distribution": "Distribution", "supply": "Supply / purchase of goods", "consultancy": "Consultancy",
     "services": "Services / MSA", "software": "Software licence / SaaS", "premises": "Lease / leave and licence",
     "partnership": "Partnership deed", "sale_immovable": "Agreement to sell (immovable property)", "gift": "Gift deed",
+    "llp": "LLP agreement", "settlement": "Settlement agreement", "loan": "Loan agreement", "sha": "Shareholders' agreement",
     "other": "Other agreement",
 }
 
 # The words that usually show the kind of agreement, strongest first.
 _GUESS = [
+    ("llp", r"limited liability partnership agreement|\bllp agreement\b|designated partners?"),
+    ("sha", r"shareholders'? agreement|founders'? agreement|tag[- ]along|drag[- ]along"),
+    ("settlement", r"settlement agreement|compromise deed|full and final settlement|mediated settlement"),
+    ("loan", r"loan agreement|\bthe borrower\b[^.]{0,200}\blender\b|\bthe lender\b"),
     ("gift", r"deed of gift|gift deed|\bthe donee\b"),
     ("partnership", r"partnership deed|deed of partnership|\bthe partners\b[^.]{0,200}\bfirm\b"),
     ("sale_immovable", r"agreement (to|for) sell|agreement for sale|\bthe vendor\b[^.]{0,300}\bpurchaser\b"),
@@ -46,7 +51,8 @@ COMMERCIAL = {"distribution", "supply", "consultancy", "services", "software", "
 PAYING = {"distribution", "supply", "consultancy", "services", "software", "recruitment"}
 # Contract checks that do not fit a kind: a gift deed is the donor's deed (no disputes, notices or termination), and a
 # partnership ends by dissolution, which has its own check.
-SKIP = {"gift": {"law", "disputes", "seat", "notices", "termination", "entire"}, "partnership": {"termination"}}
+SKIP = {"gift": {"law", "disputes", "seat", "notices", "termination", "entire"}, "partnership": {"termination"},
+        "llp": {"termination"}, "settlement": {"termination"}, "loan": {"termination"}}
 
 
 def guess_kind(text: str) -> str:
@@ -216,6 +222,49 @@ CHECKS = [
     dict(id="g_register", kinds={"gift"}, title="Registration", law="Transfer of Property Act, 1882, s. 123; Registration Act, 1908, s. 17(1)(a)",
          need=r"regist", miss="check",
          advice="A gift of immovable property must be made by a registered instrument (moveable property: registered or by delivery)."),
+    # ---- LLP agreement
+    dict(id="l_contribution", kinds={"llp"}, title="Contribution of partners", law="", need=r"contribut", miss="missing",
+         advice="State each partner's contribution and its value."),
+    dict(id="p_profit", kinds={"llp"}, title="Share in profits and losses", law="Limited Liability Partnership Act, 2008, s. 23(4)",
+         need=r"profits?[^.;]{0,120}(ratio|proportion|share|per ?cent|%)|share (in|of) (the )?profits", miss="missing",
+         advice="State the profit and loss ratio; if silent, the First Schedule to the Act applies."),
+    dict(id="l_designated", kinds={"llp"}, title="Designated partners", law="Limited Liability Partnership Act, 2008, s. 7",
+         need=r"designated partner", miss="missing", advice="Name at least two designated partners, one resident in India."),
+    dict(id="l_cessation", kinds={"llp"}, title="Cessation of a partner", law="Limited Liability Partnership Act, 2008, ss. 24, 25",
+         need=r"cess|ceas|resign|retire", miss="missing", advice="Say how a partner leaves and how the share is paid; without it, thirty days' notice applies."),
+    dict(id="l_filing", kinds={"llp"}, title="Filing with the Registrar", law="Limited Liability Partnership Act, 2008, s. 23(2)",
+         need=r"registrar", miss="check", advice="The LLP agreement and every change to it must be filed with the Registrar."),
+    # ---- settlement agreement
+    dict(id="st_release", kinds={"settlement"}, title="Full and final settlement", law="", need=r"full and final|releases?\b",
+         miss="missing", advice="Say that the settlement is in full and final settlement and what claims are released."),
+    dict(id="st_cases", kinds={"settlement"}, title="Pending cases", law="CPC Order XXIII rule 3",
+         need=r"withdraw|compromise[^.;]{0,80}(record|decree)|dispose", miss="missing",
+         advice="Say how each pending case is withdrawn or the compromise recorded, and by when."),
+    dict(id="st_default", kinds={"settlement"}, title="Consequences of default", law="", need=r"default|fail(s|ure)? to (pay|perform)",
+         miss="missing", advice="Say what the other party may do if the settlement is not honoured."),
+    dict(id="st_mediator", kinds={"settlement"}, title="Mediated settlement: authentication", law="Mediation Act, 2023, ss. 27, 28",
+         when=r"mediat", need=r"authenticat", miss="check",
+         advice="A mediated settlement is enforceable as a decree only when signed by the parties and authenticated by the mediator."),
+    # ---- loan agreement
+    dict(id="ln_interest", kinds={"loan"}, title="Interest", law="", need=r"interest", miss="missing", advice="State the rate of interest, or that the loan is interest-free."),
+    dict(id="ln_repay", kinds={"loan"}, title="Repayment schedule", law="", need=r"repay", miss="missing", advice="State when and how the loan is repaid."),
+    dict(id="ln_default", kinds={"loan"}, title="Events of default", law="", need=r"event of default|events of default|default",
+         miss="missing", advice="Add events of default and the right to call the whole loan."),
+    dict(id="ln_guarantee", kinds={"loan"}, title="Guarantor's liability", law="Indian Contract Act, 1872, ss. 126, 128",
+         when=r"guarant", advice="The guarantor's liability is co-extensive with the borrower's unless limited: the guarantor must sign."),
+    dict(id="ln_company", kinds={"loan"}, title="Loan by or to a company", law="Companies Act, 2013, ss. 185, 186",
+         when=r"private limited|limited company|\bltd\b|\bcompany\b",
+         advice="Check the bar on loans to directors and their relatives (s. 185), approvals and limits (s. 186), and whether a company borrowing is accepting a deposit."),
+    # ---- shareholders' agreement
+    dict(id="sh_transfer", kinds={"sha"}, title="Transfer restrictions", law="Companies Act, 2013, s. 58",
+         need=r"first refusal|tag[- ]along|drag[- ]along|lock[- ]in|right of first offer", miss="missing",
+         advice="Add lock-in, right of first refusal, tag-along and drag-along as agreed."),
+    dict(id="sh_reserved", kinds={"sha"}, title="Reserved matters", law="", need=r"reserved matter|affirmative vote|prior written consent of",
+         miss="missing", advice="List the decisions that need the consent of named shareholders."),
+    dict(id="sh_articles", kinds={"sha"}, title="Articles of association", law="Companies Act, 2013, s. 6",
+         need=r"articles of association|\barticles\b", miss="missing",
+         advice="Put the agreed rights into the Articles: the Act prevails over an agreement."),
+    dict(id="sh_deadlock", kinds={"sha"}, title="Deadlock", law="", need=r"deadlock", miss="check", advice="Say how a deadlock is resolved."),
     dict(id="g_revoke", kinds={"gift"}, title="Revocation at the donor's will", law="Transfer of Property Act, 1882, s. 126",
          bad=r"revo[a-z]*[^.;]{0,80}(at (any time|will)|sole discretion|(mere )?will of the donor|as (he|she) (deems|thinks) fit)|donor may[^.;]{0,30}revoke",
          advice="A gift revocable at the mere will of the donor is void to that extent; only an agreed event not depending on the donor's will may revoke it."),

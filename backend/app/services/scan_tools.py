@@ -154,7 +154,7 @@ def typed_copy_docx(db: Session, doc: Document, *, label: str = "", pages: str =
     b.para(f"Certified that the above is a true typed copy of {what} of the document"
            + (f" filed as {label.strip()}" if label.strip() else "") + ".")
     b.right("\n\n" + (advocate.strip() or "Advocate") + "\n(Advocate)")
-    return b.save()
+    return b.save(author=advocate.strip())
 
 
 # ------------------------------------------------------------------ translation

@@ -1406,6 +1406,7 @@ def blank(fid: str, lang: str = "en", court_name: str | None = None, court_place
     body = []
     for s in f["sections"]:
         heading, hint = (s[0], s[1]) if lang == "en" else (s[2], s[3])
+        hint = (hint or "").replace("[", "(").replace("]", ")")  # a bracket inside the blank would end it early
         body += [heading, f"{ph}{hint}]" if hint else f"{ph}{heading.split(' ', 1)[-1]}]", ""]
     return assemble(fid, lang, "\n".join(body), court_name, court_place, details)
 

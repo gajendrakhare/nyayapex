@@ -171,3 +171,176 @@ DEED_GROUP_HI = {"Firms and companies": "फर्म एवं कंपनी"
 
 for _f in (sale, gift):  # one property between individuals: the sector list does not apply
     _f["fields"] = [x for x in _f["fields"] if x["key"] != "industry"]
+
+
+# ---------------------------------------------------------------- batch 2: LLP, settlement, loan, shareholders
+# Further provisions read from the library: Limited Liability Partnership Act, 2008, ss. 7, 23-27; Mediation Act, 2023,
+# ss. 22, 27, 28; CPC Order XXIII rule 3; Negotiable Instruments Act, 1881, s. 4; Companies Act, 2013, ss. 6, 58, 62,
+# 185, 186; Indian Contract Act, 1872, ss. 25, 27, 74, 126, 128.
+
+llp = _agreement(
+    "Firms and companies", "LLP agreement", "Limited Liability Partnership Agreement", "First Partner", "Second Partner", [
+        ("RECITALS", "the LLP's name and LLPIN, date of incorporation, registered office; the Partners' wish to record their "
+         "mutual rights and duties (Limited Liability Partnership Act, 2008, s. 23(1))"),
+        ("Name, office and business", "name of the LLP; registered office; the business; other places of business"),
+        ("Partners and designated partners", "the Partners; the designated partners (at least two individuals, one "
+         "resident in India, s. 7) and their duties for filings and compliance"),
+        ("Contribution", "each Partner's contribution in money, property or services and its agreed value; further "
+         "contribution; no interest on contribution unless agreed"),
+        ("Profits and losses", "the ratio in which Partners share profits and losses; drawings; remuneration of working "
+         "Partners [VERIFY: Income-tax Act limits]"),
+        ("Management and decisions", "decisions by majority; matters needing the consent of all Partners (change of "
+         "business, admission of a partner, borrowing above a limit, sale of the business); meetings and minutes"),
+        ("Authority of partners", "each Partner is the agent of the LLP, not of the other Partners (s. 26); limits on "
+         "authority and who signs cheques and contracts (s. 27)"),
+        ("Accounts and audit", "books of account at the registered office; financial year; audit; statement of account "
+         "and solvency and annual return filed on time [VERIFY: forms and due dates under the LLP Rules]"),
+        ("Admission of a new partner", "only with the consent of all Partners; the new Partner signs a deed of adherence"),
+        ("Cessation of a partner", "by notice of not less than thirty days or as agreed (s. 24(1)); death, unsound mind or "
+         "insolvency (s. 24(2)); valuation and payment of the outgoing Partner's share; notice to the Registrar within "
+         "thirty days (s. 25(2))"),
+        ("Duties of partners", "good faith; account for profits; no competing business while a Partner; confidentiality; "
+         "indemnity to the LLP for loss caused by fraud or wilful default"),
+        ("Winding up", "voluntary winding up by the Partners' decision; distribution of assets after paying creditors"),
+        ("Filing of this agreement", "this Agreement and every change to it filed with the Registrar (s. 23(2)) [VERIFY: "
+         "form and time under the LLP Rules]"),
+        _D, _N, _G,
+        ("SCHEDULE - PARTNERS, CONTRIBUTION AND SHARE", "each Partner's name, address, DPIN / DIN if a designated "
+         "partner, contribution and share in profits and losses"),
+    ],
+    [_F("llp", "LLP name, LLPIN and business", "e.g. Arya Consulting LLP, LLPIN AAB-1234, management consultancy"),
+     _F("partners", "All partners, contribution and profit shares", "e.g. A - Rs 1 lakh, 50%, designated partner; B ..."),
+     _F("designated", "Designated partners", "e.g. A (resident in India) and B")],
+    ["The mutual rights and duties of the partners, and of the LLP and its partners, are governed by the LLP agreement; "
+     "where it is silent, the First Schedule to the Limited Liability Partnership Act, 2008 applies (s. 23(1), (4)).",
+     "The LLP agreement and every change to it must be filed with the Registrar (s. 23(2)). An agreement signed before "
+     "incorporation binds the LLP only if all partners ratify it after incorporation (s. 23(3)).",
+     "At least two designated partners who are individuals, one of them resident in India (s. 7).",
+     "Without an agreed term, a partner may leave by thirty days' written notice (s. 24(1)); a change in partners is "
+     "notified to the Registrar within thirty days (s. 25(2)).",
+     "Each partner is the agent of the LLP but not of the other partners (s. 26); a partner acting with intent to defraud "
+     "loses limited liability (s. 30).",
+     "Stamp duty on an LLP agreement is fixed by the State, often by the amount of contribution: check it."])
+
+settlement = _agreement(
+    "Disputes and recovery", "Settlement agreement", "Settlement Agreement", "First Party", "Second Party", [
+        ("RECITALS", "the relationship between the Parties; the dispute and every case, notice or complaint pending (court, "
+         "case number, stage); that the Parties have settled it on these terms without admission of liability"),
+        ("Settlement amount and payment", "the amount; instalments with dates and mode; what happens to cheques or "
+         "security already given"),
+        ("Obligations of the parties", "what each Party shall do apart from payment (return of goods, handing over "
+         "documents, possession, withdrawal of a notice), with dates"),
+        ("Withdrawal or compromise of pending cases", "each pending case to be withdrawn or a compromise recorded within an "
+         "agreed time; a joint application in the agreed form to the court so that the compromise is recorded and a "
+         "decree passed (CPC Order XXIII rule 3); no fresh case on the same cause"),
+        ("Full and final settlement and release", "on performance, each Party releases the other from all claims arising "
+         "out of the dispute; claims not released, if any"),
+        ("Default", "if a Party fails to pay or perform: notice and a short time to cure; then the other Party may enforce "
+         "this Agreement or the compromise decree, or revive its claims, as agreed"),
+        ("No admission and confidentiality", "the settlement is without admission of liability; its terms are "
+         "confidential except to enforce it or as the law requires"),
+        ("Mediated settlement", "if reached in mediation: signed by the Parties and authenticated by the mediator, final, "
+         "binding and enforceable as a decree (Mediation Act, 2023, s. 27); otherwise delete"),
+        _D, _N, _G,
+        ("SCHEDULE - PENDING CASES AND PAYMENT PLAN", "each case (court, number, parties, stage) and each instalment "
+         "(amount, date, mode)"),
+    ],
+    [_F("dispute", "The dispute and pending cases", "e.g. unpaid invoices of Rs 12 lakh; CS (COMM) 45/2026, Delhi"),
+     _F("terms", "Agreed terms", "e.g. Rs 9 lakh in 3 monthly instalments; suit withdrawn after the last payment")],
+    ["A suit adjusted by a lawful agreement or compromise in writing signed by the parties is recorded by the court, which "
+     "passes a decree in accordance with it (CPC Order XXIII rule 3): file the settlement with a joint application.",
+     "A mediated settlement agreement signed by the parties and authenticated by the mediator is final and binding and is "
+     "enforced as if it were a decree (Mediation Act, 2023, s. 27); it can be challenged only for fraud, corruption, "
+     "impersonation or a dispute not fit for mediation, within ninety days of receiving a copy (s. 28).",
+     "What is said in mediation is confidential (Mediation Act, 2023, s. 22): do not quote it in the settlement.",
+     "A criminal case is withdrawn or compounded only as the criminal law allows: check whether the offence is "
+     "compoundable before promising to withdraw it [VERIFY].",
+     "Make the default clause precise: what the other party may do, and from what date interest runs."],
+    ai_note="Record the dispute neutrally and without admission of liability.")
+
+loan = _agreement(
+    "Disputes and recovery", "Loan agreement (with promissory note)", "Loan Agreement", "Lender", "Borrower", [
+        ("RECITALS", "the Borrower's request for a loan and its purpose; the Lender's agreement to lend on these terms"),
+        ("Loan and disbursement", "the amount; disbursement by bank transfer on a date or in tranches; the Borrower's "
+         "acknowledgement of receipt"),
+        ("Purpose", "the purpose; no other use without consent"),
+        ("Interest", "rate per year, simple or compound, how calculated and when paid; tax deducted at source [VERIFY]"),
+        ("Repayment", "repayment schedule (instalments or bullet) with dates; mode; prepayment with or without charge"),
+        ("Security and guarantee", "security, if any (mortgage, pledge, hypothecation, post-dated cheques); a guarantor's "
+         "liability, co-extensive with the Borrower's unless limited (Indian Contract Act, 1872, ss. 126, 128)"),
+        ("Promissory note", "the Borrower signs a demand promissory note for the loan as in the Schedule, as further "
+         "evidence of the debt (Negotiable Instruments Act, 1881, s. 4)"),
+        ("Representations of the borrower", "capacity and authority; no default under other loans; true information"),
+        ("Events of default", "non-payment within an agreed number of days; breach; insolvency; false representation"),
+        ("Consequences of default", "the whole loan with interest becomes payable on notice; default interest at a "
+         "reasonable rate (s. 74); costs of recovery; enforcement of security"),
+        ("Lender's compliance", "where the Lender or Borrower is a company: the Companies Act, 2013, ss. 185 and 186 and "
+         "the deposit rules [VERIFY]; State money-lending law if the Lender lends as a business [VERIFY]"),
+        _D, _N, _G,
+        ("SCHEDULE - DEMAND PROMISSORY NOTE", "the note in these words: 'On demand, I / We (the Borrower) promise to pay (the "
+         "Lender) or order the sum of Rs (amount) (Rupees (in words) only) with interest at (rate) per cent per annum from "
+         "the date of this note, for value received by bank transfer.' Place, date and the Borrower's signature across "
+         "a revenue stamp; check the stamp duty under the State's Stamp Act"),
+    ],
+    [_F("amount", "Loan amount and disbursement", "e.g. Rs 10 lakh by RTGS on signing"),
+     _F("interest", "Interest", "e.g. 12% a year simple, paid monthly"),
+     _F("repayment", "Repayment", "e.g. 24 equal monthly instalments from 1 April 2027"),
+     _F("security", "Security / guarantor", "e.g. personal guarantee of Mr. X; 24 post-dated cheques")],
+    ["A promissory note is an unconditional written undertaking, signed by the maker, to pay a certain sum of money to a "
+     "certain person or to his order (Negotiable Instruments Act, 1881, s. 4): keep it unconditional and give its "
+     "amount in figures and words.",
+     "A guarantor's liability is co-extensive with the borrower's unless the contract limits it (Indian Contract Act, "
+     "1872, ss. 126, 128): have the guarantor sign the agreement or a separate deed of guarantee.",
+     "Default interest and charges are reasonable compensation, not a penalty (s. 74): keep them moderate.",
+     "A company lending to its director or a director's relative or firm is barred, and other loans by a company need "
+     "board or shareholder approval within limits (Companies Act, 2013, ss. 185, 186). A company borrowing from a "
+     "non-director may be accepting a deposit [VERIFY: Companies (Acceptance of Deposits) Rules].",
+     "A person who lends money as a business may need a licence under the State's money-lending law [VERIFY].",
+     "Stamp duty on the loan agreement and on the promissory note is fixed by the State: check both. Lend and repay by "
+     "bank transfer [VERIFY: Income-tax Act limits on cash loans]."])
+
+sha = _agreement(
+    "Firms and companies", "Shareholders' / founders' agreement", "Shareholders' Agreement", "First Shareholder",
+    "Second Shareholder", [
+        ("RECITALS", "the Company (name, CIN, registered office), its share capital and present shareholding; the "
+         "Parties' wish to record how the Company is run and how shares may be transferred; the Company joins to be bound"),
+        ("Shareholding and capital", "shareholding on signing; further funding and how new shares are offered (pro rata to "
+         "existing shareholders, Companies Act, 2013, s. 62, unless waived)"),
+        ("Board of directors", "number of directors; each shareholder's right to nominate; chairperson; quorum; casting "
+         "vote"),
+        ("Reserved matters", "decisions needing the consent of the named shareholders (issue of shares, borrowing above a "
+         "limit, change of business, related-party transactions, budget, appointment of key officers)"),
+        ("Founders' commitment", "time and attention; vesting of founder shares [VERIFY]; leaver terms; assignment of IP "
+         "created for the Company"),
+        ("Transfer of shares", "lock-in; right of first refusal; tag-along; drag-along; transfers to affiliates; deed of "
+         "adherence by every transferee"),
+        ("Information rights", "accounts, budgets and board papers to each shareholder"),
+        ("Deadlock", "escalation, mediation, and if still unresolved the agreed exit (buy-sell or sale)"),
+        ("Exit", "the agreed route and time for exit"),
+        ("Non-solicitation and confidentiality", "confidentiality; non-solicitation of employees and customers while a "
+         "shareholder; no restraint after exit except as the law allows (Indian Contract Act, 1872, s. 27) [VERIFY]"),
+        ("Articles of association", "the Articles to be amended to include the transfer and governance rights, since the "
+         "Act prevails over any agreement (Companies Act, 2013, s. 6); in case of conflict the Parties shall vote to amend "
+         "the Articles"),
+        ("Term and termination", "until a Party holds no shares, or listing, or as agreed"),
+        _D, _N, _G,
+        ("SCHEDULE - SHAREHOLDING", "each shareholder's name, number and class of shares and percentage"),
+    ],
+    [_F("company", "Company name and CIN", "e.g. Nova Labs Private Limited, CIN U62099KA2025PTC123456"),
+     _F("holding", "Shareholding", "e.g. A 50%, B 30%, ESOP pool 20%"),
+     _F("board", "Board and reserved matters", "e.g. A and B one nominee each; unanimous consent for new shares")],
+    ["The Companies Act, 2013 prevails over anything contrary in the articles or in any agreement (s. 6): put the "
+     "transfer restrictions and governance rights into the Articles of the Company as well.",
+     "A private company that refuses to register a transfer must send notice of refusal with reasons within thirty days "
+     "(s. 58(1)). In a public company shares are freely transferable, but a contract between persons about transfer of "
+     "securities is enforceable as a contract (s. 58(2)).",
+     "Further shares are offered first to existing shareholders in proportion to their holding unless the special "
+     "resolution route is used (s. 62) [VERIFY].",
+     "A restraint on a founder carrying on a business after exit is void except on the sale of goodwill (Indian Contract "
+     "Act, 1872, s. 27): keep non-compete to the period of shareholding [VERIFY].",
+     "A foreign investor brings in FEMA pricing and reporting rules [VERIFY].",
+     "Stamp duty on the agreement and on any share transfer is payable: check it."],
+    ai_note="The Company is also a party (as a confirming party bound by the agreement): mention it in the recitals.")
+
+DEED_FORMATS.update({"agr_llp": llp, "agr_settlement": settlement, "agr_loan": loan, "agr_sha": sha})
+DEED_GROUP_HI["Disputes and recovery"] = "विवाद एवं वसूली"

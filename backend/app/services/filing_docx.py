@@ -177,7 +177,10 @@ class Builder:
                     r.bold = header and ri == 0
         return t
 
-    def save(self) -> bytes:
+    def save(self, author: str = "") -> bytes:
+        cp = self.doc.core_properties  # the file names its author, not the software that typed it
+        cp.author = cp.last_modified_by = author[:100]
+        cp.comments = ""
         buf = io.BytesIO()
         self.doc.save(buf)
         return buf.getvalue()

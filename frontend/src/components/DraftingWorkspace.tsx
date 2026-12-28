@@ -167,7 +167,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   async function exportWord() {
     setError(null);
     try {
-      const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tplLabel, ai_log_id: logId }, `${tplLabel}.docx`);
+      const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tplLabel, ai_log_id: logId, template: form.template }, `${tplLabel}.docx`);
       if (r && !r.ready) checkReady();
     } catch (e) { setError((e as Error).message); }
   }

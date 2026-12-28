@@ -13,7 +13,8 @@ TEMPLATE_KIND = {"agr_employment": "employment", "agr_recruitment": "recruitment
                  "agr_nda_oneway": "nda", "agr_ip_assignment": "ip", "agr_distribution": "distribution",
                  "agr_supply": "supply", "agr_consultancy": "consultancy", "agr_services": "services",
                  "agr_software": "software", "agr_leave_licence": "premises", "agr_rent": "premises",
-                 "agr_partnership": "partnership", "agr_sale": "sale_immovable", "agr_gift": "gift"}
+                 "agr_partnership": "partnership", "agr_sale": "sale_immovable", "agr_gift": "gift",
+                 "agr_llp": "llp", "agr_settlement": "settlement", "agr_loan": "loan", "agr_sha": "sha"}
 
 F = "[TO BE FILLED]"
 
@@ -135,6 +136,90 @@ FIXES: dict[str, tuple[str, str]] = {
                    "On request, or when this Agreement ends, the Recipient shall return or destroy all Confidential Information "
                    "and its copies and confirm this in writing, except copies it must keep by law or held in automatic back-up, "
                    "which remain confidential."),
+    "p_profit": ("Profits and losses",
+                 f"The net profits of the firm shall be shared, and its losses borne, by the Partners in the following "
+                 f"proportions: {F}. Interest on capital, if any, shall be paid only out of profits."),
+    "p_capital": ("Capital", f"The capital of the firm shall be Rs {F}, contributed by the Partners as follows: {F}. Further "
+                  "capital shall be brought in only as all the Partners agree in writing. Interest on capital shall be "
+                  f"{F} per cent a year, payable only out of profits, or no interest if so agreed."),
+    "p_retire": ("Retirement", f"A Partner may retire by giving not less than {F} days' notice in writing to all the other "
+                 "Partners. The retiring Partner's share, as shown by accounts drawn up to the date of retirement, shall be "
+                 f"paid within {F} months. The continuing Partners shall give public notice of the retirement."),
+    "p_death": ("Death or insolvency of a Partner",
+                "The death or insolvency of a Partner shall not dissolve the firm. The surviving Partners shall continue the "
+                "business, and may admit the legal heir of the deceased Partner as a Partner if all agree. The share of the "
+                "deceased or insolvent Partner, as shown by accounts drawn up to the date of the event, shall be paid to the "
+                f"legal representative within {F} months."),
+    "p_dissolve": ("Dissolution", "The firm may be dissolved by the consent of all the Partners. On dissolution the accounts "
+                   "shall be settled under section 48 of the Indian Partnership Act, 1932: first the debts of the firm to third "
+                   "parties, then the advances made by Partners, then each Partner's capital, and the residue divided in the "
+                   "proportions in which profits are shared."),
+    "p_register": ("Registration of the firm", "The Partners shall, within thirty days of signing this Deed, sign and file "
+                   "the statement under section 58 of the Indian Partnership Act, 1932 with the Registrar of Firms, and shall "
+                   "keep the entries in the Register of Firms up to date."),
+    "s_title": ("Title and documents", "The Vendor declares that the Vendor is the absolute owner of the Property with a clear "
+                "and marketable title. The Vendor has shown the original title documents to the Purchaser, shall produce them "
+                "on request and shall answer all reasonable questions on the title, and shall disclose any defect in the "
+                "Property or the title known to the Vendor."),
+    "s_encumbrance": ("Encumbrances", "The Property is free from every mortgage, charge, lien, lease, attachment, litigation, "
+                      "acquisition and claim of any kind. The Vendor shall pay all taxes, dues and charges on the Property up to "
+                      "the date of the sale deed."),
+    "s_price": ("Price and payment", f"The total sale consideration is Rs {F} (Rupees {F} only), paid as follows: (a) Rs {F} as "
+                f"earnest money on signing this Agreement, receipt of which the Vendor acknowledges; (b) the balance of Rs {F} "
+                "on or before the execution and registration of the sale deed."),
+    "s_date": ("Completion", f"The sale deed shall be executed and presented for registration on or before {F}. Time is of the "
+               "essence for this date."),
+    "s_register": ("Registration", "The sale deed shall be executed and registered under the Registration Act, 1908, the "
+                   "stamp duty and registration charges being borne by the Purchaser. If possession is given before the sale "
+                   "deed, this Agreement shall first be registered."),
+    "g_accept": ("Acceptance", "The Donee has accepted the gift during the lifetime of the Donor and signs this Deed in token of "
+                 "that acceptance."),
+    "g_voluntary": ("Gift", "The Donor, out of natural love and affection, voluntarily and without any consideration, transfers "
+                    "the Property described in the Schedule to the Donee absolutely."),
+    "g_witness": ("Attestation", "This Deed is signed by the Donor in the presence of the two witnesses below, each of whom has "
+                  "signed it in the Donor's presence."),
+    "g_register": ("Registration", "This Deed shall be presented for registration before the Sub-Registrar having jurisdiction "
+                   "over the Property."),
+    "g_revoke": ("No revocation", "This gift is absolute and irrevocable."),
+    "l_contribution": ("Contribution", f"Each Partner shall contribute to the LLP as follows: {F}. Further contribution shall "
+                       "be made only as all the Partners agree in writing. No interest is payable on contribution."),
+    "l_designated": ("Designated partners", f"{F} and {F} shall be the designated partners of the LLP, at least one of whom "
+                     "is resident in India. They shall be responsible for every filing and compliance required of the LLP."),
+    "l_cessation": ("Cessation", f"A Partner may cease to be a Partner by giving not less than {F} days' notice in writing to "
+                    "the other Partners. The outgoing Partner's share, valued on accounts drawn up to the date of cessation, "
+                    f"shall be paid within {F} months. The LLP shall notify the Registrar within thirty days."),
+    "l_filing": ("Filing with the Registrar", "This Agreement and every change to it shall be filed with the Registrar in the "
+                 "form and within the time prescribed under the Limited Liability Partnership Act, 2008."),
+    "st_release": ("Full and final settlement", "On the performance of this Agreement, the settlement shall be in full and final "
+                   "settlement of all claims of each Party against the other arising out of the Dispute, and each Party "
+                   "releases the other from those claims."),
+    "st_cases": ("Pending cases", f"Within {F} days of the last payment, the Parties shall file a joint application in each "
+                 "case listed in the Schedule to record this settlement and dispose of the case in its terms, and neither "
+                 "Party shall start any fresh proceeding on the same cause."),
+    "st_default": ("Default", f"If a Party fails to perform any obligation and does not cure it within {F} days of written "
+                   "notice, the other Party may enforce this Agreement, or the decree recording it, for the whole amount "
+                   f"then unpaid with interest at {F} per cent a year from the date of default."),
+    "st_mediator": ("Authentication by the mediator", "This mediated settlement agreement is signed by the Parties and "
+                    "authenticated by the mediator under section 27 of the Mediation Act, 2023."),
+    "ln_interest": ("Interest", f"The Loan shall carry simple interest at {F} per cent per annum, calculated on the "
+                    f"outstanding principal and paid on {F}."),
+    "ln_repay": ("Repayment", f"The Borrower shall repay the Loan in {F} instalments of Rs {F} each, the first on {F} and the "
+                 "rest on the same day of each following month, by bank transfer to the Lender's account."),
+    "ln_default": ("Events of default", f"If any instalment is not paid within {F} days of its due date, or the Borrower is "
+                   "in breach of this Agreement or becomes insolvent, the Lender may by notice declare the whole outstanding "
+                   "Loan with interest immediately payable."),
+    "sh_transfer": ("Transfer of shares", f"No Shareholder shall transfer any share for {F} years from signing. After that, a "
+                    "Shareholder who wishes to sell shall first offer them to the other Shareholders in proportion to their "
+                    "holding (right of first refusal); if they decline, the sale to a third party shall be at no lower price, "
+                    "and the other Shareholders may join the sale on the same terms (tag-along)."),
+    "sh_reserved": ("Reserved matters", "The Company shall not, without the prior written consent of the Shareholders holding "
+                    f"{F} per cent of the shares: issue shares, borrow above Rs {F}, change its business, or enter into a "
+                    "related-party transaction."),
+    "sh_articles": ("Articles of association", "The Shareholders shall vote to amend the Articles of Association of the "
+                    "Company to include the provisions of this Agreement, and in case of conflict shall vote to remove it."),
+    "sh_deadlock": ("Deadlock", f"If the Board or the Shareholders cannot decide a reserved matter at two meetings held at least "
+                    f"{F} days apart, the matter shall be referred to mediation, and if not resolved within {F} days, to the "
+                    "agreed exit."),
     "mh55": ("Registration",
              "This Agreement shall be registered as required by section 55 of the Maharashtra Rent Control Act, 1999; the "
              "Licensor is responsible for getting it registered."),
