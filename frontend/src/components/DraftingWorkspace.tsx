@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DraftCitations } from "@/components/DraftCitations";
 import { ReportAI } from "@/components/ReportAI";
+import { StampDutyCard } from "@/components/StampDutyCard";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
 import { levelOf, tribunalOf } from "@/lib/courts";
@@ -15,7 +16,7 @@ interface Template {
   id: string; court: Forum; tribunal?: string | null; group: string; group_hi: string; label: string; label_hi: string;
   languages: Lang[]; sections: string[]; sections_hi: string[]; notes: Record<Lang, string[]>;
   limitation?: string[]; fees?: string[];  // calculator entries for this format
-  fields?: { key: string; label: string; hint: string }[];  // an agreement's basic details
+  fields?: { key: string; label: string; hint: string; list?: string }[];  // an agreement's basic details
 }
 // Court documents; agreements have their own section (/agreements) built on the same engine
 const FORUMS: { key: Forum; label: string }[] = [
@@ -42,6 +43,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   const [form, setForm] = useState({ template: "", case_id: "", document_id: "", impugned_order: "", facts: "", statutes: "" });
   const [tribunal, setTribunal] = useState("");
   const [details, setDetails] = useState<Record<string, string>>({});  // an agreement's parties, place, date and terms
+  const [industries, setIndustries] = useState<{ key: string; label: string; notes: string[] }[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -76,6 +78,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
       setForm((x) => ({ ...x, template: asked?.id || first?.id || x.template || t[0]?.id || "" }));
     }).catch((e) => setError(e.message));
     api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
+    if (agreementsOnly) api<{ key: string; label: string; notes: string[] }[]>("/api/drafting/industries").then(setIndustries).catch(() => {});
   }, [agreementsOnly]);
 
   // a format can be listed for more than one forum (caveat, condonation of delay, appeals): prefer the current forum's entry
@@ -86,6 +89,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   const hindi = lang === "hi" && !!tpl?.languages.includes("hi");
   const tplLabel = tpl ? (hindi ? tpl.label_hi : tpl.label) : "Draft";
   const agreement = forum === "AGREEMENT";
+  const pack = agreement ? industries.find((i) => i.label === (details.industry ?? "").trim()) : undefined;
   const shownDetails = () => Object.fromEntries(Object.entries(details).filter(([k, v]) => v.trim() && tpl?.fields?.some((x) => x.key === k)));
 
   function pickForum(f: Forum, trib?: string) {
@@ -176,8 +180,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
       {agreementsOnly
         ? <PageHeader title="Agreement Drafting" subtitle="Agreements a business signs, drafted under Indian law: employment, NDAs, IP, distribution, supply, services, software and premises. Fill the basic details, then take the free standard format or an AI first draft; every draft is editable and non-binding."
             actions={<Link href="/agreement-review" className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2"><FileCheck2 className="h-4 w-4" />Review an agreement</Link>} />
-        : <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding. Agreements have their own section."
-            actions={<Link href="/agreements" className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2"><FileSignature className="h-4 w-4" />Agreements</Link>} />}
+        : <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />}
 
       <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
         <div className="space-y-6">
@@ -238,8 +241,13 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                       {x.key.endsWith("_details") ? (
                         <Textarea value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} className="min-h-16" />
                       ) : (
-                        <Input value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} />
+                        <Input value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint}
+                          list={x.list === "industries" ? "nyay-industries" : undefined} />
                       )}
+                      {x.list === "industries" && <>
+                        <datalist id="nyay-industries">{industries.map((i) => <option key={i.key} value={i.label} />)}</datalist>
+                        <p className="mt-1 text-xs text-muted">{pack ? `${pack.label} pack: its clauses are added to the AI draft and its checks shown below.` : "Choose a listed industry to add its clauses and checks."}</p>
+                      </>}
                     </div>
                   ))}
                 </div>
@@ -282,9 +290,14 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
               <ol className="space-y-1.5 text-xs text-ink-2">{(hindi ? tpl.sections_hi : tpl.sections).map((s, i) => <li key={i} className="flex gap-2"><span className="text-muted">{i + 1}.</span>{s}</li>)}</ol>
             </Card>
           )}
+          {agreement && tpl && <StampDutyCard place={details.place ?? ""} template={tpl.id} />}
           {tpl && tpl.notes[hindi ? "hi" : "en"].length > 0 && (
             <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? "दाखिल करने से पहले जाँचें" : agreement ? "Check before signing" : "Check before filing"}</span>}>
               <ul className="list-disc space-y-1.5 pl-4 text-xs text-ink-2">{tpl.notes[hindi ? "hi" : "en"].map((n, i) => <li key={i}>{n}</li>)}</ul>
+              {pack && <>
+                <div className="mt-3 text-xs font-medium text-ink">{pack.label}</div>
+                <ul className="mt-1 list-disc space-y-1.5 pl-4 text-xs text-ink-2">{pack.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+              </>}
               <p className="mt-3 text-[11px] text-muted">Practice checklist, not legal advice. Verify each point against the current statute {agreement ? "and the State's stamp and registration law" : <>and your court&apos;s rules</>}.</p>
             </Card>
           )}

@@ -31,7 +31,7 @@ def _base(role1: str, role2: str) -> list[dict]:
     ]
 
 
-INDUSTRY = {"key": "industry", "label": "Industry / sector", "hint": "e.g. IT services, pharma, FMCG, manufacturing, fintech, real estate"}
+INDUSTRY = {"key": "industry", "label": "Industry / sector", "hint": "choose from the list, or type", "list": "industries"}
 
 
 def _F(key: str, label: str, hint: str = "") -> dict:

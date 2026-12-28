@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Chunk, Document, Statute, StatuteSection, UsageLog, User
-from ..services import agreement_review, ai_log, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
+from ..services import agreement_review, ai_log, industry_packs, stamp_duty, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
 from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf, rules_list
 from ..services.lint import lint
@@ -111,6 +111,8 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
         # opening, prayer formula, signature and verification are added from the format (district_formats.assemble)
         tpl = {"label": fmt["label"][lang], "skeleton": district_formats.skeleton(body.template, lang)}
         system = district_formats.system(body.template, lang)
+        if agreement and (pack := industry_packs.find(details.get("industry"))):
+            system += f" SECTOR: {industry_packs.PACKS[pack]['label']}. {industry_packs.PACKS[pack]['draft']} Mark each such clause [VERIFY] where the source says so."
         head = district_formats.header(body.template, lang, details)
         if case and case.court_name and not agreement:
             head += f"\n(Court from the matter: {case.court_name}{', ' + case.court_place if case.court_place else ''})"
@@ -182,6 +184,33 @@ class AgreementReviewIn(BaseModel):
     ai: bool = False
 
 
+@router.get("/drafting/stamp")
+def stamp_guide(place: str = "", _: User = Depends(professional)):
+    """Which State's Stamp Act applies to an agreement signed at `place`; null if no State is named."""
+    return stamp_duty.guide(place)
+
+
+class MhLeaveLicenceIn(BaseModel):
+    months: int = Field(ge=1, le=600)
+    monthly_fee: float = Field(ge=0, le=1e10)
+    refundable_deposit: float = Field(0, ge=0, le=1e11)
+    non_refundable: float = Field(0, ge=0, le=1e11)
+
+
+@router.post("/drafting/stamp/mh-leave-licence")
+def mh_leave_licence(body: MhLeaveLicenceIn, _: User = Depends(professional)):
+    try:
+        return stamp_duty.mh_leave_licence(body.months, body.monthly_fee, body.refundable_deposit, body.non_refundable)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/drafting/industries")
+def industries(_: User = Depends(professional)):
+    """Industry packs for agreements: label and the points to check before signing."""
+    return industry_packs.listing()
+
+
 @router.get("/drafting/agreement-review/kinds")
 def agreement_kinds(_: User = Depends(professional)):
     return [{"key": k, "label": v} for k, v in agreement_review.KINDS.items()]
@@ -207,7 +236,7 @@ def review_agreement(body: AgreementReviewIn, user: User = Depends(professional)
         text = body.text
     if len(text.strip()) < 200:
         raise HTTPException(400, "Choose an uploaded agreement or paste its full text.")
-    out = agreement_review.review(text, body.kind or None, spans, state=body.state.strip(), msme=body.msme)
+    out = agreement_review.review(text, body.kind or None, spans, state=body.state.strip(), msme=body.msme, industry=body.industry)
     out.update({"source": d.filename if d else "Pasted text", "pages": d.pages if d else None, "characters": len(text)})
     if not body.ai:
         return out
@@ -219,6 +248,7 @@ def review_agreement(body: AgreementReviewIn, user: User = Depends(professional)
         f"Industry: {body.industry}" if body.industry else "",
         {"yes": "The party being paid IS a micro or small enterprise.", "no": "The party being paid is NOT a micro or small enterprise."}.get(body.msme, ""),
         f"Client's concerns: {body.concerns}" if body.concerns else "",
+        f"Sector rules to check ({out['industry_label']}): {industry_packs.PACKS[out['industry']]['draft']}" if out.get("industry") else "",
     ] if l)
     limit = 150_000
     text_ai = text if len(text) <= limit else text[:limit] + "\n[... the rest of the agreement was not sent ...]"

@@ -13,6 +13,8 @@ Property Act, 1882 (s. 107), Registration Act, 1908 (s. 17(1)(d)) and Maharashtr
 
 import re
 
+from . import industry_packs, stamp_duty
+
 KINDS = {
     "employment": "Employment", "recruitment": "Recruitment agency", "nda": "Non-disclosure", "ip": "IP assignment",
     "distribution": "Distribution", "supply": "Supply / purchase of goods", "consultancy": "Consultancy",
@@ -194,7 +196,7 @@ def _lease_over_year(text: str) -> re.Match | None:
 
 
 def review(text: str, kind: str | None = None, spans: list[tuple[int, int, int]] | None = None,
-           state: str = "", msme: str = "unknown") -> dict:
+           state: str = "", msme: str = "unknown", industry: str = "") -> dict:
     """Run the checklist. `spans` maps character ranges of `text` to page numbers; `state` is where it is signed;
     `msme` says whether the party paid is a micro or small enterprise (yes / no / unknown)."""
     guessed = guess_kind(text)
@@ -224,10 +226,17 @@ def review(text: str, kind: str | None = None, spans: list[tuple[int, int, int]]
         elif not c.get("bad"):
             add(c, "check", re.search(c["when"], text, re.I) if c.get("when") else None)
 
-    if state:  # the State is known: name it in the stamp check
+    st = stamp_duty.state_of(state) if state else None
+    if st:  # the State is known: name its Stamp Act in the stamp check
+        a = stamp_duty.act_for(st)
         for x in out:
             if x["id"] == "stamp":
-                x["advice"] = f"Signed in {state}: check that duty under {state}'s Stamp Act (or the Indian Stamp Act, 1899 as it applies there) was paid at signing. " + x["advice"].split(". ", 1)[1]
+                x["law"] = a["act"] if a["own_act"] else x["law"]
+                x["advice"] = f"Signed in {st}: check that duty under {a['act']} was paid at signing. " + x["advice"].split(". ", 1)[1]
+                if st == "Maharashtra" and kind == "premises" and re.search(r"leave and licen", text, re.I):
+                    x["advice"] += (" For a leave and licence of up to sixty months the duty is 0.25 per cent of the licence fees, "
+                                    "non-refundable deposit and 10 per cent a year interest on the refundable deposit (Schedule I, "
+                                    "Article 36A): use the calculator in Agreement Drafting.")
     if kind in PAYING and msme != "no" and (m := _days_over_45(text)):
         add({"id": "msme", "title": "Payment period over 45 days", "law": "MSMED Act, 2006, ss. 15, 16"}, "risk" if msme == "yes" else "check", m,
             ("The party paid is a micro or small enterprise: " if msme == "yes" else "If the party paid is a micro or small enterprise, ")
@@ -244,10 +253,17 @@ def review(text: str, kind: str | None = None, spans: list[tuple[int, int, int]]
                 re.search(mh, text, re.I),
                 "Every leave and licence or letting of premises in Maharashtra must be in writing and registered; the landlord is responsible.")
 
+    pack = industry_packs.find(industry)
+    if pack:  # the sector's own checks
+        for c in industry_packs.PACKS[pack]["checks"]:
+            m = re.search(c["need"], text, re.I)
+            add(c, "ok", m) if m else add(c, c["miss"])
+
     order = {"risk": 0, "missing": 1, "check": 2, "ok": 3}
     out.sort(key=lambda x: order[x["status"]])
     counts = {s: sum(1 for x in out if x["status"] == s) for s in order}
-    return {"kind": kind, "kind_label": KINDS[kind], "guessed": guessed, "findings": out, "counts": counts}
+    return {"kind": kind, "kind_label": KINDS[kind], "guessed": guessed, "findings": out, "counts": counts,
+            "industry": pack, "industry_label": industry_packs.PACKS[pack]["label"] if pack else ""}
 
 
 AI_SYSTEM = (

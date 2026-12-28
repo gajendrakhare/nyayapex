@@ -12,7 +12,7 @@ interface Finding { id: string; title: string; law: string; status: Status; advi
 interface Result {
   kind: string; kind_label: string; guessed: string; findings: Finding[]; counts: Record<Status, number>;
   source: string; pages: number | null; characters: number;
-  ai_review?: string; ai_log_id?: number; disclaimer?: string; truncated?: boolean;
+  ai_review?: string; ai_log_id?: number; disclaimer?: string; truncated?: boolean; industry_label?: string;
 }
 type Source = "upload" | "document" | "paste";
 
@@ -30,6 +30,7 @@ const LOOK: Record<Status, { label: string; tone: "bad" | "warn" | "neutral" | "
 
 export default function AgreementReviewPage() {
   const [kinds, setKinds] = useState<{ key: string; label: string }[]>([]);
+  const [industries, setIndustries] = useState<{ key: string; label: string }[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [source, setSource] = useState<Source>("upload");
   const [docId, setDocId] = useState("");
@@ -44,6 +45,7 @@ export default function AgreementReviewPage() {
   const loadDocs = () => api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
   useEffect(() => {
     api<{ key: string; label: string }[]>("/api/drafting/agreement-review/kinds").then(setKinds).catch((e) => setError(e.message));
+    api<{ key: string; label: string }[]>("/api/drafting/industries").then(setIndustries).catch(() => {});
     loadDocs();
   }, []);
 
@@ -141,7 +143,9 @@ export default function AgreementReviewPage() {
                 <Input list="ar-states" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} placeholder="e.g. Maharashtra" />
                 <datalist id="ar-states">{STATES.map((s) => <option key={s} value={s} />)}</datalist></div>
               <div><Label>Industry / sector</Label>
-                <Input value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} placeholder="e.g. pharma, IT services, FMCG" /></div>
+                <Input list="ar-industries" value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} placeholder="choose from the list, or type" />
+                <datalist id="ar-industries">{industries.map((i) => <option key={i.key} value={i.label} />)}</datalist>
+                <p className="mt-1 text-xs text-muted">A listed industry adds its own checks (licences, recall, audit rights and the like).</p></div>
               <div><Label hint="MSMED Act">Is the party being paid a micro or small enterprise?</Label>
                 <Select value={form.msme} onChange={(e) => setForm({ ...form, msme: e.target.value })}>
                   <option value="unknown">Not known</option><option value="yes">Yes (Udyam registered)</option><option value="no">No</option>
@@ -171,6 +175,7 @@ export default function AgreementReviewPage() {
                 </div>}>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="text-ink">{res.kind_label}</span><span className="text-xs text-muted">· {res.source}{res.pages ? ` · ${res.pages} pages` : ""}</span>
+                  {res.industry_label && <Badge tone="brand">{res.industry_label} checks</Badge>}
                   {!form.kind && res.guessed === "other" && <span className="text-xs text-warn-ink">Kind not recognised: choose it for the specific checks.</span>}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
