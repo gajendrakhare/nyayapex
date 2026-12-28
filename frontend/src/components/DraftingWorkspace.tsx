@@ -1,0 +1,379 @@
+"use client";
+
+import { AlertTriangle, CheckCircle2, Circle, ClipboardList, Download, FileCheck2, FileDown, FileSignature, FileText, Landmark, PenLine, RefreshCw, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { DraftCitations } from "@/components/DraftCitations";
+import { ReportAI } from "@/components/ReportAI";
+import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
+import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
+import { levelOf, tribunalOf } from "@/lib/courts";
+
+type Forum = "DISTRICT" | "TRIBUNAL" | "HC" | "SC" | "AGREEMENT";
+type Lang = "en" | "hi";
+interface Template {
+  id: string; court: Forum; tribunal?: string | null; group: string; group_hi: string; label: string; label_hi: string;
+  languages: Lang[]; sections: string[]; sections_hi: string[]; notes: Record<Lang, string[]>;
+  limitation?: string[]; fees?: string[];  // calculator entries for this format
+  fields?: { key: string; label: string; hint: string }[];  // an agreement's basic details
+}
+// Court documents; agreements have their own section (/agreements) built on the same engine
+const FORUMS: { key: Forum; label: string }[] = [
+  { key: "DISTRICT", label: "District" }, { key: "TRIBUNAL", label: "Tribunal" }, { key: "HC", label: "High Court" }, { key: "SC", label: "Supreme Court" },
+];
+const forumOf = (level: string | null | undefined): Forum =>
+  level === "SC" ? "SC" : level === "HC" ? "HC" : level === "TRIBUNAL" ? "TRIBUNAL" : level === "AGREEMENT" ? "AGREEMENT" : "DISTRICT";
+const BLANK_NOTE = "Standard format - no AI used, no charge. Fill every [TO BE FILLED] / [भरें] placeholder; the advocate in charge must verify and approve before filing.";
+interface DraftRes { draft: string; flags: LintFlag[]; disclaimer: string; ai_log_id?: number | null }
+interface Readiness { ready: boolean; checks: { key: string; ok: boolean; label: string; detail: string }[]; flags: number; citations: { total: number; unknown: number } }
+interface ArticleHint { article: string; title: string; because: string[]; already_cited: boolean }
+const flagKey = (f: LintFlag) => `${f.line}:${f.match}`;
+
+/** The Drafting Assistant (mode "court") and Agreements (mode "agreements"): one engine, two sections. */
+export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
+  const agreementsOnly = mode === "agreements";
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [docs, setDocs] = useState<Doc[]>([]);
+  const [cases, setCases] = useState<Case[]>([]);
+  const [forum, setForum] = useState<Forum>("DISTRICT");
+  const [lang, setLang] = useState<Lang>("en");
+  const [aiUsed, setAiUsed] = useState(false);
+  const [blanking, setBlanking] = useState(false);
+  const [form, setForm] = useState({ template: "", case_id: "", document_id: "", impugned_order: "", facts: "", statutes: "" });
+  const [tribunal, setTribunal] = useState("");
+  const [details, setDetails] = useState<Record<string, string>>({});  // an agreement's parties, place, date and terms
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [flags, setFlags] = useState<LintFlag[]>([]);
+  const [disclaimer, setDisclaimer] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [kept, setKept] = useState<Set<string>>(new Set());
+  const [reviewed, setReviewed] = useState(false);
+  const [citesChecked, setCitesChecked] = useState(false);
+  const [ready, setReady] = useState<Readiness | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [hints, setHints] = useState<ArticleHint[] | null>(null);
+
+  useEffect(() => {
+    // opened from a calculator or a matter: /drafting?format=…&forum=…&tribunal=…&case=…
+    const q = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+    Promise.all([api<Template[]>("/api/drafting/templates"), api<Case[]>("/api/cases").catch(() => [] as Case[])]).then(([t, cs]) => {
+      setCases(cs);
+      // only a matter named: draft in its forum and tribunal
+      const c = q.get("case") ? cs.find((x) => String(x.id) === q.get("case")) : undefined;
+      const names = [...new Set(t.filter((y) => y.court === "TRIBUNAL" && y.tribunal).map((y) => y.tribunal as string))];
+      const fromCase = c && !q.get("forum") && !agreementsOnly ? forumOf(levelOf(c)) : null;
+      const asked0 = forumOf(q.get("forum") || localStorage.getItem("nyay.lastCourtLevel") || "DISTRICT");
+      const f: Forum = agreementsOnly ? "AGREEMENT" : fromCase ?? (asked0 === "AGREEMENT" ? "DISTRICT" : asked0);
+      const trib = q.get("tribunal") || (fromCase === "TRIBUNAL" && c ? tribunalOf(c.court_name, names) : null);
+      setForum(f);
+      if (q.get("case") && !agreementsOnly) setForm((x) => ({ ...x, case_id: q.get("case") as string }));
+      setTemplates(t);
+      const asked = t.find((y) => y.id === q.get("format") && y.court === f && (!trib || y.tribunal === trib));
+      const first = asked ?? t.find((y) => y.court === f && (f !== "TRIBUNAL" || !trib || y.tribunal === trib));
+      if (first?.tribunal) setTribunal(first.tribunal);
+      setForm((x) => ({ ...x, template: asked?.id || first?.id || x.template || t[0]?.id || "" }));
+    }).catch((e) => setError(e.message));
+    api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
+  }, [agreementsOnly]);
+
+  // a format can be listed for more than one forum (caveat, condonation of delay, appeals): prefer the current forum's entry
+  const tpl = templates.find((t) => t.id === form.template && t.court === forum) ?? templates.find((t) => t.id === form.template);
+  const tribunals = [...new Set(templates.filter((t) => t.court === "TRIBUNAL" && t.tribunal).map((t) => t.tribunal as string))];
+  const shown = templates.filter((t) => t.court === forum && (forum !== "TRIBUNAL" || t.tribunal === tribunal));
+  const groups = [...new Set(shown.map((t) => t.group))];
+  const hindi = lang === "hi" && !!tpl?.languages.includes("hi");
+  const tplLabel = tpl ? (hindi ? tpl.label_hi : tpl.label) : "Draft";
+  const agreement = forum === "AGREEMENT";
+  const shownDetails = () => Object.fromEntries(Object.entries(details).filter(([k, v]) => v.trim() && tpl?.fields?.some((x) => x.key === k)));
+
+  function pickForum(f: Forum, trib?: string) {
+    setForum(f);
+    if (f === "TRIBUNAL") {
+      const t = trib || tribunal || tribunals[0] || "";
+      setTribunal(t);
+      setForm((x) => ({ ...x, template: templates.some((y) => y.id === x.template && y.court === f && y.tribunal === t) ? x.template
+        : templates.find((y) => y.court === f && y.tribunal === t)?.id ?? "" }));
+      return;
+    }
+    if (!templates.some((t) => t.id === form.template && t.court === f)) setForm((x) => ({ ...x, template: templates.find((t) => t.court === f)?.id ?? "" }));
+  }
+
+  function pickTribunal(t: string) {
+    setTribunal(t);
+    setForm((x) => ({ ...x, template: templates.find((y) => y.court === "TRIBUNAL" && y.tribunal === t)?.id ?? "" }));
+  }
+
+  function pickCase(id: string) {
+    setForm((x) => ({ ...x, case_id: id }));
+    const c = cases.find((x) => String(x.id) === id);
+    if (c) { const f = forumOf(levelOf(c)); pickForum(f, f === "TRIBUNAL" ? tribunalOf(c.court_name, tribunals) : undefined); }
+  }
+
+  function loadText(text: string, f: LintFlag[], note: string, ai: boolean, log: number | null) {
+    setDraft(text); setFlags(f); setDisclaimer(note); setAiUsed(ai); setLogId(log);
+    setKept(new Set()); setReviewed(false); setCitesChecked(false); setReady(null); setHints(null);
+  }
+
+  async function blankFormat() {
+    if (draft && !confirm("Replace the text in the editor with the standard format?")) return;
+    setBlanking(true); setError(null);
+    try {
+      const q = new URLSearchParams({ lang: hindi ? "hi" : "en" });
+      if (form.case_id) q.set("case_id", form.case_id);
+      if (agreement) q.set("details", JSON.stringify(shownDetails()));
+      const r = await api<{ text: string; flags: LintFlag[] }>(`/api/drafting/format/${form.template}?${q}`);
+      loadText(r.text, r.flags, BLANK_NOTE, false, null);
+    } catch (e) { setError((e as Error).message); }
+    setBlanking(false);
+  }
+
+  const [logId, setLogId] = useState<number | null>(null);
+
+  async function generate() {
+    setLoading(true); setError(null);
+    try {
+      const r = await api<DraftRes>("/api/drafting/generate", {
+        method: "POST",
+        json: { ...form, language: hindi ? "hi" : "en", document_id: form.document_id ? Number(form.document_id) : null,
+                case_id: form.case_id ? Number(form.case_id) : null, details: agreement ? shownDetails() : {} },
+      });
+      loadText(r.draft, r.flags, r.disclaimer, true, r.ai_log_id ?? null);
+    } catch (e) { setError((e as Error).message); }
+    setLoading(false);
+  }
+
+  async function recheck() {
+    setFlags(await api<LintFlag[]>("/api/drafting/lint", { method: "POST", json: { text: draft } }));
+    setReady(null);
+  }
+
+  const gate = () => ({ text: draft, acknowledged: [...kept], reviewed, citations_checked: citesChecked });
+
+  async function checkReady() {
+    setChecking(true); setError(null);
+    try { setReady(await api<Readiness>("/api/drafting/readiness", { method: "POST", json: gate() })); }
+    catch (e) { setError((e as Error).message); }
+    setChecking(false);
+  }
+
+  async function exportWord() {
+    setError(null);
+    try {
+      const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tplLabel, ai_log_id: logId }, `${tplLabel}.docx`);
+      if (r && !r.ready) checkReady();
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function suggestArticles() {
+    try { setHints(await api<ArticleHint[]>("/api/drafting/articles", { method: "POST", json: { text: `${form.facts}\n${form.impugned_order}\n${draft}` } })); }
+    catch (e) { setError((e as Error).message); }
+  }
+
+  return (
+    <>
+      {agreementsOnly
+        ? <PageHeader title="Agreement Drafting" subtitle="Agreements a business signs, drafted under Indian law: employment, NDAs, IP, distribution, supply, services, software and premises. Fill the basic details, then take the free standard format or an AI first draft; every draft is editable and non-binding."
+            actions={<Link href="/agreement-review" className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2"><FileCheck2 className="h-4 w-4" />Review an agreement</Link>} />
+        : <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding. Agreements have their own section."
+            actions={<Link href="/agreements" className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2"><FileSignature className="h-4 w-4" />Agreements</Link>} />}
+
+      <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
+        <div className="space-y-6">
+          <Card title="Draft inputs">
+            <div className="space-y-3">
+              {cases.length > 0 && !agreementsOnly && (
+                <div>
+                  <Label hint="optional">Matter</Label>
+                  <Select value={form.case_id} onChange={(e) => pickCase(e.target.value)}>
+                    <option value="">— none —</option>
+                    {cases.map((c) => <option key={c.id} value={c.id}>{c.title}{c.court_name ? ` · ${c.court_name}` : ""}</option>)}
+                  </Select>
+                  <p className="mt-1 text-xs text-muted">Fills the court name and place in the format.</p>
+                </div>
+              )}
+              {!agreementsOnly && <div>
+                <Label>Court</Label>
+                <div className="grid grid-cols-4 gap-1 rounded-lg border border-line p-1">
+                  {FORUMS.map((f) => (
+                    <button key={f.key} type="button" onClick={() => pickForum(f.key)}
+                      className={`rounded-md px-2 py-1.5 text-xs font-medium ${forum === f.key ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2"}`}>{f.label}</button>
+                  ))}
+                </div>
+              </div>}
+              {forum === "TRIBUNAL" && (
+                <div>
+                  <Label>Tribunal / commission</Label>
+                  <Select value={tribunal} onChange={(e) => pickTribunal(e.target.value)}>
+                    {tribunals.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </Select>
+                  <p className="mt-1 text-xs text-muted">Formats for {tribunals.length} tribunals and commissions.</p>
+                </div>
+              )}
+              <div>
+                <Label>{agreementsOnly ? "Agreement" : "Document type"}</Label>
+                <Select value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })}>
+                  {groups.map((g) => (
+                    <optgroup key={g} label={g}>
+                      {shown.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                    </optgroup>
+                  ))}
+                </Select>
+                {tpl && (!!tpl.limitation?.length || !!tpl.fees?.length) && (
+                  <p className="mt-1.5 text-xs text-muted">
+                    {!!tpl.limitation?.length && <Link href={`/compliance?limit=${tpl.limitation[0]}`} className="font-medium text-brand underline-offset-2 hover:underline">Check limitation</Link>}
+                    {!!tpl.limitation?.length && !!tpl.fees?.length && " · "}
+                    {!!tpl.fees?.length && <Link href={`/compliance?fee=${tpl.fees[0]}#court-fee`} className="font-medium text-brand underline-offset-2 hover:underline">Work out the court fee</Link>}
+                  </p>
+                )}
+              </div>
+              {agreement && tpl?.fields && (
+                <div className="space-y-2.5 rounded-lg border border-line p-3">
+                  <div className="text-xs font-medium text-ink">Basic details</div>
+                  <p className="-mt-1.5 text-xs text-muted">Fill what you know; the parties, place and date go into the agreement as written, and anything left blank stays as [TO BE FILLED].</p>
+                  {tpl.fields.map((x) => (
+                    <div key={x.key}>
+                      <Label>{x.label}</Label>
+                      {x.key.endsWith("_details") ? (
+                        <Textarea value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} className="min-h-16" />
+                      ) : (
+                        <Input value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {tpl?.languages.includes("hi") && (
+                <div>
+                  <Label>Language</Label>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg border border-line p-1">
+                    {([["en", "English"], ["hi", "हिंदी"]] as const).map(([k, l]) => (
+                      <button key={k} type="button" onClick={() => setLang(k)}
+                        className={`rounded-md px-2 py-1.5 text-xs font-medium ${lang === k ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2"}`}>{l}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {tpl && (tpl.court !== "SC" || tpl.notes.en.length > 0) && (
+                <Button variant="secondary" className="w-full" onClick={blankFormat} loading={blanking}>
+                  <FileText className="h-4 w-4" />Standard format (free, no AI)
+                </Button>
+              )}
+              <div>
+                <Label hint={agreementsOnly ? "optional: a term sheet or earlier draft" : "recommended"}>{agreementsOnly ? "Uploaded document" : "Analysed record"}</Label>
+                <Select value={form.document_id} onChange={(e) => setForm({ ...form, document_id: e.target.value })}>
+                  <option value="">— none —</option>
+                  {docs.map((d) => <option key={d.id} value={d.id}>{d.filename}</option>)}
+                </Select>
+                <p className="mt-1 text-xs text-muted">Only the extracted chronology &amp; issues are sent — not the whole record.</p>
+              </div>
+              {(forum === "HC" || forum === "SC") && <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the … in …" /></div>}
+              <div><Label>{agreement ? "Other agreed terms" : "Additional facts"}</Label><Textarea value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} className="min-h-28"
+                placeholder={agreement ? "e.g. exclusivity, liability cap, arbitration seat, special clauses the parties want" : undefined} /></div>
+              <div><Label hint="if known">Statutes</Label><Input value={form.statutes} onChange={(e) => setForm({ ...form, statutes: e.target.value })} placeholder="e.g. Land Acquisition Act, 1894 – s. 4, 6" /></div>
+              {error && <Alert tone="bad">{error}</Alert>}
+              <Button className="w-full" onClick={generate} loading={loading}><PenLine className="h-4 w-4" />Generate AI first draft</Button>
+              {loading && <p className="text-center text-xs text-muted">Drafting with the smart model — this can take a minute.</p>}
+            </div>
+          </Card>
+          {tpl && (
+            <Card title="Structure">
+              <ol className="space-y-1.5 text-xs text-ink-2">{(hindi ? tpl.sections_hi : tpl.sections).map((s, i) => <li key={i} className="flex gap-2"><span className="text-muted">{i + 1}.</span>{s}</li>)}</ol>
+            </Card>
+          )}
+          {tpl && tpl.notes[hindi ? "hi" : "en"].length > 0 && (
+            <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? "दाखिल करने से पहले जाँचें" : agreement ? "Check before signing" : "Check before filing"}</span>}>
+              <ul className="list-disc space-y-1.5 pl-4 text-xs text-ink-2">{tpl.notes[hindi ? "hi" : "en"].map((n, i) => <li key={i}>{n}</li>)}</ul>
+              <p className="mt-3 text-[11px] text-muted">Practice checklist, not legal advice. Verify each point against the current statute {agreement ? "and the State's stamp and registration law" : <>and your court&apos;s rules</>}.</p>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-6">
+          {draft ? (
+            <>
+              <Card title={<span className="flex items-center gap-2">Draft {aiUsed ? <AiLabel /> : <Badge>Standard format</Badge>}</span>}
+                actions={<div className="flex gap-1">
+                  <Button variant="ghost" onClick={recheck} title="Re-check risks"><RefreshCw className="h-4 w-4" /></Button>
+                  <Button variant="ghost" onClick={exportWord} title="Download as Word (marked DRAFT until every readiness check passes)"><Download className="h-4 w-4" /></Button>
+                </div>}>
+                <Alert tone={aiUsed ? "warn" : "info"}>{disclaimer}</Alert>
+                <textarea ref={editor} value={draft} onChange={(e) => { setDraft(e.target.value); setReady(null); }}
+                  className="prose-draft mt-4 h-[36rem] w-full resize-y rounded-lg border border-line bg-surface p-5 text-ink focus:border-brand focus:outline-none" />
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  {aiUsed ? <ReportAI feature="drafting" excerpt={draft.slice(0, 4000)} logId={logId} /> : <span />}
+                  {!agreement && <Link href="/compliance" className="inline-flex items-center gap-2 text-sm font-medium text-brand dark:text-accent"><ShieldCheck className="h-4 w-4" />Run registry compliance before filing</Link>}
+                </div>
+              </Card>
+
+              <Card title={<span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-warn-ink" />Risk &amp; ambiguity flags ({flags.length})</span>} pad={false}>
+                {flags.length ? (
+                  <ul className="divide-y divide-line">
+                    {flags.map((f, i) => (
+                      <li key={i} className="px-5 py-3">
+                        <div className="flex flex-wrap items-center gap-2"><Badge tone="warn">{f.risk}</Badge><span className="text-xs text-muted">line {f.line}</span>
+                          {f.risk !== "Placeholder left in draft" && (
+                            <label className="ml-auto flex items-center gap-1.5 text-xs text-ink-2">
+                              <input type="checkbox" checked={kept.has(flagKey(f))} onChange={(e) => { const n = new Set(kept); if (e.target.checked) n.add(flagKey(f)); else n.delete(flagKey(f)); setKept(n); setReady(null); }} />
+                              Keep as written
+                            </label>
+                          )}</div>
+                        <p className="mt-1.5 text-sm text-ink">
+                          {f.sentence.split(f.match).map((part, j, arr) => (
+                            <span key={j}>{part}{j < arr.length - 1 && <mark className="rounded bg-warn/30 px-0.5 text-ink">{f.match}</mark>}</span>
+                          ))}
+                        </p>
+                        <p className="mt-1 text-xs text-ink-2">→ {f.fix}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <Empty icon={ShieldCheck} title="No risky language detected" />}
+              </Card>
+
+              <DraftCitations draft={draft} setDraft={setDraft} editor={editor} />
+
+              {!agreement && <Card title={<span className="flex items-center gap-2"><Landmark className="h-4 w-4 text-muted" />Constitutional Articles to consider</span>}
+                actions={<Button variant="secondary" onClick={suggestArticles}>{hints ? "Refresh" : "Suggest"}</Button>}>
+                {hints === null ? <p className="text-sm text-ink-2">Reads the facts and the draft for words that usually engage an Article (zero AI cost). Suggestions only — you judge relevance.</p>
+                  : hints.length ? (
+                    <ul className="divide-y divide-line">
+                      {hints.map((h) => (
+                        <li key={h.article} className="flex flex-wrap items-baseline gap-2 py-2 text-sm">
+                          <span className="w-16 font-semibold text-ink">Art. {h.article}</span>
+                          <span className="min-w-0 flex-1 text-ink">{h.title}<span className="block text-xs text-muted">because the text mentions: {h.because.join(", ")}</span></span>
+                          {h.already_cited ? <Badge tone="good">already cited</Badge> : <Badge>not cited yet</Badge>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-sm text-muted">No Article suggested by these words.</p>}
+              </Card>}
+
+              <Card title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-muted" />{agreement ? "Ready to sign?" : "Filing-ready?"}</span>}
+                actions={<Button onClick={checkReady} loading={checking}>Check</Button>}>
+                <div className="space-y-2 text-sm">
+                  <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={citesChecked} onChange={(e) => { setCitesChecked(e.target.checked); setReady(null); }} />I have checked every authority not found in the library against its report</label>
+                  <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => { setReviewed(e.target.checked); setReady(null); }} />{agreement ? "I have read the whole agreement and approve it as the advocate or counsel responsible" : "I have read the whole draft and approve it as the advocate responsible"}</label>
+                </div>
+                {ready && (
+                  <ul className="mt-4 space-y-1.5">
+                    {ready.checks.map((c) => (
+                      <li key={c.key} className="flex items-start gap-2 text-sm">
+                        {c.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good-ink" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-bad-ink" />}
+                        <span className={c.ok ? "text-ink-2" : "text-ink"}>{c.label}{c.detail && <span className="block text-xs text-muted">{c.detail}</span>}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {ready && <div className="mt-4"><Alert tone={ready.ready ? "good" : "warn"}>{ready.ready ? (agreement ? "All checks pass. The Word export carries no draft marking; settle the commercial terms and the stamp duty before signing." : "Filing-ready. The Word export carries no draft marking; still run Registry Compliance on the final paper-book PDF.") : "Not filing-ready. A Word export is headed “DRAFT – NOT FILING-READY” on every page until all checks pass."}</Alert></div>}
+                <div className="mt-4"><Button variant="secondary" onClick={exportWord}><FileDown className="h-4 w-4" />Download Word</Button></div>
+              </Card>
+            </>
+          ) : (
+            <Card><Empty icon={agreementsOnly ? FileSignature : PenLine} title="No draft yet">{agreementsOnly ? "Pick the agreement and fill the basic details. Load the free standard format to complete yourself, or generate an AI first draft of the clauses." : "Pick the court and document type. Load the free standard format to fill in yourself, or give the facts and generate an AI first draft."}</Empty></Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

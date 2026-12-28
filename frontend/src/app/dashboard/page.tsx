@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Circle, FileText, Hourglass, Coins, ListTodo, PenLine, ShieldCheck, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Circle, FileCheck2, FileSignature, FileText, Hourglass, Coins, ListTodo, PenLine, ShieldCheck, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CauseListImport, ListingRow } from "@/components/Hearings";
@@ -257,6 +257,8 @@ export default function DashboardPage() {
                 {[
                   { href: "/drafting", icon: PenLine, label: "Draft an SLP", sub: "From analysed record" },
                   { href: "/compliance", icon: ShieldCheck, label: "Check filing readiness", sub: "Format + limitation" },
+                  { href: "/agreements", icon: FileSignature, label: "Draft an agreement", sub: "Employment, NDA, supply, SaaS …" },
+                  { href: "/agreement-review", icon: FileCheck2, label: "Review an agreement", sub: "Indian-law checklist + AI review" },
                   { href: "/precedent", icon: AlertTriangle, label: "Is it still good law?", sub: "Precedent validator" },
                 ].map((a) => (
                   <Link key={a.href} href={a.href} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 hover:border-brand/40 hover:bg-surface-2/60">
