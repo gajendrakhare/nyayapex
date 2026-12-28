@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { DraftCitations } from "@/components/DraftCitations";
 import { ReportAI } from "@/components/ReportAI";
 import { StampDutyCard } from "@/components/StampDutyCard";
+import { AgreementCheckCard } from "@/components/AgreementCheckCard";
 import { IndustrySelect, PlacePicker } from "@/components/IndiaPickers";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
@@ -321,6 +322,11 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                   {!agreement && <Link href="/compliance" className="inline-flex items-center gap-2 text-sm font-medium text-brand dark:text-accent"><ShieldCheck className="h-4 w-4" />Run registry compliance before filing</Link>}
                 </div>
               </Card>
+
+              {agreement && tpl && (
+                <AgreementCheckCard template={tpl.id} draft={draft} details={details}
+                  onDraft={(t, note, log) => { if (note) loadText(t, [], note, true, log ?? null); else { setDraft(t); setReady(null); } }} />
+              )}
 
               <Card title={<span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-warn-ink" />Risk &amp; ambiguity flags ({flags.length})</span>} pad={false}>
                 {flags.length ? (

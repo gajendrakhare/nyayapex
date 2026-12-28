@@ -97,3 +97,65 @@ def mh_leave_licence(months: int, monthly_fee: float, refundable_deposit: float 
             "notes": ["Interest on the refundable deposit is worked out at 10 per cent a year for the term of the agreement.",
                       "Any rounding, minimum duty, registration fee and other charges are not included: check them with the "
                       "Department of Registration and Stamps, Maharashtra, before paying."]}
+
+
+# Maharashtra Stamp Act, Schedule I, Article 5(h), as on India Code (record updated 11.07.2026; (B) as amended by Mah. 9 of 2025).
+MH_5H = {
+    "A_iii": ("Article 5(h)(A)(iii)", "specific performance by any person or a group of persons where the value of contract "
+              "exceed rupees 1,00,000 — (a) if the amount agreed does not exceed rupees ten lakhs: 0.25 per cent. of the amount "
+              "agreed in the contract subject to minimum of rupees 100; (b) in any other case: 0.5 per cent. of the amount "
+              "agreed in the contract.", 0.0025, 0.005),
+    "A_iv": ("Article 5(h)(A)(iv)", "creation of any obligation, right or interest and having monetary value, but not covered "
+             "under any other article — (a) if the amount agreed does not exceed rupees ten lakhs: 0.1 per cent. of the amount "
+             "agreed in the contract subject to minimum of rupees 100; (b) in any other case: 0.2 per cent. of the amount "
+             "agreed in the contract.", 0.001, 0.002),
+    "A_v": ("Article 5(h)(A)(v)", "assignment of copyright under the Copyright Act, 1957 — (a) if the amount agreed does not "
+            "exceed rupees ten lakhs: 0.25 per cent. of the amount agreed in the contract subject to minimum of rupees 100; "
+            "(b) in any other case: 0.5 per cent. of the amount agreed in the contract.", 0.0025, 0.005),
+}
+MH_5HB = ("Article 5(h)(B)", "If not otherwise provided for: Five hundred rupees.")
+MH_5_SOURCE = "The Maharashtra Stamp Act, Schedule I, Article 5(h) (India Code record updated 11.07.2026)"
+
+
+def mh_article5(sub: str, amount: float) -> dict:
+    if sub not in MH_5H:
+        raise ValueError("Unknown sub-clause")
+    if amount <= 0:
+        raise ValueError("Enter the amount agreed in the contract.")
+    if sub == "A_iii" and amount <= 100000:
+        raise ValueError("Sub-clause (A)(iii) applies only where the value of the contract exceeds Rs 1,00,000.")
+    art, text, low, high = MH_5H[sub]
+    small = amount <= 1000000
+    duty = max(100.0, amount * low) if small else amount * high
+    return {"article": art, "text": text, "amount": amount, "rate": f"{(low if small else high) * 100:g} per cent"
+            + (" (minimum Rs 100)" if small else ""), "duty": round(duty, 2), "source": MH_5_SOURCE,
+            "notes": ["Which sub-clause applies depends on what the instrument does: confirm it before paying [VERIFY].",
+                      "Rounding, registration fee and other charges are not included."]}
+
+
+def suggest(template: str, place: str | None) -> dict | None:
+    """Stamp duty for an agreement: the State's Act, and for Maharashtra the Article that is likely to apply."""
+    g = guide(place)
+    if not g:
+        return None
+    g["options"] = []
+    if g["state"] != "Maharashtra":
+        return g
+    if template == "agr_leave_licence":
+        g["options"].append({"key": "36A", "article": "Article 36A", "text": MH_36A, "calc": "leave_licence"})
+    elif template == "agr_ip_assignment":
+        g["options"].append({"key": "A_v", "article": MH_5H["A_v"][0], "text": MH_5H["A_v"][1], "calc": "amount"})
+    else:
+        if template not in ("agr_nda_mutual", "agr_nda_oneway"):
+            g["options"].append({"key": "A_iv", "article": MH_5H["A_iv"][0], "text": MH_5H["A_iv"][1], "calc": "amount",
+                                 "when": "where the agreement fixes an amount (fees, price, contract value)"})
+        g["options"].append({"key": "B", "article": MH_5HB[0], "text": MH_5HB[1], "duty": 500.0,
+                             "when": "where no amount is agreed and no other Article applies"})
+        if template in ("agr_services", "agr_consultancy", "agr_software", "agr_supply", "agr_distribution"):
+            g["options"].append({"key": "A_iii", "article": MH_5H["A_iii"][0], "text": MH_5H["A_iii"][1], "calc": "amount",
+                                 "when": "if it is a contract for specific performance worth more than Rs 1,00,000"})
+    g["note"] = ("Pay the duty before or at signing (e-SBTR or franking). An instrument not duly stamped cannot be admitted in "
+                 "evidence or acted upon until the duty and penalty are paid. The Article below is a suggestion from the text "
+                 "of Schedule I: confirm which one fits the instrument [VERIFY].")
+    g["calculator"] = "mh"
+    return g

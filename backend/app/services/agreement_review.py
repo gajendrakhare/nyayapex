@@ -71,7 +71,9 @@ CHECKS = [
     dict(id="timebar", title="Time limit for claims or bar on suits", law="Indian Contract Act, 1872, s. 28",
          bad=r"(no|any) (claim|suit|action|proceeding)s?[^.;]{0,140}(unless|if not|not)[^.;]{0,80}(within|before)[^.;]{0,30}(days?|months?|years?)"
              r"|(barred|waived|extinguished|forfeited|released)[^.;]{0,100}(within|after|expiry of)[^.;]{0,30}(days?|months?|years?)"
-             r"|shall not (be entitled to )?(file|institute|bring) (any )?(suit|claim|proceeding)",
+             r"|shall not (be entitled to )?(file|institute|bring) (any )?(suit|claim|proceeding)"
+             r"|(no|any) (claim|suit|action|proceeding)s?[^.;]{0,60}(may|shall|can|will) (be )?(made|brought|filed|raised|instituted|lodged|entertained)[^.;]{0,40}\bafter\b[^.;]{0,30}(days?|months?|years?)"
+             r"|(claims?|suits?|actions?)[^.;]{0,80}within[^.;]{0,30}(days?|months?|years?)[^.;]{0,60}failing which[^.;]{0,80}(barred|waived|lapse|extinguish|forfeit|no claim)",
          advice="A clause that bars a party from enforcing its rights by legal proceedings, limits the time to do so, or extinguishes "
                 "rights on the expiry of a period is void to that extent; an arbitration clause is saved."),
     dict(id="ld", title="Liquidated damages / penalty", law="Indian Contract Act, 1872, s. 74", when=r"liquidated damages|penalt(y|ies)|forfeit",

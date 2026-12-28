@@ -110,8 +110,11 @@ DISPUTES = S("Governing law and dispute resolution",
              "laws of India; amicable talks for 30 days; then arbitration under the Arbitration and Conciliation Act, 1996, sole "
              "arbitrator appointed jointly or under s. 11, seat and venue at the agreed city, English; courts at the seat for "
              "interim relief")
-GENERAL = S("General", "entire agreement, amendment only in writing signed by both, assignment only with consent, notices "
-                       "(addresses and e-mail), severability, waiver, survival, costs and stamp duty borne by whom, "
+NOTICES = S("Notices", "every notice under this Agreement in writing, delivered by hand, registered post or courier, or "
+                       "e-mail, to the address and e-mail ID of each Party given above (or as later notified in writing); "
+                       "when a notice is treated as received; copies of legal notices also to the named officer")
+GENERAL = S("General", "entire agreement, amendment only in writing signed by both, assignment only with consent, "
+                       "severability, waiver, survival, costs and stamp duty borne by whom, "
                        "counterparts and electronic signatures")
 
 
@@ -143,7 +146,11 @@ _make = _agreement
 
 
 _D = (DISPUTES[0], DISPUTES[1])
+_N = (NOTICES[0], NOTICES[1])
 _G = (GENERAL[0], GENERAL[1])
+FM = ("Force majeure", "events beyond a Party's reasonable control; prompt written notice; mitigation; obligations other "
+      "than payment suspended while the event lasts; either Party may terminate if it lasts beyond the agreed period "
+      "(Indian Contract Act, 1872, s. 56)")
 CONF = ("Confidentiality", "use only for this Agreement; disclose only to staff and advisers who need to know and are bound "
         "alike; exclusions (public, already known, independently developed, received lawfully); disclosure required by law "
         "with prompt notice; return or destruction at the end; survives for the agreed period")
@@ -169,8 +176,10 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Confidentiality", "during and after employment; no use for any other purpose; return of material"),
             ("Intellectual property", "work made in the course of employment belongs to the Employer as first owner "
              "(Copyright Act, 1957, s. 17(c)); the Employee assigns in writing all inventions, designs and other rights "
-             "(Copyright Act s. 19; Patents Act, 1970, s. 68) and will sign documents to record them; the Employee will not "
-             "assert the author's special rights (s. 57) to the extent the law permits"),
+             "(Copyright Act s. 19; Patents Act, 1970, s. 68), worldwide and for the full term of the rights, the salary being "
+             "the consideration, and the assignment shall not lapse if a right is not exercised within one year (s. 19(4)); "
+             "the Employee will sign documents to record them and will not assert the author's special rights (s. 57) to the "
+             "extent the law permits"),
             ("Personal data", "the Employer processes the Employee's personal data for employment purposes (Digital "
              "Personal Data Protection Act, 2023, s. 7(i)); the Employee protects personal data handled at work"),
             ("Conflict of interest and non-solicitation", "no competing activity during employment; after it ends only the "
@@ -181,7 +190,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Return of property and handover", "laptop, ID card, documents, data and passwords returned; handover of work"),
             ("Governing law and jurisdiction", "laws of India; courts at the place of work; the Employee's statutory "
              "remedies under the labour laws are not excluded"),
-            _G,
+            _N, _G,
             ("ANNEXURE A - COMPENSATION", "the CTC break-up line by line: basic, dearness allowance, HRA, other allowances, "
              "employer's provident fund, gratuity, variable pay with its basis"),
         ],
@@ -229,7 +238,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Indemnity and limitation of liability", "each Party for its own breach and breach of law; cap on liability"),
             ("Term and termination", "term; termination on notice; fees for Candidates who join after termination but were "
              "introduced before it"),
-            _D, _G,
+            FM, _D, _N, _G,
             ("SCHEDULE - ROLES, FEES AND GUARANTEE", "roles and locations; Fee percentages by level; payment days; guarantee "
              "period and refund scale"),
         ],
@@ -263,13 +272,13 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
              "obligation to enter into any transaction"),
             ("Return or destruction", "on request or at the end: return or destroy and certify; copies kept by law or in "
              "automatic back-ups stay confidential"),
-            ("Term and survival", "term of the Agreement; confidentiality survives for the agreed years after it ends, and "
+            ("Term, termination and survival", "term of the Agreement; either Party may terminate it by written notice; confidentiality survives for the agreed years after it ends, and "
              "for trade secrets and source code for as long as they remain confidential"),
             ("Remedies", "compensation for breach (Indian Contract Act, 1872, s. 73); damages may be inadequate and the "
              "Disclosing Party may seek an injunction; indemnity for breach by Representatives"),
             ("Non-solicitation", "optional: no solicitation of the other's employees met through the Purpose, during the term "
              "and a short period after, marked [VERIFY]"),
-            _D, _G,
+            _D, _N, _G,
         ],
         [_F("purpose", "Purpose", "e.g. evaluating a technology partnership"),
          _F("term", "Term and confidentiality period", "e.g. 2 years; confidentiality for 3 years after")],
@@ -292,9 +301,10 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
              "Personal Data Protection Act, 2023; security safeguards; notice of breach"),
             ("Ownership and no licence", "all Confidential Information and rights in it remain with the Disclosing Party; no licence"),
             ("Return or destruction", "on request or at the end: return or destroy and certify"),
-            ("Term and survival", "term; confidentiality survives for the agreed period; trade secrets while confidential"),
+            ("Term, termination and survival", "term; the Disclosing Party may terminate by written notice; confidentiality "
+             "survives for the agreed period after termination or expiry; trade secrets while confidential"),
             ("Remedies", "compensation (Indian Contract Act, 1872, s. 73); injunction; indemnity"),
-            _D, _G,
+            _D, _N, _G,
         ],
         [_F("purpose", "Purpose", "e.g. a vendor's evaluation of the Company's systems"),
          _F("term", "Term and confidentiality period", "")],
@@ -317,11 +327,14 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
              "s. 69) and the Registrar (Trade Marks Act, 1999, s. 45)"),
             ("Author's special rights", "the Assignor will not assert the right to claim authorship or object to "
              "modification (Copyright Act s. 57) to the extent the law permits"),
+            ("Non-payment and termination", "the assignment is irrevocable once the Consideration is paid; if the "
+             "Consideration is not paid by the due date, the Assignor may terminate this Deed by written notice and the "
+             "rights revert to the Assignor"),
             ("Further assurance", "the Assignor will sign forms and documents needed to record or defend the rights"),
             ("Warranties", "sole owner, original, no prior assignment or licence, no encumbrance, no infringement"),
             ("Indemnity", "for breach of the warranties"),
             ("Confidentiality", "of unpublished Works and know-how"),
-            _D, _G,
+            _D, _N, _G,
             ("SCHEDULE - ASSIGNED INTELLECTUAL PROPERTY", "each Work identified (title, description, version, date); patent, "
              "design and trade mark numbers"),
         ],
@@ -365,7 +378,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Consequences of termination", "outstanding payments, buy-back of stock at the agreed price, stop using the "
              "Trade Marks, transfer of customer information"),
             ("Force majeure", "events, notice, suspension, termination if it lasts beyond the agreed period"),
-            _D, _G,
+            _D, _N, _G,
             ("SCHEDULE - PRODUCTS, TERRITORY, PRICES AND TARGETS", "Products; Territory; Price List; Minimum Purchase by period"),
         ],
         [_F("products", "Products", ""), _F("territory", "Territory and exclusivity", "e.g. Rajasthan, exclusive"),
@@ -405,7 +418,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Force majeure", "events, notice, mitigation, suspension, termination after the agreed period"),
             ("Term and termination", "term; termination for breach, insolvency, prolonged force majeure; orders already placed"),
             ("Compliance", "laws on labour, environment, anti-bribery; the Buyer's supplier code"),
-            _D, _G,
+            _D, _N, _G,
             ("SCHEDULE - GOODS, SPECIFICATIONS, PRICES AND DELIVERY", "Goods; Specifications; Price; Delivery Point and lead time"),
         ],
         [_F("goods", "Goods and specifications", ""), _F("price", "Price and quantity", ""),
@@ -446,7 +459,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
              "handover of Deliverables, return of material"),
             ("Non-solicitation", "no solicitation of the Company's employees during the term and a short period after, "
              "marked [VERIFY]"),
-            _D, _G,
+            FM, _D, _N, _G,
             ("SCHEDULE 1 - SERVICES, DELIVERABLES AND FEES", "Services; Deliverables with dates; Fees and milestones"),
         ],
         [_F("services", "Services and deliverables", ""), _F("fees", "Fees and payment", "e.g. Rs 1,50,000 a month, 15 days from invoice"),
@@ -474,8 +487,10 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Fees, invoicing and taxes", "fees in the Statement of Work; invoices; payment days (not more than 45 days if "
              "the Service Provider is a micro or small enterprise: MSMED Act, 2006, s. 15); GST; tax deducted under the "
              "Income-tax Act, 2025"),
-            ("Intellectual property", "each Party keeps its background IP; Deliverables assigned to the Client in writing on "
-             "payment (Copyright Act, 1957, s. 19) or licensed as agreed"),
+            ("Intellectual property", "each Party keeps its background IP; on payment the Service Provider assigns to the "
+             "Client in writing all rights in the Deliverables (Copyright Act, 1957, s. 19), worldwide and for the full term "
+             "of the rights, the fees being the consideration, with no lapse for non-exercise within one year (s. 19(4)); "
+             "background IP built into the Deliverables licensed to the Client to use them"),
             CONF,
             ("Data protection and security", "the Service Provider processes Client Data only on the Client's instructions "
              "under this contract (Digital Personal Data Protection Act, 2023, s. 8(2)); reasonable security safeguards "
@@ -489,7 +504,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Exit and transition", "handover, data return, help to a new provider for the agreed period and fees"),
             ("Force majeure", "events, notice, business continuity, termination after the agreed period"),
             ("Non-solicitation", "no solicitation of the other's staff during the term and a short period after, marked [VERIFY]"),
-            _D, _G,
+            _D, _N, _G,
             ("SCHEDULE - SERVICES, SERVICE LEVELS AND FEES", "Services; Service Levels and credits; Fees and payment"),
         ],
         [_F("services", "Services", ""), _F("fees", "Fees and payment", ""), _F("term", "Term", ""),
@@ -534,7 +549,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
             ("Term, suspension and termination", "Subscription Term and renewal; suspension for non-payment after notice; "
              "termination for breach"),
             ("Exit", "data export in a usable format within the agreed days; deletion with certificate"),
-            _D, _G,
+            FM, _D, _N, _G,
             ("SCHEDULE - SERVICE DESCRIPTION, SERVICE LEVELS AND FEES", "modules; Authorised Users; uptime and support; Fees"),
         ],
         [_F("software", "Software / service", "e.g. cloud HR software, 200 users"),
@@ -574,7 +589,7 @@ FORMATS_AGREEMENTS: dict[str, dict] = {
              "staying on after the end"),
             ("Registration, stamp duty and police intimation", "who pays stamp duty and registration; registration where the "
              "State's law requires it; tenant / licensee verification with the police where required"),
-            _D, _G,
+            _D, _N, _G,
             ("SCHEDULE - THE PREMISES", "address, floor, carpet area, parking, fixtures and fittings"),
         ],
         [_F("premises", "Premises", "address and carpet area"), _F("period", "Licence period and lock-in", "e.g. 11 months, lock-in 6 months"),

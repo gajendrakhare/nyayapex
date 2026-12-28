@@ -1,0 +1,178 @@
+"""Legality check of an agreement drafted in Agreement Drafting: what is wrong or missing, a suggested clause to fix it,
+the blanks still open, and the stamp duty for the State where it is signed.
+
+The checks are agreement_review's checklist. The suggested clauses below follow the provisions they cite; they are
+starting points for the advocate to adapt, and every fact the parties must decide is left as [TO BE FILLED].
+"""
+
+import re
+
+from . import agreement_review, stamp_duty
+
+TEMPLATE_KIND = {"agr_employment": "employment", "agr_recruitment": "recruitment", "agr_nda_mutual": "nda",
+                 "agr_nda_oneway": "nda", "agr_ip_assignment": "ip", "agr_distribution": "distribution",
+                 "agr_supply": "supply", "agr_consultancy": "consultancy", "agr_services": "services",
+                 "agr_software": "software", "agr_leave_licence": "premises"}
+
+F = "[TO BE FILLED]"
+
+FIXES: dict[str, tuple[str, str]] = {
+    "law": ("Governing law", "This Agreement is governed by and shall be construed in accordance with the laws of India."),
+    "disputes": ("Dispute resolution",
+                 "The Parties shall first try to settle any dispute arising out of or in connection with this Agreement by "
+                 "discussion between their senior representatives within thirty days of a written notice of dispute. A dispute "
+                 "not so settled shall be referred to arbitration under the Arbitration and Conciliation Act, 1996 by a sole "
+                 "arbitrator appointed jointly by the Parties, failing which under section 11 of that Act. The seat and venue of "
+                 f"arbitration shall be {F} (city), the language English, and the award final and binding. The courts at the "
+                 "seat shall have exclusive jurisdiction, including for interim relief under section 9."),
+    "seat": ("Seat of arbitration", f"The seat and venue of arbitration shall be {F} (city), India."),
+    "unilateral": ("Appointment of the arbitrator",
+                   "The sole arbitrator shall be appointed jointly by the Parties. If they do not agree within thirty days of a "
+                   "written request, either Party may apply to the court under section 11 of the Arbitration and Conciliation "
+                   "Act, 1996. No Party alone shall appoint the arbitrator, or require the other to choose from a panel it has "
+                   "drawn up; the arbitrator shall be independent and impartial (sections 12(1) and 12(5) and the Seventh Schedule)."),
+    "restraint": ("Protection after the Agreement ends",
+                  "After this Agreement ends, each Party remains bound by its confidentiality obligations and shall not use the "
+                  "other Party's Confidential Information to solicit its employees or customers. Nothing in this Agreement "
+                  "restrains a Party from carrying on any lawful profession, trade or business after it ends (Indian Contract "
+                  "Act, 1872, section 27). Delete the post-termination restraint flagged above."),
+    "timebar": ("Time for claims",
+                "Nothing in this Agreement restricts either Party from enforcing its rights under or in respect of it by the "
+                "usual legal proceedings in the ordinary tribunals, or limits the time within which it may do so (Indian "
+                "Contract Act, 1872, section 28). Delete the time-bar or bar on suits flagged above."),
+    "termination": ("Termination",
+                    f"Either Party may terminate this Agreement (a) by {F} days' written notice to the other; or (b) at once by "
+                    "written notice if the other Party commits a material breach and does not cure it within "
+                    f"{F} days of a written notice asking it to do so, or becomes insolvent. Termination does not affect rights "
+                    "and obligations accrued before it; the clauses on confidentiality, indemnity, limitation of liability and "
+                    "dispute resolution survive it."),
+    "notices": ("Notices",
+                "Every notice under this Agreement shall be in writing and delivered by hand, registered post, courier or e-mail "
+                "to the address or e-mail ID of the Party given above, or to such other address as a Party notifies in writing. "
+                "A notice is treated as received on delivery by hand, three days after it is posted or sent by courier, or when "
+                "the e-mail is sent without a message that it was not delivered."),
+    "entire": ("Entire agreement and amendment",
+               "This Agreement is the entire agreement of the Parties on its subject and replaces all earlier discussions, "
+               "proposals and writings on it. It may be amended only in writing signed by both Parties."),
+    "conf": ("Confidentiality",
+             "Each Party shall keep the other's Confidential Information confidential, use it only for this Agreement and "
+             "disclose it only to its employees and advisers who need to know it and are bound by similar obligations, or where "
+             "the law or a court or regulator requires (after prompt notice to the other where lawful). This does not apply to "
+             "information that is public without breach, already known to the recipient, independently developed or lawfully "
+             f"received from a third party. These obligations survive for {F} years after this Agreement ends."),
+    "liability": ("Limitation of liability",
+                  "Neither Party is liable to the other for indirect or consequential loss or loss of profit. Each Party's total "
+                  f"liability under or in connection with this Agreement shall not exceed {F} (for example, the fees paid in the "
+                  "twelve months before the claim). These limits do not apply to fraud, breach of confidentiality or "
+                  "infringement of intellectual property."),
+    "fm": ("Force majeure",
+           "Neither Party is liable for delay or failure to perform caused by events beyond its reasonable control, such as "
+           "natural disaster, epidemic, war, riot or an act of government, if it gives written notice promptly and takes "
+           "reasonable steps to limit the effect. Obligations other than payment are suspended while the event lasts; if it "
+           f"lasts more than {F} days, either Party may terminate this Agreement by written notice (Indian Contract Act, 1872, "
+           "section 56)."),
+    "dpdp": ("Personal data",
+             "Each Party shall process personal data received under this Agreement only for its purpose, protect it with "
+             "reasonable security safeguards and comply with the Digital Personal Data Protection Act, 2023. A Party that "
+             "processes personal data on the other's behalf shall act only on its instructions, report any personal data breach "
+             "to it without delay, and delete or return the data when this Agreement ends (section 8)."),
+    "notice_period": ("Notice period",
+                      f"After confirmation, either Party may end the employment by {F} days' written notice, or by paying wages "
+                      f"in lieu of notice for the period not served. During probation the notice period is {F} days."),
+    "final_dues": ("Final dues",
+                   "Wages and other dues payable when the Employee leaves, by resignation, removal, dismissal or retrenchment, "
+                   "shall be paid within two working days of leaving (Code on Wages, 2019, section 17(2)), and gratuity as the "
+                   "Code on Social Security, 2020 provides."),
+    "posh": ("Prevention of sexual harassment",
+             "The Employer has constituted an Internal Committee under the Sexual Harassment of Women at Workplace (Prevention, "
+             "Prohibition and Redressal) Act, 2013, and the Employee shall comply with the Employer's policy under that Act."),
+    "emp_ip": ("Ownership of work",
+               "Works made by the Employee in the course of employment belong to the Employer as their first owner (Copyright "
+               "Act, 1957, section 17(c)). The Employee assigns to the Employer, worldwide and for the full term of the rights, "
+               "all rights in inventions, designs and other works made in the course of employment, the salary being the "
+               "consideration; the assignment shall not lapse if a right is not exercised within one year (section 19(4))."),
+    "ip_territory": ("Territory of the assignment",
+                     "The assignment extends to all countries of the world. (If the territory is not stated, it is presumed "
+                     "to extend only within India: Copyright Act, 1957, section 19(6).)"),
+    "ip_term": ("Duration of the assignment",
+                "The assignment is for the full term of the copyright and of each other right assigned. (If the period is not "
+                "stated, it is deemed to be five years: Copyright Act, 1957, section 19(5).)"),
+    "ip_lapse": ("No lapse for non-use",
+                 "The assignment shall not lapse even if the Assignee does not exercise the rights assigned within one year of "
+                 "the assignment (Copyright Act, 1957, section 19(4))."),
+    "rpm": ("Resale prices",
+            "The Distributor is free to fix its own resale prices. The Company may recommend a maximum resale price but shall "
+            "not require the Distributor to resell at or above a fixed or minimum price (Competition Act, 2002, section "
+            "3(4)(e)). Delete the price restriction flagged above."),
+    "agency": ("Relationship of the Parties",
+               "The Distributor buys the Products from the Company and resells them on its own account as an independent "
+               "principal. It is not the Company's agent and has no authority to bind the Company."),
+    "risk_title": ("Title and risk",
+                   f"Title in the Goods passes to the Buyer on {F} (delivery or payment), and risk on delivery at the Delivery "
+                   "Point (Sale of Goods Act, 1930, sections 19, 20 and 26)."),
+    "inspection": ("Inspection and acceptance",
+                   f"The Buyer may examine the Goods within {F} days of delivery (Sale of Goods Act, 1930, section 41) and "
+                   "reject, by written notice, Goods that do not conform; Goods not rejected within that time are accepted "
+                   "(section 42), without affecting the warranty."),
+    "warranty": ("Warranty",
+                 "The Supplier warrants that the Goods conform to the Specifications, are of merchantable quality, free from "
+                 f"defects in material and workmanship and fit for the purpose made known to it, for {F} months from delivery. "
+                 "Defective Goods shall be repaired or replaced, or their price refunded."),
+    "manpower": ("Contract labour",
+                 "Personnel deployed at the Client's premises remain the Service Provider's employees. The Service Provider "
+                 "shall hold any licence required under the Occupational Safety, Health and Working Conditions Code, 2020, pay "
+                 "their wages and statutory dues on time, keep the records, and indemnify the Client against any claim by or for "
+                 "them."),
+    "consent": ("Candidates' consent",
+                "The Agency shall send a Candidate's profile only after giving the notice and obtaining the consent required by "
+                "sections 5 and 6 of the Digital Personal Data Protection Act, 2023, and shall keep a record of that consent."),
+    "nda_excl": ("Exclusions",
+                 "Confidential Information does not include information that is or becomes public without breach of this "
+                 "Agreement, was already known to the Recipient, is independently developed by it, or is lawfully received from "
+                 "a third party without a duty of confidence."),
+    "nda_return": ("Return or destruction",
+                   "On request, or when this Agreement ends, the Recipient shall return or destroy all Confidential Information "
+                   "and its copies and confirm this in writing, except copies it must keep by law or held in automatic back-up, "
+                   "which remain confidential."),
+    "mh55": ("Registration",
+             "This Agreement shall be registered as required by section 55 of the Maharashtra Rent Control Act, 1999; the "
+             "Licensor is responsible for getting it registered."),
+}
+
+BLANK_RE = re.compile(r"\[(?:TO BE FILLED|भरें)[^\]]*\]")
+VERIFY_RE = re.compile(r"\[(?:VERIFY|जाँचें)[^\]]*\]")
+BASICS = [("p1", "first Party's name"), ("p2", "second Party's name"), ("place", "place of signing"), ("date", "date")]
+
+
+def check(template: str, text: str, details: dict[str, str], msme: str = "unknown") -> dict:
+    kind = TEMPLATE_KIND.get(template)
+    place = (details.get("place") or "").strip()
+    state = stamp_duty.state_of(place)
+    r = agreement_review.review(text, kind, state=state or "", msme=msme, industry=details.get("industry"))
+    for x in r["findings"]:
+        if x["status"] in ("risk", "missing") and x["id"] in FIXES:
+            x["fix_title"], x["fix"] = FIXES[x["id"]]
+    lines = text.splitlines()
+    blanks = [ln.strip()[:160] for ln in lines if BLANK_RE.search(ln)]
+    verify = [ln.strip()[:160] for ln in lines if VERIFY_RE.search(ln)]
+    basics = [label for key, label in BASICS if not (details.get(key) or "").strip()]
+    if not state and place:
+        basics.append("the State in the place of signing")
+    c = r["counts"]
+    if c.get("risk"):
+        verdict, line = "risk", "Not legally safe yet: fix the risks below before it is signed."
+    elif c.get("missing") or blanks or basics:
+        verdict, line = "incomplete", "Not ready to sign: add what is missing and fill every blank."
+    else:
+        verdict, line = "check", "No risk found by the checklist. Confirm the points marked Check, then have the advocate approve it."
+    return {**r, "verdict": verdict, "verdict_line": line, "blanks": len(BLANK_RE.findall(text)), "blank_lines": blanks[:12],
+            "verify": len(VERIFY_RE.findall(text)), "verify_lines": verify[:8], "basics_missing": basics,
+            "stamp": stamp_duty.suggest(template, place)}
+
+
+FIX_SYSTEM = (
+    "You revise an agreement governed by Indian law. Fix ONLY the issues listed, each in the right place: change or remove "
+    "the clause that causes a risk, and add each missing clause where it belongs, numbered in sequence. Keep every other word, "
+    "the parties, figures, dates, schedules and the execution block exactly as they are. Where a fact the parties must decide "
+    "is needed, write [TO BE FILLED]. Cite only the statute and section given with each issue; cite no case law. Output the "
+    "complete revised agreement as plain text: no markdown, no notes, no introduction or closing remarks.")

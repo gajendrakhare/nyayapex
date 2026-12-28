@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Chunk, Document, Statute, StatuteSection, UsageLog, User
-from ..services import agreement_review, ai_log, industry_packs, stamp_duty, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
+from ..services import agreement_check, agreement_review, ai_log, industry_packs, stamp_duty, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
 from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf, rules_list
 from ..services.lint import lint
@@ -185,9 +185,71 @@ class AgreementReviewIn(BaseModel):
 
 
 @router.get("/drafting/stamp")
-def stamp_guide(place: str = "", _: User = Depends(professional)):
-    """Which State's Stamp Act applies to an agreement signed at `place`; null if no State is named."""
-    return stamp_duty.guide(place)
+def stamp_guide(place: str = "", template: str = "", _: User = Depends(professional)):
+    """Which State's Stamp Act applies to an agreement signed at `place` (and, in Maharashtra, the likely Article); null if no State is named."""
+    return stamp_duty.suggest(template, place) if template else stamp_duty.guide(place)
+
+
+class MhAgreementIn(BaseModel):
+    sub: Literal["A_iii", "A_iv", "A_v"]
+    amount: float = Field(gt=0, le=1e13)
+
+
+@router.post("/drafting/stamp/mh-agreement")
+def mh_agreement(body: MhAgreementIn, _: User = Depends(professional)):
+    try:
+        return stamp_duty.mh_article5(body.sub, body.amount)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class AgreementCheckIn(BaseModel):
+    template: str = Field(max_length=60)
+    text: str = Field(max_length=400000)
+    details: dict[str, str] = {}
+    msme: Literal["yes", "no", "unknown"] = "unknown"
+
+
+@router.post("/drafting/agreement-check")
+def agreement_legality(body: AgreementCheckIn, _: User = Depends(professional)):
+    """Free legality check of a drafted agreement: risks, missing clauses with a suggested clause, blanks and stamp duty."""
+    if body.template not in agreement_check.TEMPLATE_KIND:
+        raise HTTPException(400, "Choose an agreement format.")
+    if len(body.text.strip()) < 200:
+        raise HTTPException(400, "Load the standard format or generate a draft first.")
+    return agreement_check.check(body.template, body.text, {k: v[:2000] for k, v in body.details.items()}, body.msme)
+
+
+class AgreementFixIn(AgreementCheckIn):
+    issues: list[str] = Field(default_factory=list, max_length=40)
+
+
+@router.post("/drafting/agreement-fix")
+def agreement_fix(body: AgreementFixIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+    """AI revision of the draft that fixes the risks and missing clauses the check found (or the ones chosen)."""
+    if body.template not in agreement_check.TEMPLATE_KIND:
+        raise HTTPException(400, "Choose an agreement format.")
+    if len(body.text) > 120000:
+        raise HTTPException(400, "The draft is too long to revise in one go; fix the clauses one by one.")
+    res = agreement_check.check(body.template, body.text, body.details, body.msme)
+    todo = [x for x in res["findings"] if x["status"] in ("risk", "missing") and (not body.issues or x["id"] in body.issues)]
+    if not todo:
+        raise HTTPException(400, "The check found nothing to fix.")
+    issues = "\n".join(
+        f"- {x['status'].upper()}: {x['title']}" + (f" ({x['law']})" if x["law"] else "") + f". {x['advice']}"
+        + (f" Flagged text: \"{x['excerpt']}\"" if x.get("excerpt") else "")
+        + (f" Suggested clause: {x['fix']}" if x.get("fix") else "") for x in todo)
+    revised = llm.ask(db, feature="agreement_fix", system=agreement_check.FIX_SYSTEM,
+                      user=f"ISSUES TO FIX:\n{issues}\n\nAGREEMENT:\n{body.text}",
+                      smart=True, effort="high", max_tokens=16000, workspace_id=user.workspace_id)
+    revised = district_formats._BOLD.sub(r"\2", district_formats._MD_HEAD.sub("", revised or "")).strip()
+    if len(revised) < 0.6 * len(body.text.strip()):
+        raise HTTPException(502, "The AI did not return the whole agreement. Try again, or insert the suggested clauses yourself.")
+    log_id = ai_log.record(db, feature="agreement_fix", output=revised, user=user,
+                           prompt=f"Agreement fix: {body.template}; {len(todo)} issues"[:4000], sources=[])
+    after = agreement_check.check(body.template, revised, body.details, body.msme)
+    return {"text": revised, "fixed": [x["title"] for x in todo], "check": after, "ai_log_id": log_id,
+            "disclaimer": "AI-revised draft. Non-binding; read every changed clause and verify it before the agreement is signed."}
 
 
 class MhLeaveLicenceIn(BaseModel):

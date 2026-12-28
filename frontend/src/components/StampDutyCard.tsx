@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Card, Input, Label } from "@/components/ui";
 import { api } from "@/lib/api";
 
-interface Guide { state: string; act: string; url: string; own_act: boolean; note: string; calculator?: string }
+interface StampOption { key: string; article: string; text: string; duty?: number; when?: string; calc?: "amount" | "leave_licence" }
+interface Guide { state: string; act: string; url: string; own_act: boolean; note: string; calculator?: string; options?: StampOption[] }
+interface ArtResult { article: string; rate: string; duty: number; amount: number; notes: string[]; source: string }
 interface MhResult { months: number; licence_fees: number; non_refundable: number; interest_on_deposit: number; total: number; duty: number; source: string; text: string; notes: string[] }
 
 const rs = (n: number) => `Rs ${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -19,10 +21,17 @@ export function StampDutyCard({ place, template }: { place: string; template: st
   useEffect(() => {
     const t = setTimeout(() => {
       if (!place.trim()) { setG(null); return; }
-      api<Guide | null>(`/api/drafting/stamp?place=${encodeURIComponent(place)}`).then(setG).catch(() => setG(null));
+      api<Guide | null>(`/api/drafting/stamp?place=${encodeURIComponent(place)}&template=${encodeURIComponent(template)}`).then(setG).catch(() => setG(null));
     }, 400);
     return () => clearTimeout(t);
-  }, [place]);
+  }, [place, template]);
+  const [amount, setAmount] = useState("");
+  const [art, setArt] = useState<Record<string, ArtResult | string>>({});
+  async function calcArt(sub: string) {
+    try { const r = await api<ArtResult>("/api/drafting/stamp/mh-agreement", { method: "POST", json: { sub, amount: Number(amount) } }); setArt((a) => ({ ...a, [sub]: r })); }
+    catch (e) { setArt((a) => ({ ...a, [sub]: (e as Error).message })); }
+  }
+  const artOpts = (g?.options ?? []).filter((o) => o.key !== "36A");
 
   async function calc() {
     setErr(null); setR(null);
@@ -33,13 +42,37 @@ export function StampDutyCard({ place, template }: { place: string; template: st
     } catch (e) { setErr((e as Error).message); }
   }
 
-  const mhLL = g?.calculator === "mh_leave_licence" && template === "agr_leave_licence";
+  const mhLL = template === "agr_leave_licence" && (g?.options ?? []).some((o) => o.key === "36A");
   return (
     <Card title={<span className="flex items-center gap-2"><Landmark className="h-4 w-4 text-muted" />Stamp duty</span>}>
       {!g ? <p className="text-xs text-muted">Write the place of signing (city and State) in the basic details to see which Stamp Act applies.</p> : (
         <div className="space-y-3 text-xs text-ink-2">
           <p><span className="font-medium text-ink">{g.state}:</span> {g.url ? <a href={g.url} target="_blank" rel="noopener noreferrer" className="text-brand underline-offset-2 hover:underline dark:text-accent">{g.act}</a> : g.act}</p>
           <p>{g.note}</p>
+          {artOpts.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-line p-3">
+              <div className="font-medium text-ink">Article likely to apply (Maharashtra Stamp Act, Schedule I)</div>
+              {artOpts.some((o) => o.calc === "amount") && (
+                <div><Label>Amount agreed in the contract (Rs)</Label><Input type="number" min={0} value={amount} onChange={(e) => { setAmount(e.target.value); setArt({}); }} placeholder="total fees, price or contract value" /></div>
+              )}
+              {artOpts.map((o) => {
+                const r = art[o.key];
+                return (
+                  <div key={o.key} className="space-y-1 border-t border-line pt-2 first:border-0 first:pt-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-ink">{o.article}{o.when ? <span className="font-normal text-muted"> {o.when}</span> : null}</span>
+                      {o.duty ? <span className="text-sm font-semibold text-ink">Rs {o.duty}</span>
+                        : <Button variant="ghost" onClick={() => calcArt(o.key)} disabled={!amount}><Calculator className="h-4 w-4" />Work out</Button>}
+                    </div>
+                    {typeof r === "string" && <p className="text-bad-ink">{r}</p>}
+                    {r && typeof r !== "string" && <p className="text-sm text-ink">{r.rate} of {rs(r.amount)} = <span className="font-semibold">{rs(r.duty)}</span></p>}
+                    <details><summary className="cursor-pointer text-muted">Text of the Article</summary><p className="mt-1 italic">{o.text}</p></details>
+                  </div>
+                );
+              })}
+              <p className="text-muted">Which Article fits depends on what the agreement does: confirm before paying. Rounding and registration charges are not included.</p>
+            </div>
+          )}
           {mhLL && (
             <div className="space-y-2 rounded-lg border border-line p-3">
               <div className="font-medium text-ink">Leave and licence duty, Maharashtra (Schedule I, Article 36A)</div>
