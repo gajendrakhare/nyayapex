@@ -9,18 +9,20 @@ import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, S
 import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
 import { levelOf, tribunalOf } from "@/lib/courts";
 
-type Forum = "DISTRICT" | "TRIBUNAL" | "HC" | "SC";
+type Forum = "DISTRICT" | "TRIBUNAL" | "HC" | "SC" | "AGREEMENT";
 type Lang = "en" | "hi";
 interface Template {
   id: string; court: Forum; tribunal?: string | null; group: string; group_hi: string; label: string; label_hi: string;
   languages: Lang[]; sections: string[]; sections_hi: string[]; notes: Record<Lang, string[]>;
   limitation?: string[]; fees?: string[];  // calculator entries for this format
+  fields?: { key: string; label: string; hint: string }[];  // an agreement's basic details
 }
 const FORUMS: { key: Forum; label: string }[] = [
   { key: "DISTRICT", label: "District" }, { key: "TRIBUNAL", label: "Tribunal" }, { key: "HC", label: "High Court" }, { key: "SC", label: "Supreme Court" },
+  { key: "AGREEMENT", label: "Agreements" },
 ];
 const forumOf = (level: string | null | undefined): Forum =>
-  level === "SC" ? "SC" : level === "HC" ? "HC" : level === "TRIBUNAL" ? "TRIBUNAL" : "DISTRICT";
+  level === "SC" ? "SC" : level === "HC" ? "HC" : level === "TRIBUNAL" ? "TRIBUNAL" : level === "AGREEMENT" ? "AGREEMENT" : "DISTRICT";
 const BLANK_NOTE = "Standard format - no AI used, no charge. Fill every [TO BE FILLED] / [भरें] placeholder; the advocate in charge must verify and approve before filing.";
 interface DraftRes { draft: string; flags: LintFlag[]; disclaimer: string; ai_log_id?: number | null }
 interface Readiness { ready: boolean; checks: { key: string; ok: boolean; label: string; detail: string }[]; flags: number; citations: { total: number; unknown: number } }
@@ -37,6 +39,7 @@ export default function DraftingPage() {
   const [blanking, setBlanking] = useState(false);
   const [form, setForm] = useState({ template: "", case_id: "", document_id: "", impugned_order: "", facts: "", statutes: "" });
   const [tribunal, setTribunal] = useState("");
+  const [details, setDetails] = useState<Record<string, string>>({});  // an agreement's parties, place, date and terms
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -79,6 +82,8 @@ export default function DraftingPage() {
   const groups = [...new Set(shown.map((t) => t.group))];
   const hindi = lang === "hi" && !!tpl?.languages.includes("hi");
   const tplLabel = tpl ? (hindi ? tpl.label_hi : tpl.label) : "Draft";
+  const agreement = forum === "AGREEMENT";
+  const shownDetails = () => Object.fromEntries(Object.entries(details).filter(([k, v]) => v.trim() && tpl?.fields?.some((x) => x.key === k)));
 
   function pickForum(f: Forum, trib?: string) {
     setForum(f);
@@ -114,6 +119,7 @@ export default function DraftingPage() {
     try {
       const q = new URLSearchParams({ lang: hindi ? "hi" : "en" });
       if (form.case_id) q.set("case_id", form.case_id);
+      if (agreement) q.set("details", JSON.stringify(shownDetails()));
       const r = await api<{ text: string; flags: LintFlag[] }>(`/api/drafting/format/${form.template}?${q}`);
       loadText(r.text, r.flags, BLANK_NOTE, false, null);
     } catch (e) { setError((e as Error).message); }
@@ -128,7 +134,7 @@ export default function DraftingPage() {
       const r = await api<DraftRes>("/api/drafting/generate", {
         method: "POST",
         json: { ...form, language: hindi ? "hi" : "en", document_id: form.document_id ? Number(form.document_id) : null,
-                case_id: form.case_id ? Number(form.case_id) : null },
+                case_id: form.case_id ? Number(form.case_id) : null, details: agreement ? shownDetails() : {} },
       });
       loadText(r.draft, r.flags, r.disclaimer, true, r.ai_log_id ?? null);
     } catch (e) { setError((e as Error).message); }
@@ -164,7 +170,7 @@ export default function DraftingPage() {
 
   return (
     <>
-      <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />
+      <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi, and agreements under Indian law. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />
 
       <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
         <div className="space-y-6">
@@ -181,8 +187,8 @@ export default function DraftingPage() {
                 </div>
               )}
               <div>
-                <Label>Court</Label>
-                <div className="grid grid-cols-4 gap-1 rounded-lg border border-line p-1">
+                <Label>Court / agreements</Label>
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-line p-1">
                   {FORUMS.map((f) => (
                     <button key={f.key} type="button" onClick={() => pickForum(f.key)}
                       className={`rounded-md px-2 py-1.5 text-xs font-medium ${forum === f.key ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2"}`}>{f.label}</button>
@@ -215,6 +221,22 @@ export default function DraftingPage() {
                   </p>
                 )}
               </div>
+              {agreement && tpl?.fields && (
+                <div className="space-y-2.5 rounded-lg border border-line p-3">
+                  <div className="text-xs font-medium text-ink">Basic details</div>
+                  <p className="-mt-1.5 text-xs text-muted">Fill what you know; the parties, place and date go into the agreement as written, and anything left blank stays as [TO BE FILLED].</p>
+                  {tpl.fields.map((x) => (
+                    <div key={x.key}>
+                      <Label>{x.label}</Label>
+                      {x.key.endsWith("_details") ? (
+                        <Textarea value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} className="min-h-16" />
+                      ) : (
+                        <Input value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               {tpl?.languages.includes("hi") && (
                 <div>
                   <Label>Language</Label>
@@ -240,7 +262,8 @@ export default function DraftingPage() {
                 <p className="mt-1 text-xs text-muted">Only the extracted chronology &amp; issues are sent — not the whole record.</p>
               </div>
               {(forum === "HC" || forum === "SC") && <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the … in …" /></div>}
-              <div><Label>Additional facts</Label><Textarea value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} className="min-h-28" /></div>
+              <div><Label>{agreement ? "Other agreed terms" : "Additional facts"}</Label><Textarea value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} className="min-h-28"
+                placeholder={agreement ? "e.g. exclusivity, liability cap, arbitration seat, special clauses the parties want" : undefined} /></div>
               <div><Label hint="if known">Statutes</Label><Input value={form.statutes} onChange={(e) => setForm({ ...form, statutes: e.target.value })} placeholder="e.g. Land Acquisition Act, 1894 – s. 4, 6" /></div>
               {error && <Alert tone="bad">{error}</Alert>}
               <Button className="w-full" onClick={generate} loading={loading}><PenLine className="h-4 w-4" />Generate AI first draft</Button>
@@ -253,9 +276,9 @@ export default function DraftingPage() {
             </Card>
           )}
           {tpl && tpl.notes[hindi ? "hi" : "en"].length > 0 && (
-            <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? "दाखिल करने से पहले जाँचें" : "Check before filing"}</span>}>
+            <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? "दाखिल करने से पहले जाँचें" : agreement ? "Check before signing" : "Check before filing"}</span>}>
               <ul className="list-disc space-y-1.5 pl-4 text-xs text-ink-2">{tpl.notes[hindi ? "hi" : "en"].map((n, i) => <li key={i}>{n}</li>)}</ul>
-              <p className="mt-3 text-[11px] text-muted">Practice checklist, not legal advice. Verify each point against the current statute and your court&apos;s rules.</p>
+              <p className="mt-3 text-[11px] text-muted">Practice checklist, not legal advice. Verify each point against the current statute {agreement ? "and the State's stamp and registration law" : <>and your court&apos;s rules</>}.</p>
             </Card>
           )}
         </div>
@@ -273,7 +296,7 @@ export default function DraftingPage() {
                   className="prose-draft mt-4 h-[36rem] w-full resize-y rounded-lg border border-line bg-surface p-5 text-ink focus:border-brand focus:outline-none" />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                   {aiUsed ? <ReportAI feature="drafting" excerpt={draft.slice(0, 4000)} logId={logId} /> : <span />}
-                  <Link href="/compliance" className="inline-flex items-center gap-2 text-sm font-medium text-brand dark:text-accent"><ShieldCheck className="h-4 w-4" />Run registry compliance before filing</Link>
+                  {!agreement && <Link href="/compliance" className="inline-flex items-center gap-2 text-sm font-medium text-brand dark:text-accent"><ShieldCheck className="h-4 w-4" />Run registry compliance before filing</Link>}
                 </div>
               </Card>
 
@@ -303,7 +326,7 @@ export default function DraftingPage() {
 
               <DraftCitations draft={draft} setDraft={setDraft} editor={editor} />
 
-              <Card title={<span className="flex items-center gap-2"><Landmark className="h-4 w-4 text-muted" />Constitutional Articles to consider</span>}
+              {!agreement && <Card title={<span className="flex items-center gap-2"><Landmark className="h-4 w-4 text-muted" />Constitutional Articles to consider</span>}
                 actions={<Button variant="secondary" onClick={suggestArticles}>{hints ? "Refresh" : "Suggest"}</Button>}>
                 {hints === null ? <p className="text-sm text-ink-2">Reads the facts and the draft for words that usually engage an Article (zero AI cost). Suggestions only — you judge relevance.</p>
                   : hints.length ? (
@@ -317,13 +340,13 @@ export default function DraftingPage() {
                       ))}
                     </ul>
                   ) : <p className="text-sm text-muted">No Article suggested by these words.</p>}
-              </Card>
+              </Card>}
 
-              <Card title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-muted" />Filing-ready?</span>}
+              <Card title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-muted" />{agreement ? "Ready to sign?" : "Filing-ready?"}</span>}
                 actions={<Button onClick={checkReady} loading={checking}>Check</Button>}>
                 <div className="space-y-2 text-sm">
                   <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={citesChecked} onChange={(e) => { setCitesChecked(e.target.checked); setReady(null); }} />I have checked every authority not found in the library against its report</label>
-                  <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => { setReviewed(e.target.checked); setReady(null); }} />I have read the whole draft and approve it as the advocate responsible</label>
+                  <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => { setReviewed(e.target.checked); setReady(null); }} />{agreement ? "I have read the whole agreement and approve it as the advocate or counsel responsible" : "I have read the whole draft and approve it as the advocate responsible"}</label>
                 </div>
                 {ready && (
                   <ul className="mt-4 space-y-1.5">
@@ -335,12 +358,12 @@ export default function DraftingPage() {
                     ))}
                   </ul>
                 )}
-                {ready && <div className="mt-4"><Alert tone={ready.ready ? "good" : "warn"}>{ready.ready ? "Filing-ready. The Word export carries no draft marking; still run Registry Compliance on the final paper-book PDF." : "Not filing-ready. A Word export is headed “DRAFT – NOT FILING-READY” on every page until all checks pass."}</Alert></div>}
+                {ready && <div className="mt-4"><Alert tone={ready.ready ? "good" : "warn"}>{ready.ready ? (agreement ? "All checks pass. The Word export carries no draft marking; settle the commercial terms and the stamp duty before signing." : "Filing-ready. The Word export carries no draft marking; still run Registry Compliance on the final paper-book PDF.") : "Not filing-ready. A Word export is headed “DRAFT – NOT FILING-READY” on every page until all checks pass."}</Alert></div>}
                 <div className="mt-4"><Button variant="secondary" onClick={exportWord}><FileDown className="h-4 w-4" />Download Word</Button></div>
               </Card>
             </>
           ) : (
-            <Card><Empty icon={PenLine} title="No draft yet">Pick the court and document type. Load the free standard format to fill in yourself, or give the facts and generate an AI first draft.</Empty></Card>
+            <Card><Empty icon={PenLine} title="No draft yet">Pick the court and document type, or Agreements. Load the free standard format to fill in yourself, or give the facts and generate an AI first draft.</Empty></Card>
           )}
         </div>
       </div>

@@ -1195,13 +1195,18 @@ from .formats_more import CASE_TYPES_MORE, FORMATS_MORE  # noqa: E402  (summary 
 
 assert not set(FORMATS_MORE) & set(FORMATS), set(FORMATS_MORE) & set(FORMATS)
 FORMATS.update(FORMATS_MORE)
+
+from .formats_agreements import AGREEMENT_GROUP_HI, FORMATS_AGREEMENTS  # noqa: E402  (employment, NDA, supply, SaaS ...)
+
+assert not set(FORMATS_AGREEMENTS) & set(FORMATS), set(FORMATS_AGREEMENTS) & set(FORMATS)
+FORMATS.update(FORMATS_AGREEMENTS)
 for _hk, _names in CASE_TYPES_MORE.items():
     CASE_TYPES.setdefault(_hk, {}).update(_names)
 
 LANGS = ("en", "hi")
 GROUP_HI = {"Criminal": "आपराधिक", "Civil": "दीवानी", "Family": "पारिवारिक", "Notices": "नोटिस", "High Court": "उच्च न्यायालय",
             "Writs & Contempt": "रिट एवं अवमानना", "Criminal (High Court)": "आपराधिक (उच्च न्यायालय)",
-            "Civil (High Court)": "दीवानी (उच्च न्यायालय)", **EXTRA_GROUP_HI}
+            "Civil (High Court)": "दीवानी (उच्च न्यायालय)", **EXTRA_GROUP_HI, **AGREEMENT_GROUP_HI}
 
 # ---------------------------------------------------------------- the fixed parts of a court draft
 # Everything that is the same in every draft of a kind comes from here, never from the AI: the court line and cause title,
@@ -1329,9 +1334,26 @@ def _plain(f: dict) -> bool:
     return f["group"] == "Notices" or bool(f.get("plain"))
 
 
-def assemble(fid: str, lang: str, body: str, court_name: str | None = None, court_place: str | None = None) -> str:
-    """The whole document in court form: fixed head, opening, the body, the prayer formula, signature and verification."""
+_TOKEN = re.compile(r"\{(\w+)\}")
+
+
+def fill(f: dict, lines: list[str], details: dict | None) -> list[str]:
+    """An agreement's title and execution block: each {token} becomes the detail given, or a placeholder naming it."""
+    if not f.get("fields"):
+        return lines
+    labels = {x["key"]: x["label"] for x in f["fields"]}
+    d = {k: " ".join(str(v).split()) for k, v in (details or {}).items() if k in labels and str(v).strip()}
+    return [_TOKEN.sub(lambda m: d.get(m.group(1)) or f"[TO BE FILLED: {labels.get(m.group(1), m.group(1))}]", l) for l in lines]
+
+
+def assemble(fid: str, lang: str, body: str, court_name: str | None = None, court_place: str | None = None,
+             details: dict | None = None) -> str:
+    """The whole document in court form: fixed head, opening, the body, the prayer formula, signature and verification.
+    An agreement instead gets its title, the parties from the details given, the clauses and the execution block."""
     f = FORMATS[fid]
+    if f.get("agreement"):
+        out = fill(f, [f["court_line"][lang], ""] + f["title"][lang], details) + ["", body.strip(), ""]
+        return "\n".join(out + fill(f, f["closing"][lang], details)).rstrip() + "\n"
     party = _party(f, lang)
     out = _head(f, lang, court_name, court_place) + [""]
     opening = f.get("opening", OPENING)
@@ -1366,14 +1388,15 @@ def skeleton(fid: str, lang: str) -> str:
     return "\n".join(f"{s[0] if lang == 'en' else s[2]}  ->  {s[1] if lang == 'en' else s[3]}" for s in f["sections"])
 
 
-def blank(fid: str, lang: str = "en", court_name: str | None = None, court_place: str | None = None) -> str:
+def blank(fid: str, lang: str = "en", court_name: str | None = None, court_place: str | None = None,
+          details: dict | None = None) -> str:
     """A fill-in format: no AI. Court name / place from the matter replace the placeholder court line when given."""
     f, ph = FORMATS[fid], ("[TO BE FILLED: " if lang == "en" else "[भरें: ")
     body = []
     for s in f["sections"]:
         heading, hint = (s[0], s[1]) if lang == "en" else (s[2], s[3])
         body += [heading, f"{ph}{hint}]" if hint else f"{ph}{heading.split(' ', 1)[-1]}]", ""]
-    return assemble(fid, lang, "\n".join(body), court_name, court_place)
+    return assemble(fid, lang, "\n".join(body), court_name, court_place, details)
 
 
 _FENCE = re.compile(r"^\s*```.*$", re.M)
@@ -1429,12 +1452,14 @@ def listing() -> list[dict]:
                 court = "TRIBUNAL"
             out.append({"id": k, "court": court, "tribunal": f.get("tribunal"), "group": g, "group_hi": GROUP_HI[g], "label": f["label"]["en"],
                         "label_hi": f["label"]["hi"], "languages": list(f.get("langs", LANGS)), "sections": sections(k, "en"),
-                        "sections_hi": sections(k, "hi"), "notes": f["notes"]})
+                        "sections_hi": sections(k, "hi"), "notes": f["notes"], "fields": f.get("fields", [])})
     return out
 
 
 def system(fid: str, lang: str) -> str:
     f = FORMATS[fid]
+    if f.get("agreement"):
+        return f["ai_note"] + " Placeholders are written [TO BE FILLED: what is needed]."
     forum = ("the Supreme Court of India" if _courts(f) == ["SC"] else
              "the tribunal, commission or court named in the cause title in India" if f.get("forum") == "tribunal" else
              "a High Court in India" if _courts(f) == ["HC"] else
@@ -1460,6 +1485,6 @@ def system(fid: str, lang: str) -> str:
     return text
 
 
-def header(fid: str, lang: str) -> str:
+def header(fid: str, lang: str, details: dict | None = None) -> str:
     f = FORMATS[fid]
-    return "\n".join([f["court_line"][lang]] + f["title"][lang])
+    return "\n".join(fill(f, [f["court_line"][lang]] + f["title"][lang], details))

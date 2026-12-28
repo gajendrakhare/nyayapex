@@ -59,16 +59,28 @@ def _own_case(db: Session, user: User, case_id: int | None) -> Case | None:
 
 
 @router.get("/drafting/format/{fid}")
-def blank_format(fid: str, lang: Literal["en", "hi"] = "en", case_id: int | None = None,
+def blank_format(fid: str, lang: Literal["en", "hi"] = "en", case_id: int | None = None, details: str = "",
                  user: User = Depends(professional), db: Session = Depends(get_db)):
-    """Standard fill-in format. No AI is used and nothing is charged."""
+    """Standard fill-in format. No AI is used and nothing is charged. `details` (JSON) fills an agreement's parties."""
     if fid not in district_formats.FORMATS:
         raise HTTPException(404, "No standard format for this type")
     c = _own_case(db, user, case_id)
     if lang not in district_formats.FORMATS[fid].get("langs", district_formats.LANGS):
         lang = "en"  # Supreme Court and tribunal formats are in English only
-    text = district_formats.blank(fid, lang, c.court_name if c else None, c.court_place if c else None)
+    text = district_formats.blank(fid, lang, c.court_name if c else None, c.court_place if c else None, _details(details))
     return {"text": text, "notes": district_formats.FORMATS[fid]["notes"][lang], "flags": lint(text), "ai_generated": False}
+
+
+def _details(raw: str | dict | None) -> dict[str, str]:
+    """An agreement's basic details: short text values only."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            raise HTTPException(400, "Details are not valid JSON")
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k)[:40]: str(v)[:1500] for k, v in list(raw.items())[:40] if isinstance(v, (str, int, float)) and str(v).strip()}
 
 
 class DraftIn(BaseModel):
@@ -79,6 +91,7 @@ class DraftIn(BaseModel):
     facts: str = ""
     statutes: str = ""
     impugned_order: str = ""
+    details: dict[str, str] = {}  # an agreement's basic details (parties, place, date, commercial terms)
 
 
 @router.post("/drafting/generate")
@@ -90,14 +103,16 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
     case = _own_case(db, user, body.case_id)
     if fmt and body.language not in fmt.get("langs", district_formats.LANGS):
         body.language = "en"
+    agreement = bool(fmt and fmt.get("agreement"))
+    details = _details(body.details) if agreement else {}
     if fmt:
         lang = body.language
         # the AI gets the headings with their guidance kept apart, and writes only the body; the court line, title,
         # opening, prayer formula, signature and verification are added from the format (district_formats.assemble)
         tpl = {"label": fmt["label"][lang], "skeleton": district_formats.skeleton(body.template, lang)}
         system = district_formats.system(body.template, lang)
-        head = district_formats.header(body.template, lang)
-        if case and case.court_name:
+        head = district_formats.header(body.template, lang, details)
+        if case and case.court_name and not agreement:
             head += f"\n(Court from the matter: {case.court_name}{', ' + case.court_place if case.court_place else ''})"
         if case and case.cnr:
             head += f"\nCNR: {case.cnr}"
@@ -115,6 +130,9 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
         if d.brief:
             material.append("ISSUES: " + "; ".join(d.brief.get("core_issues", [])))
             material.append("QUESTIONS OF LAW (suggested): " + "; ".join(d.brief.get("questions_of_law", [])))
+    if details:
+        labels = {x["key"]: x["label"] for x in fmt["fields"]}
+        material.append("AGREED DETAILS:\n" + "\n".join(f"{labels.get(k, k)}: {v}" for k, v in details.items()))
     if body.impugned_order:
         material.append(f"IMPUGNED ORDER: {body.impugned_order}")
     if body.facts:
@@ -122,25 +140,30 @@ def generate(body: DraftIn, user: User = Depends(professional), db: Session = De
     if body.statutes:
         material.append(f"RELEVANT STATUTES: {body.statutes}")
     if not material:
-        raise HTTPException(400, "Provide facts or select an analysed document.")
+        raise HTTPException(400, "Fill in the basic details or the other terms." if agreement else "Provide facts or select an analysed document.")
 
     skeleton = tpl.get("skeleton") or "\n".join(tpl["sections"])
     if case and case.title:
         material.insert(0, f"MATTER: {case.title}" + (f" ({case.case_number})" if case.case_number else ""))
-    head_label = "COURT LINE AND CAUSE TITLE (added from the format - for your reference only, do not write it)" if fmt \
-        else "COURT LINE AND CAUSE TITLE"
+    head_label = ("TITLE AND PARTIES (added from the format - for your reference only, do not write it)" if agreement else
+                  "COURT LINE AND CAUSE TITLE (added from the format - for your reference only, do not write it)" if fmt
+                  else "COURT LINE AND CAUSE TITLE")
     text = llm.ask(db, feature="drafting", system=system,
-                   user=f"Petition type: {tpl['label']}\n\n" + (f"{head_label}:\n{head}\n\n" if head else "")
+                   user=f"{'Agreement' if agreement else 'Petition'} type: {tpl['label']}\n\n" + (f"{head_label}:\n{head}\n\n" if head else "")
                         + f"SECTION SKELETON:\n{skeleton}\n\n" + "\n\n".join(material),
                    smart=True, effort="high", max_tokens=16000, workspace_id=user.workspace_id)
     if fmt:
         text = district_formats.assemble(body.template, body.language, district_formats.clean_body(body.template, body.language, text),
-                                         case.court_name if case else None, case.court_place if case else None)
+                                         case.court_name if case else None, case.court_place if case else None, details)
     if user.workspace.type == "student":
         text = "TRAINING DRAFT - FOR LEARNING ONLY - NOT FOR FILING\n\n" + text
     log_id = ai_log.record(db, feature="drafting", output=text, user=user, case_id=(d.case_id if d else None) or (case.id if case else None),
                            document_id=d.id if d else None, prompt=f"{tpl['label']}: {body.facts or ''}"[:4000],
                            sources=[d.filename] if d else [])
+    if agreement:
+        return {"draft": text, "ai_log_id": log_id, "flags": lint(text), "ai_generated": True,
+                "disclaimer": "AI-generated first draft. Non-binding; the advocate or counsel in charge must review every "
+                              "clause and figure, settle the commercial terms with the parties, and approve it before it is signed."}
     return {"draft": text, "ai_log_id": log_id, "flags": lint(text), "ai_generated": True,
             "disclaimer": "AI-generated first draft. Non-binding; " + ("the Advocate-on-Record" if not fmt or "SC" in district_formats._courts(fmt) else "the advocate in charge") + " must review, verify every fact and authority, and approve before filing."}
 
