@@ -171,7 +171,8 @@ def post_message(case_id: int, body: MessageIn, user: User = Depends(member), db
 def doc_brief(d: Document) -> dict:
     return {"id": d.id, "filename": d.filename, "pages": d.pages, "status": d.status,
             "shared_with_client": d.shared_with_client, "created_at": d.created_at,
-            "version": d.version or 1, "version_note": d.version_note or "", "superseded": bool(d.superseded)}
+            "version": d.version or 1, "version_note": d.version_note or "", "superseded": bool(d.superseded),
+            "stats": {k: (d.stats or {}).get(k) for k in ("ocr_page_numbers", "unread_pages", "ocr_langs", "ocr_available", "searchable_pdf")}}
 
 
 @router.get("/matters/{case_id}/documents")

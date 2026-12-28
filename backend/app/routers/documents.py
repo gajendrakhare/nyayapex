@@ -12,12 +12,13 @@ from sqlalchemy import or_, select
 from ..models import Activity, AIOutput, Case, Chunk, Document, Passage, User
 from ..services import access, storage
 from ..services import ai_log, llm, passages
-from ..services.pipeline import enqueue
+from ..services.extract import IMAGE_SUFFIXES, OCR_AVAILABLE
+from ..services.pipeline import SEARCHABLE_SUFFIX, enqueue
 from ..services.prompts import QA_SYSTEM
 from ..services.retrieval import search
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
-ALLOWED = {".pdf", ".docx", ".txt"}
+ALLOWED = {".pdf", ".docx", ".txt"} | IMAGE_SUFFIXES  # photos and scans are read by OCR
 MAX_MB = 200
 
 
@@ -44,6 +45,8 @@ async def upload(
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED:
         raise HTTPException(400, f"Only {', '.join(sorted(ALLOWED))} files are supported.")
+    if suffix in IMAGE_SUFFIXES and not OCR_AVAILABLE:
+        raise HTTPException(400, "Photos and scanned images cannot be read yet. Upload a PDF, Word or text file.")
     data = await file.read()
     if len(data) > MAX_MB * 1024 * 1024:
         raise HTTPException(413, f"File larger than {MAX_MB} MB.")
@@ -171,6 +174,17 @@ def access_history(doc_id: int, user: User = Depends(member), db: Session = Depe
              "who": (users[r.user_id].name or "User") if r.user_id in users else "System",
              "client": users[r.user_id].kind == "client" if r.user_id in users else False,
              "question": (r.detail or {}).get("question")} for r in rows]
+
+
+@router.get("/{doc_id}/searchable")
+def download_searchable(doc_id: int, user: User = Depends(member), db: Session = Depends(get_db)):
+    """The scanned document as a searchable PDF: the original pages with the OCR text laid invisibly over them."""
+    d = _own(db, doc_id, user)
+    if not (d.stats or {}).get("searchable_pdf") or not storage.exists(d.sha256, SEARCHABLE_SUFFIX):
+        raise HTTPException(404, "No searchable copy: this document had no scanned pages.")
+    access.log_document(db, d, user, "document_downloaded")
+    db.commit()
+    return storage.download(storage.read(d.sha256, SEARCHABLE_SUFFIX), f"{Path(d.filename).stem} (searchable).pdf")
 
 
 @router.get("/{doc_id}/file")

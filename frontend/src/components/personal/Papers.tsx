@@ -4,11 +4,12 @@ import clsx from "clsx";
 import { Download, FileText, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReportAI } from "@/components/ReportAI";
+import { ScanInfo, UPLOAD_ACCEPT } from "@/components/ScanInfo";
 import { Alert, Badge, Button, Spinner, fmtDate } from "@/components/ui";
-import { api, download, upload } from "@/lib/api";
+import { api, download, upload, type DocStats } from "@/lib/api";
 import { AiText, LangToggle, NotAdvice, type Lang } from "./kit";
 
-export interface Paper { id: number; filename: string; pages: number; status: "queued" | "processing" | "done" | "failed"; error: string | null; case_id: number | null; created_at: string }
+export interface Paper { id: number; filename: string; pages: number; status: "queued" | "processing" | "done" | "failed"; error: string | null; case_id: number | null; created_at: string; stats?: Partial<DocStats> | null }
 
 /** The account's papers (or one case's), with upload; polls while files are being read. */
 export function usePapers(caseId?: number | null) {
@@ -48,9 +49,9 @@ export function UploadPaper({ caseId, onDone }: { caseId?: number | null; onDone
         className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-line px-4 py-6 text-center transition hover:border-brand/50 disabled:opacity-60">
         {loading ? <Loader2 className="h-6 w-6 animate-spin text-muted" /> : <Upload className="h-6 w-6 text-muted" />}
         <span className="text-sm font-medium text-ink">{loading ? "Uploading…" : "Upload a paper"}</span>
-        <span className="text-xs text-muted">PDF, Word (.docx) or text file · FIR, notice, summons, order, agreement…</span>
+        <span className="text-xs text-muted">PDF, Word, text, or a photo or scan · FIR, notice, summons, order, agreement…</span>
       </button>
-      <input ref={input} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => e.target.files?.[0] && send(e.target.files[0])} />
+      <input ref={input} type="file" accept={UPLOAD_ACCEPT} className="hidden" onChange={(e) => e.target.files?.[0] && send(e.target.files[0])} />
       {error && <div className="mt-2"><Alert tone="bad">{error}</Alert></div>}
     </div>
   );
@@ -71,6 +72,7 @@ export function PaperRow({ p, active, onOpen, onDeleted }: { p: Paper; active?: 
         <div className="truncate text-sm font-medium text-ink">{p.filename}</div>
         <div className="text-xs text-muted">{fmtDate(p.created_at)}{p.pages ? ` · ${p.pages} page${p.pages > 1 ? "s" : ""}` : ""}</div>
       </button>
+      <ScanInfo doc={p} compact />
       {reading && <Badge><Loader2 className="h-3 w-3 animate-spin" />Reading</Badge>}
       {p.status === "failed" && <Badge tone="bad">Could not read</Badge>}
       {p.status === "done" && <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={onOpen}><Sparkles className="h-3.5 w-3.5" />Explain</Button>}

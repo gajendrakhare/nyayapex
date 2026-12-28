@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { FileText, Loader2, MessageSquareText, Trash2, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ScanInfo, UPLOAD_ACCEPT } from "@/components/ScanInfo";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Spinner, fmtDate } from "@/components/ui";
 import { ReportAI } from "@/components/ReportAI";
 import { api, upload, type Case, type Doc } from "@/lib/api";
@@ -113,9 +114,9 @@ function UploadCard({ cases, onUploaded }: { cases: Case[]; onUploaded: (d: Doc)
           drag ? "border-brand bg-brand/5" : "border-line hover:border-brand/50")}
       >
         <UploadCloud className="mx-auto h-7 w-7 text-muted" />
-        <p className="mt-2 text-sm font-medium text-ink">{file ? file.name : "Drop PDF / DOCX here"}</p>
+        <p className="mt-2 text-sm font-medium text-ink">{file ? file.name : "Drop a PDF, Word file, or a photo or scan here"}</p>
         <p className="text-xs text-muted">{file ? `${(file.size / 1048576).toFixed(1)} MB` : "or click to browse · up to 200 MB"}</p>
-        <input ref={input} type="file" accept=".pdf,.docx,.txt" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input ref={input} type="file" accept={UPLOAD_ACCEPT} hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </div>
 
       <div className="mt-4 space-y-3">
@@ -338,6 +339,7 @@ function SavingsView({ doc }: { doc: Doc }) {
   ];
   return (
     <div className="space-y-4">
+      <ScanInfo doc={doc} />
       {s.reused_from && <Alert tone="good">Same file was analysed before (record #{s.reused_from}) — results reused, 0 tokens spent.</Alert>}
       {s.tokens_raw_est > 0 && s.brief_input_tokens_est != null && (
         <Alert tone="info">

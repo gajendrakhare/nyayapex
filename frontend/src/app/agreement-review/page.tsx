@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { IndustrySelect, StateSelect } from "@/components/IndiaPickers";
 import { ReportAI } from "@/components/ReportAI";
+import { UPLOAD_ACCEPT } from "@/components/ScanInfo";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, upload, type Doc } from "@/lib/api";
 
@@ -54,7 +55,7 @@ export default function AgreementReviewPage() {
       for (let i = 0; i < 120; i++) {  // text extraction only (no AI): usually a few seconds, a scanned file longer
         const x = await api<Doc>(`/api/documents/${d.id}`);
         if (x.status === "done") { await loadDocs(); setDocId(String(d.id)); setSource("document"); setUploading(null); return; }
-        if (x.status === "failed") throw new Error(`Could not read ${f.name}. Try a text PDF or Word file, or paste the text.`);
+        if (x.status === "failed") throw new Error(`Could not read ${f.name}. Try a clearer scan, a text PDF or Word file, or paste the text.`);
         await new Promise((r) => setTimeout(r, 2000));
       }
       throw new Error("Reading the file is taking long. It will appear under 'Uploaded documents' when ready.");
@@ -103,9 +104,9 @@ export default function AgreementReviewPage() {
               {source === "upload" && (
                 <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-2 hover:bg-surface-2">
                   <FileUp className="h-6 w-6 text-muted" />
-                  {uploading ?? "Choose a PDF or Word file"}
+                  {uploading ?? "Choose a PDF, Word file, or a photo or scan"}
                   <span className="text-xs text-muted">The text is read without AI and kept in your Documents.</span>
-                  <input type="file" className="hidden" accept=".pdf,.doc,.docx,.txt" disabled={!!uploading}
+                  <input type="file" className="hidden" accept={UPLOAD_ACCEPT} disabled={!!uploading}
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ""; }} />
                 </label>
               )}

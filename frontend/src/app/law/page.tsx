@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AiText, LangToggle, type Lang } from "@/components/personal/kit";
 import { CODE_LABEL, Provision, provisionName, shortNumber, type Correspondence, type ProvisionData } from "@/components/Provision";
 import { ReportAI } from "@/components/ReportAI";
+import { UPLOAD_ACCEPT } from "@/components/ScanInfo";
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api, upload, type Doc } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -243,7 +244,7 @@ function AskAi() {
       for (let i = 0; i < 120; i++) {  // text extraction only (no AI): usually a few seconds, a scanned file longer
         const x = await api<Doc>(`/api/documents/${d.id}`);
         if (x.status === "done") { setDoc(x); setDocs(null); setPicking(false); setRes(null); setUploading(null); return; }
-        if (x.status === "failed") throw new Error(`Could not read ${f.name}. Try a text PDF or Word file.`);
+        if (x.status === "failed") throw new Error(`Could not read ${f.name}. Try a clearer scan, or a text PDF or Word file.`);
         await new Promise((r) => setTimeout(r, 2000));
       }
       throw new Error("Reading the file is taking long. Choose it from 'My documents' when it is ready.");
@@ -268,13 +269,13 @@ function AskAi() {
           ) : <span className="text-muted">{hi ? "अपना दस्तावेज़ जोड़ें (FIR, नोटिस, अनुबंध, आदेश…):" : "Add your document (FIR, notice, agreement, order…):"}</span>}
           <label className={clsx("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 font-medium text-ink-2 hover:border-brand/40 hover:text-ink", uploading && "pointer-events-none opacity-60")}>
             <FileUp className="h-3.5 w-3.5" />{uploading ?? (hi ? "फ़ाइल अपलोड करें" : "Upload a file")}
-            <input type="file" className="hidden" accept=".pdf,.docx,.txt" disabled={!!uploading}
+            <input type="file" className="hidden" accept={UPLOAD_ACCEPT} disabled={!!uploading}
               onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ""; }} />
           </label>
           <button type="button" onClick={openPicker} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 font-medium text-ink-2 hover:border-brand/40 hover:text-ink">
             <FileText className="h-3.5 w-3.5" />{hi ? "मेरे दस्तावेज़" : "My documents"}
           </button>
-          <span className="text-muted">PDF, Word, text</span>
+          <span className="text-muted">PDF, Word, photo or scan</span>
         </div>
         {picking && (
           <div className="max-w-md">

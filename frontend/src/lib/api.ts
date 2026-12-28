@@ -216,6 +216,11 @@ export interface Brief {
 export interface DocStats {
   pages: number;
   ocr_pages: number;
+  ocr_page_numbers?: number[];
+  unread_pages?: number[];
+  ocr_langs?: string;
+  ocr_available?: boolean;
+  searchable_pdf?: boolean;
   duplicate_pages_removed: number;
   noise_removed_pct: number;
   chunks: number;
@@ -400,6 +405,7 @@ export interface MatterRef {
 
 export interface MatterDoc {
   id: number;
+  stats?: Partial<DocStats> | null;
   filename: string;
   pages: number;
   status: string;

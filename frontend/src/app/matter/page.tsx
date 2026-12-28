@@ -12,6 +12,7 @@ import { Chat } from "@/components/Chat";
 import { Compilation } from "@/components/Compilation";
 import { Hearings } from "@/components/Hearings";
 import { Provision, type ProvisionData } from "@/components/Provision";
+import { ScanInfo, UPLOAD_ACCEPT } from "@/components/ScanInfo";
 import { Alert, Badge, Button, Card, Empty, Input, Label, Select, Spinner, StatusBadge, fmtDate } from "@/components/ui";
 import { api, download, inviteContact, upload, type Attachment, type Matter, type MatterDoc, type MatterRef, type MatterTask } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -255,8 +256,8 @@ function Documents({ id, docs, canManage, reload }: { id: number; docs: MatterDo
 
   return (
     <Card title={`Documents (${docs.length})`} pad={false}
-      actions={<Button variant="secondary" loading={busy} onClick={() => input.current?.click()}><Upload className="h-4 w-4" />Upload<input ref={input} type="file" hidden accept=".pdf,.docx,.txt" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} /></Button>}>
-      <input ref={revise} type="file" hidden accept=".pdf,.docx,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && replacing) onFile(f, replacing); }} />
+      actions={<Button variant="secondary" loading={busy} onClick={() => input.current?.click()}><Upload className="h-4 w-4" />Upload<input ref={input} type="file" hidden accept={UPLOAD_ACCEPT} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} /></Button>}>
+      <input ref={revise} type="file" hidden accept={UPLOAD_ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && replacing) onFile(f, replacing); }} />
       {error && <div className="p-4"><Alert tone="bad">{error}</Alert></div>}
       {docs.length ? (
         <ul className="divide-y divide-line">
@@ -287,6 +288,7 @@ function Documents({ id, docs, canManage, reload }: { id: number; docs: MatterDo
                 </Button>
               )}
               <Button variant="ghost" title="Upload a revised version (keeps the history)" loading={busy && replacing?.id === d.id} onClick={() => { setReplacing(d); revise.current?.click(); }}><FolderInput className="h-4 w-4" />New version</Button>
+              <ScanInfo doc={d} compact />
               <Link href={`/documents?id=${d.id}`} className="text-xs font-medium text-brand hover:underline dark:text-accent">Analysis</Link>
               <Button variant="ghost" title="Download" onClick={() => download(`/api/documents/${d.id}/file`, d.filename)}><Download className="h-4 w-4" /></Button>
             </li>

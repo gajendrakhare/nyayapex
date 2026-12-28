@@ -18,7 +18,7 @@ from .chunker import chunk_pages
 from .citations import extract_document_citations
 from .clean import clean_pages, estimate_tokens
 from .dates import extract_chronology
-from .extract import extract_pages
+from .extract import MIN_TEXT_CHARS, OCR_AVAILABLE, extract, ocr_langs
 from .prompts import BRIEF_SCHEMA, BRIEF_SYSTEM, FACTS_SCHEMA, FACTS_SYSTEM
 
 log = logging.getLogger(__name__)
@@ -93,6 +93,9 @@ def _run_ai(db, doc: Document, rows: list[Chunk], stats: dict, use_batch: bool) 
                   document_id=doc.id, prompt=f"Brief of {doc.filename}", sources=[f"{doc.filename} (chronology and issues)"])
 
 
+SEARCHABLE_SUFFIX = ".ocr.pdf"
+
+
 def enqueue(background, doc, use_ai: bool, use_batch: bool = False) -> None:
     """Hand a saved, queued document to the worker service, or analyse it in this process after the response."""
     if settings.job_worker:
@@ -109,8 +112,15 @@ def process_document(document_id: int, use_ai: bool = True, use_batch: bool = Fa
         db.commit()
 
         with storage.plain_path(doc.sha256, Path(doc.filename).suffix.lower()) as path:
-            pages = extract_pages(path)
+            pages, searchable = extract(path)
+        if searchable:  # the scan with its read text laid over it, kept (encrypted) beside the original
+            storage.write(searchable, doc.sha256, SEARCHABLE_SUFFIX)
         cleaned, stats = clean_pages(pages)
+        stats["ocr_page_numbers"] = [p.number for p in pages if p.ocr][:500]
+        stats["unread_pages"] = [p.number for p in pages if len(p.text.strip()) < MIN_TEXT_CHARS][:500]
+        stats["ocr_langs"] = ocr_langs() if stats["ocr_page_numbers"] else ""
+        stats["ocr_available"] = OCR_AVAILABLE
+        stats["searchable_pdf"] = bool(searchable)
         chunks = chunk_pages(cleaned)
 
         db.query(Chunk).filter(Chunk.document_id == doc.id).delete()
