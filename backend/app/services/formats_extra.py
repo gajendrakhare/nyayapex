@@ -458,7 +458,7 @@ NGT_FILING = [
     "attested by a legal practitioner or gazetted officer and marked Annexure A1, A2, A3 ...; vakalatnama if filed by an advocate. "
     "One cause of action per application; reliefs only if consequential to one another.",
     "Fee (r. 12, as notified in 2011): Rs 1,000 where no compensation is claimed; 1% of the compensation claimed, minimum Rs 1,000, "
-    "where it is; none for a person below the poverty line or an indigent person claiming compensation. Check later amendments.",
+    "where it is; none for a person below the poverty line or an indigent person claiming compensation (unchanged by the 2017 and 2023 amendments).",
     "Reply (r. 16): in triplicate with documents in paper-book form (marked R1, R2 ...) within one month of service, verified like "
     "a written statement (O. VI r. 15 CPC), with a copy served on the applicant.",
 ]
@@ -579,7 +579,20 @@ TRIBUNAL_FORMATS = {
          S("10. Particulars of the postal order / fee", "number, date, amount")],
         ["The application follows Form I of the CAT (Procedure) Rules, 1987, para by para; these headings follow it.",
          "Remedies under the service rules must be exhausted first (s. 20).",
-         "Application fee: check the current amount with the Registry."],
+         "Filing (CAT (Procedure) Rules, 1987, r. 4): in Form I, in person, by an agent or an advocate, or by registered post A/D "
+         "to the Registrar of the Bench; in triplicate in paper-book form with an unused file-size envelope bearing the full address "
+         "of the respondent; one extra paper-book copy and envelope for each further respondent (if more than five, the Registrar "
+         "may allow them at the notice stage). Several applicants with a common interest may file one application with leave (r. 4(5)).",
+         "Form (r. 8): grounds concisely under distinct heads, numbered consecutively; typed in double space on one side of thick "
+         "paper of good quality, miscellaneous applications included. Interim relief can be prayed in the main application.",
+         "Paper-book (r. 9): attested true copy of the impugned order, copies of the documents relied on, and an index; attested by "
+         "a legal practitioner or gazetted officer and marked Annexure A1, A2, A3 ...; vakalatnama if filed by an advocate. One "
+         "cause of action; reliefs only if consequential to one another (r. 10).",
+         "Fee (r. 7): Rs 50 by crossed demand draft or crossed Indian Postal Order in favour of the Registrar of the Bench; Rs 50 also "
+         "for a joint application or one by an association; the Tribunal may exempt an indigent applicant.",
+         "Defects (r. 5(3), proviso of 2014): time allowed by the Registrar to cure defects cannot exceed thirty days. Reply (r. 12): "
+         "in triplicate with documents in paper-book form (R1, R2 ...) within one month of service, verified like a written statement.",
+         "Read from the official CAT (Procedure) Rules, 1987 (GSR 17(E)) and the amendments of 1991, 1994, 1996 and 2014 on India Code; the 1988 and Sept. 1991 amendments (GSR 1000(E), GSR 557(E)) were not available to check."],
         prayer_formula=False),
     "rera_complaint": _T(
         "BEFORE THE [TO BE FILLED: Real Estate Regulatory Authority / Adjudicating Officer], [TO BE FILLED: State]",

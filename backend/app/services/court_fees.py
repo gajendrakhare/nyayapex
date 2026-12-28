@@ -142,17 +142,19 @@ FEES: dict[str, dict] = {
     # ---- Other tribunals (NGT r. 12 read from the 2011 notification; the rest not read from the official text: check)
     "ngt_no_comp": F(OTH, "NGT application or appeal, no compensation claimed",
                      "National Green Tribunal (Practice and Procedure) Rules, 2011, r. 12(2)", "fixed", 1000,
-                     note="Read from the official notification GSR 296(E), 4 April 2011 (NGT website); later amendments not checked."),
+                     note="Read from the official notification GSR 296(E), 4 April 2011; the amendments on India Code (GSR 1473(E) of 2017, GSR 215(E) of 2023) change only rule 3."),
     "ngt_comp": F(OTH, "NGT application or appeal claiming compensation",
                   "National Green Tribunal (Practice and Procedure) Rules, 2011, r. 12(1)", "ngt",
                   input_label="Compensation claimed (Rs)",
                   note="No fee for a person below the poverty line or an indigent person (CPC) claiming compensation; where "
-                       "several persons or an association file one application, 1% of the total compensation claimed. Read from the official notification GSR 296(E), 4 April 2011 (NGT website); later amendments not checked."),
+                       "several persons or an association file one application, 1% of the total compensation claimed. Read from the official notification GSR 296(E), 4 April 2011; the amendments on India Code (GSR 1473(E) of 2017, GSR 215(E) of 2023) change only rule 3."),
     "ngt_ma": F(OTH, "NGT miscellaneous application",
                 "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12(2A) (inserted 2016)", "fixed", 500,
-                verified=False),
+                verified=False, note="The 2016 amendment inserting r. 12(2A) is not on India Code and was not read: confirm with the Registry."),
     "cat_oa": F(OTH, "Original application to the Central Administrative Tribunal",
-                "Central Administrative Tribunal (Procedure) Rules, 1987, r. 7", "fixed", 50, verified=False),
+                "Central Administrative Tribunal (Procedure) Rules, 1987, r. 7", "fixed", 50,
+                note="By crossed demand draft or crossed Indian Postal Order in favour of the Registrar of the Bench; the same Rs 50 "
+                     "for a joint application or one by an association; the Tribunal may exempt an indigent applicant. Read from the official CAT (Procedure) Rules, 1987 (GSR 17(E)) and the amendments of 1991, 1994, 1996 and 2014 on India Code; the 1988 and Sept. 1991 amendments (GSR 1000(E), GSR 557(E)) were not available to check."),
     # ---- Tax tribunals (read from the Acts in the Bare Acts library)
     "itat_2025": F(TAX, "Income-tax appeal to the ITAT (Income-tax Act, 2025)", "Income-tax Act, 2025, s. 362(6)", "itat",
                    input_label="Total income as computed by the Assessing Officer (Rs)",
