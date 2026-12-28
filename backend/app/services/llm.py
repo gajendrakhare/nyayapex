@@ -12,6 +12,7 @@ Privacy: phone numbers, e-mails, Aadhaar and PAN are masked before a request lea
 answer locally (services/pii.py; SC AI Regs 2026 Reg 10 / 48).
 """
 
+import base64
 import hashlib
 import json
 import threading
@@ -98,7 +99,7 @@ def _log(db: Session, feature: str, model: str, usage: Any = None, cached_locall
 
 
 def build_params(*, model: str, system: str, user: str, max_tokens: int, effort: str, schema: dict | None,
-                 think: bool = True) -> dict:
+                 think: bool = True, images: list[bytes] | None = None) -> dict:
     params: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
@@ -106,7 +107,10 @@ def build_params(*, model: str, system: str, user: str, max_tokens: int, effort:
         "system": [
             {"type": "text", "text": ETHICS_PREAMBLE + "\n\n" + system, "cache_control": {"type": "ephemeral"}}
         ],
-        "messages": [{"role": "user", "content": user}],
+        "messages": [{"role": "user", "content": user if not images else [
+            *({"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                           "data": base64.b64encode(img).decode("ascii")}} for img in images),
+            {"type": "text", "text": user}]}],
         "output_config": {"effort": effort},
     }
     if not think:  # speed-critical calls: no thinking, so the whole budget goes to the answer
@@ -134,6 +138,7 @@ def ask(
     workspace_id: int | None = None,
     model: str | None = None,
     think: bool = True,
+    images: list[bytes] | None = None,
 ) -> Any:
     """Call Claude once. Returns parsed JSON when `schema` is given, else text.
 
@@ -144,7 +149,7 @@ def ask(
         user, mapping = pii.mask(user)
     _last.info = {"model": model, "cached": False, "pii_masked": len(mapping)}
     params = build_params(model=model, system=system, user=user, max_tokens=max_tokens, effort=effort, schema=schema,
-                          think=think)
+                          think=think, images=images)  # images: PNG pages for the model to read
 
     key = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()
     if use_cache and (hit := db.get(LlmCache, key)):

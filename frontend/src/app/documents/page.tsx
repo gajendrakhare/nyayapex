@@ -4,12 +4,13 @@ import clsx from "clsx";
 import { FileText, Loader2, MessageSquareText, Trash2, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScanInfo, UPLOAD_ACCEPT } from "@/components/ScanInfo";
+import { PageTools } from "@/components/PageTools";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Spinner, fmtDate } from "@/components/ui";
 import { ReportAI } from "@/components/ReportAI";
 import { api, upload, type Case, type Doc } from "@/lib/api";
 import { useQueryParam } from "@/lib/hooks";
 
-const TABS = ["Brief", "Chronology", "Citations", "Ask the record", "Token savings", "Access log"] as const;
+const TABS = ["Brief", "Chronology", "Citations", "Ask the record", "Typed copy & translation", "Token savings", "Access log"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function DocumentsPage() {
@@ -186,6 +187,7 @@ function DocDetail({ id, onDeleted }: { id: number; onDeleted: () => void }) {
             {tab === "Chronology" && <ChronologyView doc={doc} />}
             {tab === "Citations" && <CitationsView doc={doc} />}
             {tab === "Ask the record" && <AskView id={doc.id} />}
+            {tab === "Typed copy & translation" && <div className="space-y-3"><ScanInfo doc={doc} /><PageTools key={doc.id} doc={doc} /></div>}
             {tab === "Token savings" && <SavingsView doc={doc} />}
             {tab === "Access log" && <AccessView id={doc.id} />}
           </div>

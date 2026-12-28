@@ -13,6 +13,8 @@ from ..models import Activity, AIOutput, Case, Chunk, Document, Passage, User
 from ..services import access, storage
 from ..services import ai_log, llm, passages
 from ..services.extract import IMAGE_SUFFIXES, OCR_AVAILABLE
+from ..config import settings
+from ..services import scan_tools
 from ..services.pipeline import SEARCHABLE_SUFFIX, enqueue
 from ..services.prompts import QA_SYSTEM
 from ..services.retrieval import search
@@ -185,6 +187,101 @@ def download_searchable(doc_id: int, user: User = Depends(member), db: Session =
     access.log_document(db, d, user, "document_downloaded")
     db.commit()
     return storage.download(storage.read(d.sha256, SEARCHABLE_SUFFIX), f"{Path(d.filename).stem} (searchable).pdf")
+
+
+def _ready(d: Document) -> None:
+    if d.status != "done":
+        raise HTTPException(400, "The document is still being read. Try again when it shows as ready.")
+
+
+def _docx(data: bytes, name: str):
+    return storage.download(data, name)
+
+
+@router.get("/{doc_id}/typed-copy")
+def typed_copy(doc_id: int, label: str = "", pages: str = "", original: str = "photocopy", advocate: str = "",
+               page_marks: bool = True, user: User = Depends(member), db: Session = Depends(get_db)):
+    """A true typed copy of the document (or chosen pages) in court format, from the text already read. No AI."""
+    d = _own(db, doc_id, user)
+    _ready(d)
+    try:
+        data = scan_tools.typed_copy_docx(db, d, label=label[:60], pages=pages[:200], original=original,
+                                          advocate=(advocate or user.name or "")[:120], page_marks=page_marks)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    access.log_document(db, d, user, "document_downloaded")
+    db.commit()
+    return _docx(data, f"{Path(d.filename).stem} - typed copy.docx")
+
+
+class PagesIn(BaseModel):
+    pages: str = ""
+
+
+def _running(job: dict | None) -> bool:
+    import time
+    return bool(job) and job.get("status") == "running" and time.time() - (job.get("started") or job.get("since") or 0) < 3600
+
+
+@router.post("/{doc_id}/translate")
+def translate(doc_id: int, body: PagesIn, background: BackgroundTasks, user: User = Depends(member), db: Session = Depends(get_db)):
+    """English translation of the chosen pages (AI), prepared in the background; download it when it is done."""
+    d = _own(db, doc_id, user)
+    _ready(d)
+    if not settings.ai_enabled:
+        raise HTTPException(503, "AI is not switched on for this account.")
+    if _running((d.stats or {}).get("translation")):
+        raise HTTPException(409, "A translation of this document is already being prepared.")
+    texts = scan_tools.page_texts(db, d)
+    try:
+        pages = scan_tools.parse_pages(body.pages, len(texts))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not pages:
+        raise HTTPException(400, "No pages to translate.")
+    if len(pages) > scan_tools.MAX_TRANSLATE_PAGES:
+        raise HTTPException(400, f"Translate up to {scan_tools.MAX_TRANSLATE_PAGES} pages at a time; choose a page range.")
+    if not any(scan_tools.needs_translation(t) for n, t in texts if n in pages):
+        raise HTTPException(400, "These pages are already in English: nothing to translate.")
+    scan_tools.start_translation(db, d, pages)
+    background.add_task(scan_tools.translate_job, d.id, pages, user.id)
+    return doc_dict(d)
+
+
+@router.get("/{doc_id}/translation")
+def translation(doc_id: int, user: User = Depends(member), db: Session = Depends(get_db)):
+    d = _own(db, doc_id, user)
+    try:
+        data = scan_tools.translation_docx(db, d)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    access.log_document(db, d, user, "document_downloaded")
+    db.commit()
+    return _docx(data, f"{Path(d.filename).stem} - English translation.docx")
+
+
+@router.post("/{doc_id}/ai-read")
+def ai_read(doc_id: int, body: PagesIn, background: BackgroundTasks, user: User = Depends(member), db: Session = Depends(get_db)):
+    """Read poor scans or handwriting again with AI (the page images), then re-index the document."""
+    d = _own(db, doc_id, user)
+    _ready(d)
+    if not settings.ai_enabled:
+        raise HTTPException(503, "AI is not switched on for this account.")
+    if Path(d.filename).suffix.lower() not in {".pdf"} | IMAGE_SUFFIXES:
+        raise HTTPException(400, "Only scanned PDFs and photos can be read by AI.")
+    if _running((d.stats or {}).get("ai_read")):
+        raise HTTPException(409, "Pages of this document are already being read.")
+    try:
+        pages = scan_tools.parse_pages(body.pages or ",".join(map(str, (d.stats or {}).get("unread_pages") or [])), d.pages or 0)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not pages:
+        raise HTTPException(400, "Choose the pages to read (for example 3-5, 9).")
+    if len(pages) > scan_tools.MAX_AI_READ_PAGES:
+        raise HTTPException(400, f"Read up to {scan_tools.MAX_AI_READ_PAGES} pages at a time.")
+    scan_tools.start_ai_read(db, d, pages)
+    background.add_task(scan_tools.ai_read_job, d.id, pages, user.id)
+    return doc_dict(d)
 
 
 @router.get("/{doc_id}/file")

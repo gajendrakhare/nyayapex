@@ -70,7 +70,11 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
 /** Authenticated file download (plain <a href> can't send the bearer token). */
 export async function download(path: string, filename: string) {
   const res = await rawFetch(path);
-  if (!res.ok) throw new ApiError(res.status, "Download failed");
+  if (!res.ok) {
+    let msg = "Download failed";
+    try { msg = errorText(await res.json()) ?? msg; } catch {}
+    throw new ApiError(res.status, msg);
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(await res.blob());
   a.download = filename;
