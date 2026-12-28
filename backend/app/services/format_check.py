@@ -183,6 +183,17 @@ COURT_RULES.update({
                   "Courts in Tripura)",
         "url": "https://cdnbbsr.s3waas.gov.in/s3ec01c8862fc1a32725712838863fb1a2/uploads/2024/04/2024040492.pdf",
     },
+    "madhya_pradesh": {
+        "hc": "Madhya Pradesh", "states": (), "paper": A4, "paper_name": "A4 white paper, not less than 75 GSM",
+        "font_size": 14, "fonts": ("times", "tnr"), "font_name": "Times New Roman",
+        "margins": {"left": 1.75 * INCH, "right": 1.0 * INCH, "top": 1.5 * INCH, "bottom": 1.5 * INCH},
+        "rule": "In English or Hindi (preferably English); typed or printed on both sides of A4 white paper of 75 GSM or more; "
+                "margins at least 1.5 in top and bottom, 1.75 in left and 1.0 in right; 1.5 line spacing, Times New Roman 14 "
+                "(quotations and indents 12, single spacing). A High Court circular of 31.07.2026 is reported to set 4 cm / "
+                "2 cm margins; its text could not be read, so check it too.",
+        "source": "High Court of Madhya Pradesh Rules, 2008, Chapter 10 Rule 3(b)-(c) (as amended up to 26.07.2024)",
+        "url": "https://mphc.gov.in/PDF/web_pdf/RR/MP%20HIGH%20COURT%20RULES%20AMENDED%2014.03.2025_.pdf",
+    },
     # paper size only: font and margins are not in the rule, so they stay guidance ("checks")
     "karnataka_district": {
         "hc": None, "by": "Karnataka", "states": ("KA",), "paper": A4, "paper_name": "metric A-4 size (durable white or azure laid paper)",
