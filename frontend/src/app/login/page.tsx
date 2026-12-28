@@ -10,7 +10,7 @@ import { Alert, Button, Input, Label } from "@/components/ui";
 import { api, type Me } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
 import { useQueryParam } from "@/lib/hooks";
-import { rememberNext, takeNext } from "@/lib/next";
+import { clearRef, rememberNext, rememberRef, storedRef, takeNext } from "@/lib/next";
 
 type Session = { user: Me };
 type Done = (r: Session) => void;
@@ -37,8 +37,11 @@ export default function LoginPage() {
 
   const askedNext = useQueryParam("next");
   useEffect(() => { rememberNext(askedNext); }, [askedNext]);
+  const askedRef = useQueryParam("ref");
+  useEffect(() => { rememberRef(askedRef); }, [askedRef]);
 
   const done: Done = (r) => {
+    clearRef();
     signIn(r.user);
     const next = r.user.onboarded ? takeNext() : null;
     router.replace(next ?? homeFor(r.user));
@@ -204,7 +207,7 @@ function WhatsAppLogin({ onDone }: { onDone: Done }) {
 
   async function verify() {
     setLoading(true); setError(null);
-    try { onDone(await api<Session>("/api/auth/otp/verify", { method: "POST", json: { phone: digits, code } })); }
+    try { onDone(await api<Session>("/api/auth/otp/verify", { method: "POST", json: { phone: digits, code, ref: storedRef() } })); }
     catch (e) { setError((e as Error).message); setLoading(false); }
   }
 
@@ -338,7 +341,7 @@ function Register({ onDone, onLogin }: { onDone: Done; onLogin: () => void }) {
   }
 
   const create = (extra: { phone?: string; code?: string } = {}) => run(async () => {
-    onDone(await api<Session>("/api/auth/register", { method: "POST", json: { ...base, ...extra } }));
+    onDone(await api<Session>("/api/auth/register", { method: "POST", json: { ...base, ...extra, ref: storedRef() } }));
   });
 
   const sendCode = () => {

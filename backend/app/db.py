@@ -40,6 +40,8 @@ PG_DDL = [
     # Columns added after the first release (create_all does not add indexes to existing tables)
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_calendar_token ON users (calendar_token)",
     "CREATE INDEX IF NOT EXISTS ix_documents_version_of ON documents (version_of)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_referral_code ON users (referral_code)",
+    "CREATE INDEX IF NOT EXISTS ix_users_referred_by_id ON users (referred_by_id)",
 ]
 
 

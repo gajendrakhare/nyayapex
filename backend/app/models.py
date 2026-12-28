@@ -241,6 +241,10 @@ class User(Base):
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime)  # set by a platform admin: no login, no API access
     # Secret link for the hearings calendar feed (Google / Outlook subscribe); NULL = feed off
     calendar_token: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    # Referrals: this member's own sign-up link code (made the first time they open it), and the member whose
+    # link this account was created through (set once, at sign-up, never changed afterwards)
+    referral_code: Mapped[str | None] = mapped_column(String(16), unique=True, index=True)
+    referred_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     workspace: Mapped[Workspace | None] = relationship(back_populates="members")

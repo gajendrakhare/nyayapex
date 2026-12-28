@@ -125,17 +125,23 @@ def users(q: str = "", type: str = "", status: str = "", page: int = 1,
         qry = qry.filter(User.onboarded.is_(False))
     elif status == "active_7d":
         qry = qry.filter(User.last_login_at >= datetime.utcnow() - timedelta(days=7))
+    elif status == "referred":
+        qry = qry.filter(User.referred_by_id.isnot(None))
     total = qry.count()
     rows = qry.order_by(User.id.desc()).offset((page - 1) * 50).limit(50).all()
     ws_ids = {u.workspace_id for u in rows if u.workspace_id}
     cost = dict(db.query(UsageLog.workspace_id, func.sum(UsageLog.cost_usd)).filter(
         UsageLog.workspace_id.in_(ws_ids), UsageLog.created_at >= datetime.utcnow() - timedelta(days=30))
         .group_by(UsageLog.workspace_id).all()) if ws_ids else {}
+    ref_ids = {u.referred_by_id for u in rows if u.referred_by_id}
+    referrers = dict(db.query(User.id, User.name).filter(User.id.in_(ref_ids)).all()) if ref_ids else {}
     return {"total": total, "page": page, "pages": max(1, -(-total // 50)), "users": [{
         "id": u.id, "name": u.name, "email": u.email, "phone": u.phone, "role": u.role, "kind": u.kind,
         "workspace": {"id": u.workspace.id, "name": u.workspace.name, "type": u.workspace.type} if u.workspace else None,
         "verification": u.verification, "onboarded": u.onboarded, "created_at": u.created_at, "last_login_at": u.last_login_at,
         "suspended": bool(u.suspended_at), "is_admin": _is_platform_admin(u),
+        "referred_by": {"id": u.referred_by_id, "name": referrers.get(u.referred_by_id) or f"User #{u.referred_by_id}"}
+        if u.referred_by_id else None,
         "ws_cost_30d": round(float(cost.get(u.workspace_id) or 0), 2)} for u in rows]}
 
 
@@ -149,6 +155,10 @@ def user_detail(user_id: int, _: User = Depends(platform_admin), db: Session = D
            "verification": u.verification, "profile": u.profile or {}, "onboarded": u.onboarded, "created_at": u.created_at,
            "last_login_at": u.last_login_at, "suspended_at": u.suspended_at, "is_admin": _is_platform_admin(u),
            "has_password": bool(u.password_hash), "workspace": None}
+    ref = db.get(User, u.referred_by_id) if u.referred_by_id else None
+    out["referred_by"] = {"id": ref.id, "name": ref.name, "email": ref.email, "phone": ref.phone} if ref else None
+    out["referrals"] = [{"id": r.id, "name": r.name, "email": r.email, "phone": r.phone, "created_at": r.created_at}
+                        for r in db.query(User).filter(User.referred_by_id == u.id).order_by(User.id.desc()).all()]
     if ws:
         out["workspace"] = {
             "id": ws.id, "name": ws.name, "type": ws.type, "created_at": ws.created_at,

@@ -12,11 +12,14 @@ interface UserRow {
   id: number; name: string; email: string | null; phone: string | null; role: string | null; kind: string;
   workspace: { id: number; name: string; type: string } | null; verification: string; onboarded: boolean;
   created_at: string; last_login_at: string | null; suspended: boolean; is_admin: boolean; ws_cost_30d: number;
+  referred_by: { id: number; name: string } | null;
 }
 interface Page { total: number; page: number; pages: number; users: UserRow[] }
 interface Detail {
   id: number; name: string; email: string | null; phone: string | null; role: string | null; verification: string; profile: Record<string, unknown>;
   onboarded: boolean; created_at: string; last_login_at: string | null; suspended_at: string | null; is_admin: boolean; has_password: boolean;
+  referred_by: { id: number; name: string; email: string | null; phone: string | null } | null;
+  referrals: { id: number; name: string; email: string | null; phone: string | null; created_at: string }[];
   workspace: null | { id: number; name: string; type: string; created_at: string; members: { id: number; name: string; email: string | null; role: string | null }[];
     matters: number; documents: number; ai_usd_30d: number; ai_usd_all: number; ai_by_feature: { name: string; usd: number; calls: number }[] };
 }
@@ -57,7 +60,7 @@ export default function ControlUsers() {
           <option value="none">No account yet</option>
         </Select>
         <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="w-48">
-          <option value="">Any status</option><option value="pending">Verification pending</option><option value="active_7d">Active in 7 days</option>
+          <option value="">Any status</option><option value="pending">Verification pending</option><option value="active_7d">Active in 7 days</option><option value="referred">Joined via referral</option>
           <option value="not_onboarded">Not onboarded</option><option value="suspended">Suspended</option>
         </Select>
       </div>
@@ -79,7 +82,7 @@ export default function ControlUsers() {
                   </td>
                   <td>{u.workspace ? <><div className="text-ink">{u.workspace.name}</div><div className="text-xs text-muted">{u.workspace.type} · {u.role}</div></> : <Badge tone="warn">not onboarded</Badge>}</td>
                   <td><Badge tone={VER_TONE[u.verification] ?? "neutral"}>{u.verification.replace("_", " ")}</Badge></td>
-                  <td className="text-xs text-ink-2">{when(u.created_at)}</td>
+                  <td className="text-xs text-ink-2">{when(u.created_at)}{u.referred_by && <div className="text-muted">referred by {u.referred_by.name || `#${u.referred_by.id}`}</div>}</td>
                   <td className="text-xs text-ink-2">{when(u.last_login_at)}</td>
                   <td className="pr-4 text-right tabular-nums text-ink">{u.ws_cost_30d ? usd(u.ws_cost_30d) : "—"}</td>
                 </tr>
@@ -135,6 +138,17 @@ function UserDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
               {u.suspended_at ? <Badge tone="bad">suspended {when(u.suspended_at)}</Badge> : <Badge tone="good">active</Badge>}
               {!u.onboarded && <Badge tone="warn">not onboarded</Badge>}
             </div>
+            {(u.referred_by || u.referrals.length > 0) && (
+              <Panel title="Referrals">
+                <p className="text-sm text-ink-2">Referred by: {u.referred_by
+                  ? <b className="text-ink">{u.referred_by.name || "Unnamed"} <span className="font-normal text-muted">({u.referred_by.email ?? u.referred_by.phone ?? `#${u.referred_by.id}`})</span></b>
+                  : "no one (signed up directly)"}</p>
+                {u.referrals.length > 0 && (<>
+                  <div className="mt-3 text-xs font-medium text-muted">Brought in ({u.referrals.length})</div>
+                  <ul className="mt-1 space-y-1 text-sm">{u.referrals.map((r) => <li key={r.id} className="flex justify-between gap-2"><span className="text-ink">{r.name || r.email || r.phone || `#${r.id}`}</span><span className="text-xs text-muted">{when(r.created_at)}</span></li>)}</ul>
+                </>)}
+              </Panel>
+            )}
             {Object.keys(u.profile).length > 0 && (
               <Panel title="Profile">
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">

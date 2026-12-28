@@ -1,6 +1,7 @@
 """Login (WhatsApp OTP), onboarding for the four account types, team invites, verification queue."""
 
 import re
+import secrets
 from datetime import datetime
 from typing import Literal
 
@@ -115,6 +116,16 @@ class PhoneIn(BaseModel):
 class VerifyIn(BaseModel):
     phone: str
     code: str
+    ref: str | None = Field(None, max_length=32)  # referral code from a member's sign-up link
+
+
+def _referrer(db: Session, ref: str | None) -> int | None:
+    """The member whose referral link was used; an unknown or mistyped code is ignored, never an error."""
+    code = re.sub(r"[^A-Z0-9]", "", (ref or "").upper())[:16]
+    if not code:
+        return None
+    u = db.query(User).filter(User.referral_code == code).first()
+    return u.id if u and not u.suspended_at else None
 
 
 def _phone_can_log_in(db: Session, phone: str) -> bool:
@@ -149,7 +160,7 @@ def verify_otp(body: VerifyIn, request: Request, response: Response, db: Session
     otp.verify(phone, body.code.strip())
     user = db.query(User).filter(User.phone == phone).first()
     if not user:
-        user = User(phone=phone)
+        user = User(phone=phone, referred_by_id=_referrer(db, body.ref))
         db.add(user)
     if user.suspended_at:
         raise HTTPException(403, "This account is suspended. Contact Nyay Apex support.")
@@ -170,6 +181,7 @@ class RegisterIn(BaseModel):
     password: str
     phone: str | None = None  # optional: can be added later from the profile
     code: str | None = None  # WhatsApp OTP for `phone`
+    ref: str | None = Field(None, max_length=32)  # referral code from a member's sign-up link
 
 
 def _check_new_account(db: Session, body: RegisterIn) -> tuple[str, str | None]:
@@ -207,7 +219,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
             raise HTTPException(400, "Enter the code sent to your WhatsApp or email.")
         otp.verify(phone, body.code.strip())
     user = User(email=email, phone=phone, name=body.name.strip(), password_hash=passwords.hash_password(body.password),
-                last_login_at=datetime.utcnow())
+                last_login_at=datetime.utcnow(), referred_by_id=_referrer(db, body.ref))
     db.add(user)
     db.commit()
     start_session(response, user)
@@ -373,6 +385,47 @@ def to_cookie(response: Response, user: User = Depends(current_user)):
 def logout(response: Response):
     end_session(response)
     return {"ok": True}
+
+
+# ---------- Referrals ----------
+
+REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, so a code read aloud is not mistyped
+ACCOUNT_LABELS = {"advocate": "Advocate", "firm": "Law firm", "corporate": "Corporate legal team", "student": "Law student",
+                  "individual": "Individual"}
+
+
+def _referral_code(db: Session, user: User) -> str:
+    if not user.referral_code:
+        while True:
+            code = "".join(secrets.choice(REF_ALPHABET) for _ in range(8))
+            if not db.query(User.id).filter(User.referral_code == code).first():
+                break
+        user.referral_code = code
+        db.commit()
+    return user.referral_code
+
+
+@router.get("/auth/referral")
+def referral(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The member's own sign-up link, and the people who created an account through it.
+
+    Only each person's name, account type and the dates are shown - never their number or email.
+    """
+    if user.kind == "client":
+        raise HTTPException(403, "Referral links are for Nyay Apex members.")
+    code = _referral_code(db, user)
+    rows = db.query(User).filter(User.referred_by_id == user.id).order_by(User.id.desc()).all()
+    return {
+        "code": code,
+        "url": f"{settings.app_url.rstrip('/')}/login?view=register&ref={code}",
+        "count": len(rows),
+        "referred": [{
+            "name": u.name or "",
+            "account": ACCOUNT_LABELS.get(u.workspace.type, u.workspace.type) if u.workspace else ("Client" if u.kind == "client" else ""),
+            "joined": u.created_at,
+            "set_up": bool(u.onboarded),
+        } for u in rows],
+    }
 
 
 class PrefsIn(BaseModel):

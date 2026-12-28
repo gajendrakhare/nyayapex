@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Gavel, KeyRound, LogOut, Menu, Moon, Search, Sun } from "lucide-react";
+import { Gavel, Gift, KeyRound, LogOut, Menu, Moon, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -53,6 +53,11 @@ function UserMenu() {
             <Link href="/account" onClick={() => setOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-2 hover:bg-surface-2 hover:text-ink">
               <KeyRound className="h-4 w-4" /> Login &amp; security
             </Link>
+            {user.kind !== "client" && (
+              <Link href="/account#refer" onClick={() => setOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-2 hover:bg-surface-2 hover:text-ink">
+                <Gift className="h-4 w-4" /> Refer an advocate
+              </Link>
+            )}
             <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-2 hover:bg-surface-2 hover:text-ink">
               <LogOut className="h-4 w-4" /> Log out
             </button>
