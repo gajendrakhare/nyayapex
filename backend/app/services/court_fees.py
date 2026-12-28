@@ -139,13 +139,15 @@ FEES: dict[str, dict] = {
     "mh_arbitral_award": F(MH, "Petition to set aside an arbitral award (Arbitration Act, 1996) (Art. 3A: half the scale)",
                            "Maharashtra Court-fees Act, 1959, Schedule I, Art. 3A (inserted by Mah. 9 of 2010)", "mh_half",
                            input_label="Amount or value of the award sought to be set aside (Rs)"),
-    # ---- Other tribunals (not read from the official text: check)
+    # ---- Other tribunals (NGT r. 12 read from the 2011 notification; the rest not read from the official text: check)
     "ngt_no_comp": F(OTH, "NGT application or appeal, no compensation claimed",
-                     "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12", "fixed", 1000, verified=False),
+                     "National Green Tribunal (Practice and Procedure) Rules, 2011, r. 12(2)", "fixed", 1000,
+                     note="Read from the official notification GSR 296(E), 4 April 2011 (NGT website); later amendments not checked."),
     "ngt_comp": F(OTH, "NGT application or appeal claiming compensation",
-                  "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12", "ngt",
-                  input_label="Compensation claimed (Rs)", verified=False,
-                  note="No fee for a person below the poverty line claiming compensation."),
+                  "National Green Tribunal (Practice and Procedure) Rules, 2011, r. 12(1)", "ngt",
+                  input_label="Compensation claimed (Rs)",
+                  note="No fee for a person below the poverty line or an indigent person (CPC) claiming compensation; where "
+                       "several persons or an association file one application, 1% of the total compensation claimed. Read from the official notification GSR 296(E), 4 April 2011 (NGT website); later amendments not checked."),
     "ngt_ma": F(OTH, "NGT miscellaneous application",
                 "National Green Tribunal (Practices and Procedure) Rules, 2011, r. 12(2A) (inserted 2016)", "fixed", 500,
                 verified=False),

@@ -447,6 +447,23 @@ _T = lambda court_line, title, label, sections, notes, party="Applicant", affida
     "court": "DISTRICT", "group": "Tribunals", "langs": EN, "forum": "tribunal", "party": _E(party), "affidavit": affidavit,
     "label": _E(label), "court_line": _E(court_line), "title": _E(title), "sections": sections, "notes": _E(notes), **kw}
 
+NGT_FILING = [
+    "Filing (NGT (Practice and Procedure) Rules, 2011, GSR 296(E), r. 8): in Form I (Form II where relief and compensation are "
+    "claimed); in triplicate, in two compilations: No. 1 the application or appeal with the impugned order, No. 2 all other "
+    "documents and annexures in paper-book form; one extra paper-book copy and an unused file-size envelope with the full "
+    "address for each respondent (if there are more than five, the Registrar may allow the extra copies at the notice stage).",
+    "Form (r. 13(1)-(3)): grounds concisely under distinct heads, numbered consecutively; typed in double space on one side of "
+    "thick paper of good quality, miscellaneous applications included. Interim relief can be prayed in the main application.",
+    "Documents (r. 13(5)-(7), r. 14): attested true copy of the impugned order, copies of the documents relied on, and an index; "
+    "attested by a legal practitioner or gazetted officer and marked Annexure A1, A2, A3 ...; vakalatnama if filed by an advocate. "
+    "One cause of action per application; reliefs only if consequential to one another.",
+    "Fee (r. 12, as notified in 2011): Rs 1,000 where no compensation is claimed; 1% of the compensation claimed, minimum Rs 1,000, "
+    "where it is; none for a person below the poverty line or an indigent person claiming compensation. Check later amendments.",
+    "Reply (r. 16): in triplicate with documents in paper-book form (marked R1, R2 ...) within one month of service, verified like "
+    "a written statement (O. VI r. 15 CPC), with a copy served on the applicant.",
+]
+
+
 TRIBUNAL_FORMATS = {
     "consumer_complaint": _T(
         "BEFORE THE [TO BE FILLED: District / State / National] CONSUMER DISPUTES REDRESSAL COMMISSION, [TO BE FILLED: place]",
@@ -683,8 +700,8 @@ TRIBUNAL_FORMATS = {
          S("4. Facts", "numbered paragraphs with the site, the activity, its effect, and the representations made"),
          S("5. Grounds", "lettered grounds; the precautionary and polluter-pays principles (s. 20)"),
          S("PRAYER", "directions to stop / remedy the activity; relief, compensation or restitution under s. 15; costs")],
-        ["Form, particulars, documents and fee are prescribed by the NGT (Practice and Procedure) Rules, 2011 (s. 18(1)): check the current fee.",
-         "The Tribunal applies sustainable development, the precautionary principle and the polluter-pays principle (s. 20)."]),
+        ["The Tribunal applies sustainable development, the precautionary principle and the polluter-pays principle (s. 20).",
+         *NGT_FILING]),
     "ngt_appeal_16": _T(
         "BEFORE THE NATIONAL GREEN TRIBUNAL, [TO BE FILLED: Principal Bench, New Delhi / Zonal Bench]",
         ["Appeal No. ____ of ______", "[TO BE FILLED] ... Appellant", "Versus", "[TO BE FILLED] ... Respondent(s)",
@@ -695,7 +712,7 @@ TRIBUNAL_FORMATS = {
          S("3. Facts", "numbered paragraphs"),
          S("4. Grounds", "lettered grounds"),
          S("PRAYER", "set aside / quash the order ...; interim stay, if sought")],
-        ["Fee and form: NGT (Practice and Procedure) Rules, 2011: check the current amount."],
+        NGT_FILING,
         party="Appellant"),
     "itat_appeal": _T(
         "BEFORE THE INCOME-TAX APPELLATE TRIBUNAL, [TO BE FILLED] BENCH, [TO BE FILLED]",
