@@ -65,10 +65,39 @@ def stats(_: User = Depends(member), db: Session = Depends(get_db)):
             "recent": [judgment_dict(d) for d in recent], "attribution": corpus.ATTRIBUTION}
 
 
+DATE_ISO = re.compile(r"^(19|20)\d{2}-\d{2}-\d{2}$")
+
+
+@router.get("/latest")
+def latest(forum: str = "", before: str = "", before_id: int = 0, limit: int = 30,
+           _: User = Depends(member), db: Session = Depends(get_db)):
+    """The newest judgments and orders in the shared library by date of decision, for one forum or all. Dates after
+    today (misread years) are left out. Page with before / before_id from the last item."""
+    limit = max(1, min(limit, 50))
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    if before and not DATE_ISO.match(before):
+        raise HTTPException(400, "before must be YYYY-MM-DD.")
+    if forum and forum not in tribunal.FORUMS:
+        raise HTTPException(400, "Unknown court or tribunal.")
+    where = ["kind = 'judgment'", "workspace_id IS NULL", "meta->>'decision_date' <= :today",
+             "meta->>'decision_date' >= '1900-01-01'", "length(meta->>'decision_date') = 10"]
+    params: dict = {"today": today, "lim": limit}
+    if forum:
+        where.append("coalesce(meta->>'forum', 'SC') = :forum")
+        params["forum"] = forum
+    if before:
+        where.append("(meta->>'decision_date' < :before OR (meta->>'decision_date' = :before AND id < :bid))")
+        params.update(before=before, bid=before_id or 2**31)
+    ids = [r[0] for r in db.execute(text(f"SELECT id FROM documents WHERE {' AND '.join(where)} "
+                                         "ORDER BY meta->>'decision_date' DESC, id DESC LIMIT :lim"), params).all()]
+    docs = {d.id: d for d in db.query(Document).filter(Document.id.in_(ids))} if ids else {}
+    items = [judgment_dict(docs[i]) for i in ids if i in docs]
+    return {"items": items, "more": len(items) == limit, "attribution": corpus.ATTRIBUTION}
+
+
 # ---------------------------------------------------------------- tribunal orders (platform admins add them)
 
 MAX_ORDER_MB = 40
-DATE_ISO = re.compile(r"^(19|20)\d{2}-\d{2}-\d{2}$")
 
 
 @router.get("/forums")

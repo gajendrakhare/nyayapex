@@ -285,6 +285,15 @@ export interface Judgment {
   passages: number | null;
 }
 
+export interface LatestJudgment extends Judgment {
+  forum: string;
+  forum_name: string;
+  forum_short: string;
+  bench: string | null;
+  case_no: string | null;
+  binding_note: string | null;
+}
+
 export interface CorpusStats {
   judgments: number;
   recent: Judgment[];

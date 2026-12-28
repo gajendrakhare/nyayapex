@@ -4,7 +4,7 @@ import { BookMarked, ExternalLink, FileSearch, Library as LibraryIcon, Link2, Se
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, fmtDate } from "@/components/ui";
-import { api, type CorpusStats, type Judgment, type Source } from "@/lib/api";
+import { api, type CorpusStats, type Judgment, type LatestJudgment, type Source } from "@/lib/api";
 import { useQueryParam } from "@/lib/hooks";
 import { Provision, type ProvisionData } from "@/components/Provision";
 import { ReportAI } from "@/components/ReportAI";
@@ -107,7 +107,7 @@ export default function ResearchPage() {
 
   return (
     <>
-      <PageHeader title="Legal Research" subtitle='Ask in plain English or Hindi. Put words in "double quotes" for an exact phrase. Searches Supreme Court judgments, NCLT / NCLAT orders added to the library, and your own documents; answers cite only what they find.' />
+      <PageHeader title="Legal Research" subtitle='Ask in plain English or Hindi. Put words in "double quotes" for an exact phrase. Searches the Supreme Court, High Court and tribunal judgments in the library, and your own documents; answers cite only what they find.' />
 
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); run(); }} className="flex flex-col gap-2 sm:flex-row">
@@ -251,6 +251,74 @@ export default function ResearchPage() {
   );
 }
 
+type Forum = { code: string; name: string; short: string; count: number };
+
+/** The newest judgments and orders in the library by date of decision, for one court or tribunal or all. */
+function LatestJudgments({ total, attribution }: { total?: number; attribution?: string }) {
+  const [forums, setForums] = useState<Forum[]>([]);
+  const [forum, setForum] = useState("");
+  const [items, setItems] = useState<LatestJudgment[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { api<Forum[]>("/api/corpus/forums").then((f) => setForums(f.filter((x) => x.count > 0))).catch(() => {}); }, []);
+  useEffect(() => {
+    let live = true;
+    api<{ items: LatestJudgment[]; more: boolean }>(`/api/corpus/latest?limit=15${forum ? `&forum=${forum}` : ""}`)
+      .then((r) => { if (live) { setItems(r.items); setMore(r.more); } }).catch(() => { if (live) setItems([]); });
+    return () => { live = false; };
+  }, [forum]);
+
+  async function next() {
+    const last = items?.[items.length - 1];
+    if (!last?.decision_date) return;
+    setBusy(true);
+    try {
+      const q = new URLSearchParams({ limit: "15", before: last.decision_date, before_id: String(last.id), ...(forum ? { forum } : {}) });
+      const r = await api<{ items: LatestJudgment[]; more: boolean }>(`/api/corpus/latest?${q}`);
+      setItems([...(items ?? []), ...r.items]); setMore(r.more);
+    } catch { setMore(false); }
+    setBusy(false);
+  }
+
+  return (
+    <Card title={<span className="flex items-center gap-2"><LibraryIcon className="h-4 w-4 text-muted" />Latest judgments</span>}
+      actions={<span className="flex items-center gap-2">
+        {total != null && <Badge tone="brand">{total.toLocaleString("en-IN")} in the library</Badge>}
+        <Select value={forum} onChange={(e) => setForum(e.target.value)} aria-label="Court or tribunal" className="w-56">
+          <option value="">All courts and tribunals</option>
+          {forums.map((f) => <option key={f.code} value={f.code}>{f.short} ({f.count.toLocaleString("en-IN")})</option>)}
+        </Select>
+      </span>}>
+      {items === null ? <p className="text-sm text-muted">Loading…</p> : items.length === 0 ? (
+        <p className="text-sm text-muted">No judgments with a date of decision yet for this court.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {items.map((j) => (
+            <li key={j.id} className="py-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <Badge tone={j.forum === "SC" ? "brand" : "neutral"}>{j.forum_short}</Badge>
+                <span className="text-sm font-medium text-ink">{j.title}</span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                {j.decision_date && <span>Decided {fmtDate(j.decision_date)}</span>}
+                {(j.neutral_citation ?? j.scr_citation ?? j.case_no) && <span className="font-mono">{j.neutral_citation ?? j.scr_citation ?? j.case_no}</span>}
+                {j.bench && <span>{j.bench}</span>}
+                {j.judges && <span className="line-clamp-1 max-w-md">{j.judges}</span>}
+                <Link href={`/precedent?doc=${j.id}`} className="text-brand hover:underline dark:text-accent">Precedent check</Link>
+                {j.source_url && <a href={j.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand hover:underline dark:text-accent">Official copy<ExternalLink className="h-3 w-3" /></a>}
+                <SaveToMatter documentId={j.id} citation={j.neutral_citation ?? j.scr_citation ?? undefined} title={j.title} pages="" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {more && <div className="mt-3 text-center"><Button variant="secondary" onClick={next} loading={busy}>Show more</Button></div>}
+      {attribution && <p className="mt-4 text-xs text-muted">{attribution}</p>}
+    </Card>
+  );
+}
+
 function JudgmentLibrary() {
   const [stats, setStats] = useState<CorpusStats | null>(null);
   const [url, setUrl] = useState("");
@@ -273,20 +341,7 @@ function JudgmentLibrary() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
-      <Card title={<span className="flex items-center gap-2"><LibraryIcon className="h-4 w-4 text-muted" />Supreme Court judgment library</span>}
-        actions={stats && <Badge tone="brand">{stats.judgments.toLocaleString("en-IN")} judgments</Badge>}>
-        {stats?.recent.length ? (
-          <ul className="space-y-2 text-sm">
-            {stats.recent.map((j) => (
-              <li key={j.id} className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-ink">{j.title}</span>
-                <span className="font-mono text-xs text-muted">{j.neutral_citation ?? j.scr_citation}</span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="text-sm text-muted">The library is being built. Imported judgments appear here.</p>}
-        {stats && <p className="mt-4 text-xs text-muted">{stats.attribution}</p>}
-      </Card>
+      <LatestJudgments total={stats?.judgments} attribution={stats?.attribution} />
       <Card title={<span className="flex items-center gap-2"><Link2 className="h-4 w-4 text-muted" />Import a judgment by link</span>}>
         <p className="mb-3 text-sm text-ink-2">
           Found a judgment on <a href="https://scr.sci.gov.in/scrsearch/" target="_blank" rel="noopener noreferrer" className="text-brand hover:underline dark:text-accent">e-SCR</a> that
