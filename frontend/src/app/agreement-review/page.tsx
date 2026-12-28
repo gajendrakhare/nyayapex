@@ -3,6 +3,7 @@
 import { AlertTriangle, CheckCircle2, CircleHelp, ClipboardList, Copy, Download, FileCheck2, FileUp, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { IndustrySelect, StateSelect } from "@/components/IndiaPickers";
 import { ReportAI } from "@/components/ReportAI";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, upload, type Doc } from "@/lib/api";
@@ -15,11 +16,6 @@ interface Result {
   ai_review?: string; ai_log_id?: number; disclaimer?: string; truncated?: boolean; industry_label?: string;
 }
 type Source = "upload" | "document" | "paste";
-
-const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh",
-  "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab",
-  "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands",
-  "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
 
 const LOOK: Record<Status, { label: string; tone: "bad" | "warn" | "neutral" | "good"; icon: typeof XCircle; cls: string }> = {
   risk: { label: "Risk", tone: "bad", icon: XCircle, cls: "text-bad-ink" },
@@ -140,12 +136,10 @@ export default function AgreementReviewPage() {
               <div><Label hint="your client">Reviewing for</Label>
                 <Input value={form.client_side} onChange={(e) => setForm({ ...form, client_side: e.target.value })} placeholder="e.g. the Distributor, ABC Traders" /></div>
               <div><Label hint="stamp duty and registration">State where signed</Label>
-                <Input list="ar-states" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} placeholder="e.g. Maharashtra" />
-                <datalist id="ar-states">{STATES.map((s) => <option key={s} value={s} />)}</datalist></div>
+                <StateSelect value={form.state} onChange={(v) => setForm((f) => ({ ...f, state: v }))} /></div>
               <div><Label>Industry / sector</Label>
-                <Input list="ar-industries" value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} placeholder="choose from the list, or type" />
-                <datalist id="ar-industries">{industries.map((i) => <option key={i.key} value={i.label} />)}</datalist>
-                <p className="mt-1 text-xs text-muted">A listed industry adds its own checks (licences, recall, audit rights and the like).</p></div>
+                <IndustrySelect value={form.industry} packs={industries} onChange={(v) => setForm((f) => ({ ...f, industry: v }))} />
+                <p className="mt-1 text-xs text-muted">The first group adds its own checks (licences, recall, audit rights and the like).</p></div>
               <div><Label hint="MSMED Act">Is the party being paid a micro or small enterprise?</Label>
                 <Select value={form.msme} onChange={(e) => setForm({ ...form, msme: e.target.value })}>
                   <option value="unknown">Not known</option><option value="yes">Yes (Udyam registered)</option><option value="no">No</option>

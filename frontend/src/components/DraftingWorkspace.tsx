@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { DraftCitations } from "@/components/DraftCitations";
 import { ReportAI } from "@/components/ReportAI";
 import { StampDutyCard } from "@/components/StampDutyCard";
+import { IndustrySelect, PlacePicker } from "@/components/IndiaPickers";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
 import { levelOf, tribunalOf } from "@/lib/courts";
@@ -238,16 +239,17 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                   {tpl.fields.map((x) => (
                     <div key={x.key}>
                       <Label>{x.label}</Label>
-                      {x.key.endsWith("_details") ? (
+                      {x.key === "place" ? (
+                        <PlacePicker key={tpl.id} value={details.place ?? ""} onChange={(v) => setDetails((d) => ({ ...d, place: v }))} />
+                      ) : x.list === "industries" ? (
+                        <IndustrySelect key={tpl.id} value={details[x.key] ?? ""} packs={industries} onChange={(v) => setDetails((d) => ({ ...d, [x.key]: v }))} />
+                      ) : x.key.endsWith("_details") ? (
                         <Textarea value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} className="min-h-16" />
                       ) : (
-                        <Input value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint}
-                          list={x.list === "industries" ? "nyay-industries" : undefined} />
+                        <Input value={details[x.key] ?? ""} onChange={(e) => setDetails({ ...details, [x.key]: e.target.value })} placeholder={x.hint} />
                       )}
-                      {x.list === "industries" && <>
-                        <datalist id="nyay-industries">{industries.map((i) => <option key={i.key} value={i.label} />)}</datalist>
-                        <p className="mt-1 text-xs text-muted">{pack ? `${pack.label} pack: its clauses are added to the AI draft and its checks shown below.` : "Choose a listed industry to add its clauses and checks."}</p>
-                      </>}
+                      {x.key === "place" && <p className="mt-1 text-xs text-muted">Stamp duty follows the State where the agreement is signed.</p>}
+                      {x.list === "industries" && <p className="mt-1 text-xs text-muted">{pack ? `${pack.label}: its clauses are added to the AI draft and its checks shown below.` : "The first group adds sector clauses and checks; other industries are named in the draft."}</p>}
                     </div>
                   ))}
                 </div>
