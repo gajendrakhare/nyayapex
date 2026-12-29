@@ -480,6 +480,42 @@ def evidence_certificate(body: EvidenceCertIn, user: User = Depends(member), db:
                     headers={"Content-Disposition": f'attachment; filename="Certificate under section 63 BSA.{body.fmt}"'})
 
 
+# ---------- Cheque bounce kit (NI Act ss. 138, 142) ----------
+
+class ChequeIn(BaseModel):
+    cheque_date: date | None = None
+    presented_on: date | None = None
+    returned_on: date | None = None
+    info_received_on: date | None = None
+    notice_sent_on: date | None = None
+    notice_received_on: date | None = None
+    complaint_filed_on: date | None = None
+    paid_within_15: bool = False
+    reason: Literal["", "insufficient", "exceeds", "closed", "stop", "signature", "other"] = ""
+    amount: float | None = Field(None, ge=0, le=1e12)
+    cheque_no: str = Field("", max_length=40)
+    bank: str = Field("", max_length=200)
+    payee_bank: str = Field("", max_length=200)
+    payee: str = Field("", max_length=200)
+    drawer: str = Field("", max_length=200)
+    debt: str = Field("", max_length=600)
+    notice_mode: str = Field("", max_length=80)
+
+
+@router.post("/compliance/cheque-bounce")
+def cheque_bounce(body: ChequeIn, _: User = Depends(member)):
+    """Every date from presentation to the complaint, what is still open, and the facts for the notice and complaint."""
+    from ..services import ni138
+    for a, b, msg in (("cheque_date", "presented_on", "presented before the cheque's date"),
+                      ("presented_on", "returned_on", "returned before it was presented"),
+                      ("returned_on", "notice_sent_on", "notice sent before the cheque was returned"),
+                      ("notice_sent_on", "notice_received_on", "notice received before it was sent")):
+        x, y = getattr(body, a), getattr(body, b)
+        if x and y and y < x:
+            raise HTTPException(422, f"Check the dates: {msg}.")
+    return ni138.kit(body.model_dump())
+
+
 # ---------- Registry Compliance ----------
 
 @router.post("/compliance/check")

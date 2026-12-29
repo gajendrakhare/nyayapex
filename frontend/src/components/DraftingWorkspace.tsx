@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Circle, ClipboardList, Download, FileCheck
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DraftCitations } from "@/components/DraftCitations";
+import { OldLawCheck } from "@/components/OldLawCheck";
 import { ReportAI } from "@/components/ReportAI";
 import { StampDutyCard } from "@/components/StampDutyCard";
 import { AgreementCheckCard } from "@/components/AgreementCheckCard";
@@ -73,6 +74,9 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
       const trib = q.get("tribunal") || (fromCase === "TRIBUNAL" && c ? tribunalOf(c.court_name, names) : null);
       setForum(f);
       if (q.get("case") && !agreementsOnly) setForm((x) => ({ ...x, case_id: q.get("case") as string }));
+      // facts handed over by a tool (e.g. the cheque bounce kit) through this tab's storage, not the address bar
+      const handed = q.get("facts") === "handover" ? sessionStorage.getItem("nyay.draftFacts") : null;
+      if (handed) { setForm((x) => ({ ...x, facts: handed.slice(0, 6000) })); sessionStorage.removeItem("nyay.draftFacts"); }
       setTemplates(t);
       const asked = t.find((y) => y.id === q.get("format") && y.court === f && (!trib || y.tribunal === trib));
       const first = asked ?? t.find((y) => y.court === f && (f !== "TRIBUNAL" || !trib || y.tribunal === trib));
@@ -370,6 +374,8 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                     </ul>
                   ) : <p className="text-sm text-muted">No Article suggested by these words.</p>}
               </Card>}
+
+              {!agreement && <OldLawCheck text={draft} />}
 
               <Card title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-muted" />{agreement ? "Ready to sign?" : "Filing-ready?"}</span>}
                 actions={<Button onClick={checkReady} loading={checking}>Check</Button>}>
