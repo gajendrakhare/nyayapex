@@ -19,8 +19,10 @@ const PRINCIPLES = [
 
 const SOURCES = [
   { icon: Landmark, title: "Supreme Court judgments", text: "The Court's e-SCR reports, through the Indian Supreme Court Judgments open dataset (CC-BY-4.0)." },
-  { icon: ScrollText, title: "BNS, BNSS and BSA", text: "The Gazette of India; old-to-new correspondence from the official comparison tables for the new criminal laws." },
-  { icon: FileText, title: "Cause lists", text: "The PDFs the Supreme Court publishes on sci.gov.in, added by users by link or upload." },
+  { icon: Gavel, title: "High Court judgments", text: "The Indian High Court Judgments open dataset (eCourts, CC-BY-4.0); judgments a court has asked to withhold are left out." },
+  { icon: Scale, title: "NCLT and NCLAT orders", text: "IBBI's public list of NCLT and NCLAT orders and the NCLAT website, reproduced as their copyright policies allow, with the source link kept." },
+  { icon: ScrollText, title: "Bare Acts", text: "India Code and the Gazette of India: the Constitution, BNS, BNSS, BSA and 200 Central Acts; old-to-new correspondence from the official comparison tables." },
+  { icon: FileText, title: "Cause lists", text: "The PDFs courts publish, added by users by link, upload or pasted text." },
 ];
 
 export default function AboutPage() {

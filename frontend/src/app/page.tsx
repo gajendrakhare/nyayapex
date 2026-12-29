@@ -1,5 +1,6 @@
 import {
-  ArrowRight, BadgeCheck, BookOpen, Building2, CalendarClock, FileSearch, FileSignature, Gavel, GraduationCap, HeartHandshake, Landmark,
+  ArrowRight, BadgeCheck, Banknote, BookOpen, Building2, CalendarClock, FileSearch, FileSignature, Fingerprint, Gavel, GitCompareArrows, GraduationCap,
+  Handshake, HeartHandshake, Landmark,
   Languages, Lock, Scale, ShieldCheck, Sparkles, UserRound, Users,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -8,6 +9,7 @@ import { CtaBand, Eyebrow, Faq, IconCard, NavyBand, Section, Site } from "@/comp
 import { SOCIAL } from "@/components/site/Social";
 import { Tour, type TourItem } from "@/components/site/Tour";
 import { QrCode } from "@/components/QrCode";
+import { lakh, siteStats, type SiteStats } from "@/lib/siteStats";
 import {
   DeskShot, DirectoryShot, ExplainShot, HearingShot, PrecedentShot, RegistryShot, ResearchShot, ScalesArt, TickList,
 } from "@/components/site/Visuals";
@@ -18,17 +20,17 @@ export const metadata: Metadata = {
     + "find a verified advocate, and understand legal papers in simple English or Hindi. Every AI answer is sourced and under your control.",
 };
 
-const COURTS = [
-  { icon: Landmark, title: "Supreme Court", text: "Research, SLP paper-books, cause lists" },
-  { icon: Building2, title: "High Courts", text: "Delhi High Court judgments; matters in any High Court" },
-  { icon: Scale, title: "Tribunals", text: "NCLAT orders; NCLT orders by upload" },
-  { icon: Gavel, title: "District courts", text: "Matters, hearings, papers and clients" },
+const courts = (s: SiteStats) => [
+  { icon: Landmark, title: "Supreme Court", text: "Judgments since 1950, SLP paper-books, cause lists" },
+  { icon: Building2, title: "High Courts", text: `Judgments of ${s.high_courts} High Courts, more being added; drafts for every High Court` },
+  { icon: Scale, title: "Tribunals", text: "NCLT and NCLAT orders; drafts for NCLT, DRT, NGT, ITAT, CAT and more" },
+  { icon: Gavel, title: "District courts", text: "Drafts in court form, limitation, court fees, hearings" },
 ];
 
-const FACTS = [
-  ["1.54 lakh", "judgments & orders: Supreme Court, Delhi High Court, NCLAT"],
-  ["1,059", "sections of BNS, BNSS and BSA, mapped to IPC, CrPC and Evidence Act"],
-  ["2", "languages: English and हिन्दी"],
+const facts = (s: SiteStats) => [
+  [lakh(s.judgments), `judgments & orders: Supreme Court, ${s.high_courts} High Courts, NCLT and NCLAT`],
+  [s.acts.toLocaleString("en-IN"), `Central Acts and the Constitution, ${s.sections.toLocaleString("en-IN")} sections; BNS, BNSS and BSA mapped to the old codes`],
+  [s.formats.toLocaleString("en-IN"), "drafting formats: district courts to the Supreme Court, tribunals, agreements and MoUs"],
   ["0", "case-outcome predictions, ever"],
 ];
 
@@ -70,19 +72,23 @@ const AUDIENCE = [
 const SERVICES = [
   { icon: FileSearch, title: "Legal research", href: "/features#research", text: "Supreme Court, High Court and tribunal judgments, searchable by issue, citation, section or bench." },
   { icon: Scale, title: "Precedent check", href: "/features#precedent", text: "How later judgments treated each holding, with bench strength and a citation graph." },
-  { icon: BookOpen, title: "Bare acts", href: "/features#bare-acts", text: "BNS, BNSS and BSA section by section, with the old section each replaced." },
-  { icon: FileSignature, title: "Drafting & filing", href: "/features#filing", text: "SLP paper-books in Supreme Court format, as one paginated PDF." },
-  { icon: ShieldCheck, title: "Registry compliance", href: "/features#compliance", text: "Format, page numbers, annexures and limitation checked before the counter." },
+  { icon: BookOpen, title: "Bare acts", href: "/features#bare-acts", text: "The Constitution and 200 Central Acts word for word; BNS, BNSS and BSA with the old section each replaced." },
+  { icon: FileSignature, title: "Drafting & filing", href: "/features#filing", text: "Formats in court form for district courts, every High Court, tribunals and the Supreme Court." },
+  { icon: ShieldCheck, title: "Registry compliance", href: "/features#compliance", text: "Format, annexures, limitation and court fees checked before the counter." },
   { icon: CalendarClock, title: "Hearings & cause lists", href: "/features#hearings", text: "Listings, notes, tasks and reminders for every matter." },
   { icon: BadgeCheck, title: "Advocate directory", href: "/advocates", text: "Verified advocates for every court; consultations, papers and handover." },
   { icon: Users, title: "Chamber & clients", href: "/features#chamber", text: "Team roles, tasks and a client portal that shows only what you share." },
+  { icon: Handshake, title: "Agreements & MoUs", href: "/features#agreements", text: "Employment, NDA, distribution, lease, MoU and more under Indian law; any agreement reviewed clause by clause." },
+  { icon: Fingerprint, title: "s. 63 BSA certificate", href: "/features#evidence-tools", text: "The electronic-evidence certificate in the Schedule's form, with file hashes worked out on your own computer." },
+  { icon: GitCompareArrows, title: "Contradictions finder", href: "/features#evidence-tools", text: "A witness's statements compared: contradictions and omissions, each with its page, and questions for cross." },
+  { icon: Banknote, title: "Cheque bounce kit", href: "/features#evidence-tools", text: "Every s. 138 NI Act date and what is still open, with the notice and complaint drafted from your facts." },
 ];
 
-const SOURCES = [
+const sources = (s: SiteStats) => [
   ["Supreme Court of India", "Reported judgments (e-SCR), 1950 onwards"],
-  ["High Court of Delhi", "Judgments from the eCourts open dataset"],
-  ["NCLAT", "Final orders, with the source link kept"],
-  ["Gazette of India", "BNS, BNSS and BSA as enacted"],
+  [`${s.high_courts} High Courts`, "Judgments from the eCourts open dataset (CC-BY-4.0); more courts being added"],
+  ["NCLT and NCLAT", "Orders from IBBI's public list and the NCLAT website, with the source link kept"],
+  ["India Code & Gazette of India", "The Constitution, BNS, BNSS, BSA and 200 Central Acts"],
 ];
 
 const STEPS = [
@@ -98,10 +104,10 @@ const PRINCIPLES = [
   "Phone numbers, emails, Aadhaar and PAN are masked before text reaches the AI provider.",
 ];
 
-const FAQ: [string, React.ReactNode][] = [
-  ["Which courts does Nyay Apex cover?", "Matters, hearings, papers and the advocate directory work for every court: district courts, High Courts, tribunals and the Supreme Court. The research library today holds Supreme Court judgments, Delhi High Court judgments and NCLAT orders; more High Courts are being added."],
+const faq = (s: SiteStats): [string, React.ReactNode][] => [
+  ["Which courts does Nyay Apex cover?", `Matters, hearings, drafts and the advocate directory work for every court: district courts, High Courts, tribunals and the Supreme Court. The research library holds ${lakh(s.judgments)} judgments and orders of the Supreme Court, ${s.high_courts} High Courts, NCLT and NCLAT; the other High Courts are being added.`],
   ["Does the AI tell me whether I will win my case?", "No. Nyay Apex never predicts outcomes, scores a case's chances or profiles judges. It finds and explains the law and the record; decisions stay with the advocate."],
-  ["Where do the judgments and bare acts come from?", <>Supreme Court judgments from the Court&apos;s e-SCR reports and Delhi High Court judgments from the eCourts open dataset; NCLAT orders from the tribunal&apos;s website; BNS, BNSS and BSA from the Gazette of India. See <Link href="/about" className="text-brand underline dark:text-accent">About</Link>.</>],
+  ["Where do the judgments and bare acts come from?", <>Supreme Court judgments from the Court&apos;s e-SCR reports; High Court judgments from the eCourts open dataset; NCLT and NCLAT orders from IBBI&apos;s public list and the NCLAT website; Acts from India Code and the Gazette of India. Judgments a court has asked to withhold are left out. See <Link href="/about" className="text-brand underline dark:text-accent">About</Link>.</>],
   ["How are advocates in the directory checked?", "An advocate can publish a profile only after their Bar enrolment is verified. Profiles show factual particulars only, as Bar Council rules require: no ratings, reviews or paid ranking. Fees go to the advocate directly."],
   ["Can I use it in Hindi?", "Yes. You can ask questions in Hindi or Hinglish, and individuals can read explanations of their papers in Hindi."],
   ["Who can see my matters and documents?", "Only your account (and, in a chamber, the people on the matter). Clients see only what you share. Your documents are never used to train AI models."],
@@ -114,7 +120,9 @@ const ORG_LD = {
   logo: "https://nyayapex.ai/logo.png", sameAs: SOCIAL.map((s) => s.href),
 };
 
-export default function Home() {
+export default async function Home() {
+  const s = await siteStats();
+  const [COURTS, FACTS, SOURCES, FAQ] = [courts(s), facts(s), sources(s), faq(s)];
   return (
     <Site>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_LD) }} />
@@ -184,7 +192,45 @@ export default function Home() {
             </li>
           ))}
         </ul>
+
+        {/* Live from the library: a court appears here as soon as its judgments are imported */}
+        {s.forums.length > 0 && (
+          <div className="mt-6 rounded-2xl border border-line bg-surface p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-ink">In the library now</h2>
+              <span className="text-xs text-muted">Updated every half hour; more High Courts are being added</span>
+            </div>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {s.forums.map((f) => (
+                <li key={f.code} className="inline-flex items-center gap-2 rounded-full border border-line bg-bg px-3 py-1.5 text-xs text-ink-2">
+                  <span className="font-medium text-ink">{f.short}</span>
+                  <span className="tabular-nums text-brand dark:text-accent">{lakh(f.count)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
+
+      {/* What's new: the list comes from the server (services/site_content.py), so a new feature shows without a website build */}
+      {!!s.whats_new?.length && (
+        <Section eyebrow="What's new" title="Recently added to Nyay Apex">
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {s.whats_new.map((w) => (
+              <li key={w.title}>
+                <Link href={w.href} className="group flex h-full flex-col rounded-2xl border border-line bg-surface p-5 transition hover:-translate-y-0.5 hover:border-brand/30">
+                  <time dateTime={w.date} className="text-xs font-medium uppercase tracking-wide text-accent-ink">
+                    {new Date(`${w.date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
+                  </time>
+                  <h3 className="mt-1.5 text-[17px] font-semibold text-ink">{w.title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{w.text}</p>
+                  <span className="mt-auto inline-flex items-center gap-1 pt-4 text-sm font-medium text-brand opacity-80 group-hover:gap-2 group-hover:opacity-100 dark:text-accent">See it<ArrowRight className="h-4 w-4" /></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {/* Product tour */}
       <Section eyebrow="The platform" title="One workspace for research, matters and clients" intro="Pick a part of Nyay Apex to see how it works." center>

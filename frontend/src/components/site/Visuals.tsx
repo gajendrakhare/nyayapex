@@ -35,7 +35,7 @@ export function ResearchShot() {
         Protection need not be limited to a fixed period and can last till the end of trial <Chip>Sushila Aggarwal, (2020) 5 SCC 1</Chip>.
       </p>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        {[["BNSS s. 482", "earlier CrPC s. 438"], ["38,386 judgments", "Supreme Court, 1950–2026"]].map(([a, b]) => (
+        {[["BNSS s. 482", "earlier CrPC s. 438"], ["2.5 lakh+ judgments", "Supreme Court, High Courts, NCLT"]].map(([a, b]) => (
           <div key={a} className="rounded-lg border border-line px-3 py-2"><div className="text-xs font-semibold text-ink">{a}</div><div className="text-[11px] text-muted">{b}</div></div>
         ))}
       </div>

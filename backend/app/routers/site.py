@@ -1,22 +1,59 @@
-"""Public website: the contact form, and its inbox for the platform team."""
+"""Public website: the contact form and its inbox for the platform team, and the library figures shown on the home page."""
 
+import threading
+import time
 from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
 from ..models import Enquiry, User
-from ..services import mailer, notify, passwords
+from ..services import mailer, notify, passwords, site_content, tribunal
 from ..services.ratelimit import client_ip, hit
 from .auth import _is_platform_admin, platform_admin
 
 router = APIRouter(prefix="/api", tags=["site"])
 
 TOPICS = ("demo", "pilot", "support", "partnership", "privacy", "other")
+
+_STATS: dict = {}
+_STATS_LOCK = threading.Lock()
+STATS_TTL = 1800  # seconds: the High Court imports add judgments all day
+
+
+@router.get("/public/stats")
+def stats(db: Session = Depends(get_db)):
+    """What the shared library holds, for the website (counts only; no titles or user data). Cached for half an hour."""
+    with _STATS_LOCK:
+        if _STATS and time.time() - _STATS["at"] < STATS_TTL:
+            return _STATS["data"]
+    counts = dict(db.execute(text("SELECT coalesce(meta->>'forum', 'SC'), count(*) FROM documents "
+                                  "WHERE kind = 'judgment' AND workspace_id IS NULL GROUP BY 1")).all())
+    hc = {k: counts[k] for k in tribunal.HIGH_COURTS if counts.get(k)}
+    trib = {k: counts[k] for k in tribunal.TRIBUNALS if counts.get(k)}
+    acts = db.execute(text("SELECT count(*) FROM statutes")).scalar() or 0
+    sections = db.execute(text("SELECT count(*) FROM statute_sections")).scalar() or 0
+    try:
+        from ..services.district_formats import FORMATS
+        formats = len(FORMATS)
+    except Exception:
+        formats = 0
+    data = {
+        "judgments": sum(counts.values()), "supreme_court": counts.get("SC", 0),
+        "high_court_judgments": sum(hc.values()), "high_courts": len(hc), "tribunal_orders": sum(trib.values()),
+        "forums": [{"code": k, "short": tribunal.FORUMS[k]["short"], "count": v}
+                   for k, v in sorted(counts.items(), key=lambda kv: -kv[1]) if k in tribunal.FORUMS],
+        "acts": acts, "sections": sections, "formats": formats, "whats_new": site_content.whats_new(),
+        "updated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+    }
+    with _STATS_LOCK:
+        _STATS.update(at=time.time(), data=data)
+    return data
 
 
 class EnquiryIn(BaseModel):

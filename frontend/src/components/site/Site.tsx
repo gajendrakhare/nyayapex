@@ -76,7 +76,7 @@ export function IconCard({ icon: Icon, title, children, href }: { icon: React.El
       <span className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-brand to-[#173f8a] text-[#e2c25e] shadow-sm ring-1 ring-white/10"><Icon className="h-5 w-5" /></span>
       <h3 className="mt-4 text-[17px] font-semibold text-ink">{title}</h3>
       <div className="mt-1.5 text-sm leading-relaxed text-ink-2">{children}</div>
-      {href && <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand opacity-80 transition group-hover:gap-2 group-hover:opacity-100 dark:text-accent">Learn more<ArrowRight className="h-4 w-4" /></span>}
+      {href && <span className="mt-auto inline-flex items-center gap-1 pt-4 text-sm font-medium text-brand opacity-80 transition group-hover:gap-2 group-hover:opacity-100 dark:text-accent">Learn more<ArrowRight className="h-4 w-4" /></span>}
     </>
   );
   const cls = "group flex flex-col rounded-2xl border border-line bg-surface p-6 transition hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-[0_12px_32px_-12px_rgba(11,45,107,0.25)]";
