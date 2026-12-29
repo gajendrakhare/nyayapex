@@ -1,7 +1,7 @@
 """Courts and tribunals in the shared judgment library besides the Supreme Court.
 
 Library judgments carry meta["forum"]: "SC" (default when missing), "NCLAT", "NCLT" or a High Court ("DHC", "AHC", "PHHC",
-"MPHC", "BHC", "RHC", "GHC", "UKHC"), plus
+"MPHC", "BHC", "RHC", "GHC", "UKHC" and the 17 others in FORUMS), plus
 meta["bench"] and meta["case_no"].
 Tribunal orders are added by a platform admin as PDFs (NCLT's own order search is behind a CAPTCHA and is not automated)
 or by app.import_nclat. Both tribunals allow reproduction free of charge if reproduced accurately and the source is
@@ -28,6 +28,23 @@ FORUMS = {
             "benches": [], "high_court": True},
     "UKHC": {"name": "High Court of Uttarakhand", "short": "Uttarakhand HC", "binding": False, "site": "https://highcourtofuttarakhand.gov.in",
              "benches": [], "high_court": True},
+    "CHC": {"name": "High Court at Calcutta", "short": "Calcutta HC", "binding": False, "benches": ["Appellate Side", "Original Side", "Jalpaiguri", "Port Blair"], "high_court": True},
+    "MHC": {"name": "High Court of Judicature at Madras", "short": "Madras HC", "binding": False, "benches": ["Chennai", "Madurai"], "high_court": True},
+    "KARHC": {"name": "High Court of Karnataka", "short": "Karnataka HC", "binding": False, "benches": ["Bengaluru", "Dharwad", "Kalaburagi"], "high_court": True},
+    "KERHC": {"name": "High Court of Kerala", "short": "Kerala HC", "binding": False, "benches": [], "high_court": True},
+    "APHC": {"name": "High Court of Andhra Pradesh", "short": "Andhra Pradesh HC", "binding": False, "benches": [], "high_court": True},
+    "TSHC": {"name": "High Court for the State of Telangana", "short": "Telangana HC", "binding": False, "benches": [], "high_court": True},
+    "PATHC": {"name": "High Court of Judicature at Patna", "short": "Patna HC", "binding": False, "benches": [], "high_court": True},
+    "ORIHC": {"name": "High Court of Orissa", "short": "Orissa HC", "binding": False, "benches": [], "high_court": True},
+    "JHARHC": {"name": "High Court of Jharkhand", "short": "Jharkhand HC", "binding": False, "benches": [], "high_court": True},
+    "CGHC": {"name": "High Court of Chhattisgarh", "short": "Chhattisgarh HC", "binding": False, "benches": [], "high_court": True},
+    "GAUHC": {"name": "Gauhati High Court", "short": "Gauhati HC", "binding": False, "benches": ["Guwahati", "Kohima", "Itanagar", "Aizawl"], "high_court": True},
+    "HPHC": {"name": "High Court of Himachal Pradesh", "short": "Himachal HC", "binding": False, "benches": [], "high_court": True},
+    "JKHC": {"name": "High Court of Jammu & Kashmir and Ladakh", "short": "J&K and Ladakh HC", "binding": False, "benches": ["Jammu", "Srinagar"], "high_court": True},
+    "SKHC": {"name": "High Court of Sikkim", "short": "Sikkim HC", "binding": False, "benches": [], "high_court": True},
+    "MEGHC": {"name": "High Court of Meghalaya", "short": "Meghalaya HC", "binding": False, "benches": [], "high_court": True},
+    "MANHC": {"name": "High Court of Manipur", "short": "Manipur HC", "binding": False, "benches": [], "high_court": True},
+    "TRIHC": {"name": "High Court of Tripura", "short": "Tripura HC", "binding": False, "benches": [], "high_court": True},
     "NCLAT": {"name": "National Company Law Appellate Tribunal", "short": "NCLAT", "binding": False,
               "site": "https://nclat.nic.in", "benches": ["Principal Bench, New Delhi", "Chennai Bench"]},
     "NCLT": {"name": "National Company Law Tribunal", "short": "NCLT", "binding": False, "site": "https://nclt.gov.in",
@@ -50,6 +67,23 @@ ATTRIBUTION = {
     "RHC": f"Judgment of the High Court of Rajasthan {HC_DATASET}",
     "GHC": f"Judgment of the High Court of Gujarat {HC_DATASET}",
     "UKHC": f"Judgment of the High Court of Uttarakhand {HC_DATASET}",
+    "CHC": f"Judgment of the High Court at Calcutta {HC_DATASET}",
+    "MHC": f"Judgment of the High Court of Judicature at Madras {HC_DATASET}",
+    "KARHC": f"Judgment of the High Court of Karnataka {HC_DATASET}",
+    "KERHC": f"Judgment of the High Court of Kerala {HC_DATASET}",
+    "APHC": f"Judgment of the High Court of Andhra Pradesh {HC_DATASET}",
+    "TSHC": f"Judgment of the High Court for the State of Telangana {HC_DATASET}",
+    "PATHC": f"Judgment of the High Court of Judicature at Patna {HC_DATASET}",
+    "ORIHC": f"Judgment of the High Court of Orissa {HC_DATASET}",
+    "JHARHC": f"Judgment of the High Court of Jharkhand {HC_DATASET}",
+    "CGHC": f"Judgment of the High Court of Chhattisgarh {HC_DATASET}",
+    "GAUHC": f"Judgment of the Gauhati High Court {HC_DATASET}",
+    "HPHC": f"Judgment of the High Court of Himachal Pradesh {HC_DATASET}",
+    "JKHC": f"Judgment of the High Court of Jammu & Kashmir and Ladakh {HC_DATASET}",
+    "SKHC": f"Judgment of the High Court of Sikkim {HC_DATASET}",
+    "MEGHC": f"Judgment of the High Court of Meghalaya {HC_DATASET}",
+    "MANHC": f"Judgment of the High Court of Manipur {HC_DATASET}",
+    "TRIHC": f"Judgment of the High Court of Tripura {HC_DATASET}",
 }
 
 # Delhi High Court neutral citation: "2024:DHC:1234", "2024:DHC:1234-DB"

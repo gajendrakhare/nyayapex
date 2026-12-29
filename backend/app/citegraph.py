@@ -72,7 +72,8 @@ def court_of(citation: str, reporter: str) -> str | None:
 
 # the court abbreviation in "SCC OnLine All", "AIR 1990 P&H 12", "MANU/MP/..." -> library forum
 HC_REPORTER = {"DEL": "DHC", "DE": "DHC", "ALL": "AHC", "UP": "AHC", "PH": "PHHC", "P&H": "PHHC", "PUNJ": "PHHC", "MP": "MPHC",
-               "BOM": "BHC", "MH": "BHC", "RAJ": "RHC", "RH": "RHC", "GUJ": "GHC", "GJ": "GHC", "UTT": "UKHC", "UK": "UKHC"}
+               "BOM": "BHC", "MH": "BHC", "RAJ": "RHC", "RH": "RHC", "GUJ": "GHC", "GJ": "GHC", "UTT": "UKHC", "UK": "UKHC",
+               "CAL": "CHC", "MAD": "MHC", "KAR": "KARHC", "KER": "KERHC", "AP": "APHC", "TS": "TSHC", "TEL": "TSHC", "PAT": "PATHC", "ORI": "ORIHC", "JHAR": "JHARHC", "CHH": "CGHC", "GAU": "GAUHC", "HP": "HPHC", "J&K": "JKHC", "JK": "JKHC", "SIK": "SKHC", "MEGH": "MEGHC", "MANI": "MANHC", "TRI": "TRIHC"}
 
 
 # ---------- 1. reading a judgment ----------

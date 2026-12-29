@@ -38,7 +38,8 @@ from .services.extract import extract_pdf_bytes
 BUCKET = "https://indian-high-court-judgments.s3.ap-south-1.amazonaws.com"
 # forum -> dataset court code (state_court, as the dataset's folders are named)
 COURTS = {"DHC": {"code": "7_26"}, "AHC": {"code": "9_13"}, "PHHC": {"code": "3_22"}, "MPHC": {"code": "23_23"},
-          "BHC": {"code": "27_1"}, "RHC": {"code": "8_9"}, "GHC": {"code": "24_17"}, "UKHC": {"code": "5_15"}}
+          "BHC": {"code": "27_1"}, "RHC": {"code": "8_9"}, "GHC": {"code": "24_17"}, "UKHC": {"code": "5_15"},
+          "CHC": {"code": "19_16"}, "MHC": {"code": "33_10"}, "KARHC": {"code": "29_3"}, "KERHC": {"code": "32_4"}, "APHC": {"code": "28_2"}, "TSHC": {"code": "36_29"}, "PATHC": {"code": "10_8"}, "ORIHC": {"code": "21_11"}, "JHARHC": {"code": "20_7"}, "CGHC": {"code": "22_18"}, "GAUHC": {"code": "18_6"}, "HPHC": {"code": "2_5"}, "JKHC": {"code": "1_12"}, "SKHC": {"code": "11_24"}, "MEGHC": {"code": "17_21"}, "MANHC": {"code": "14_25"}, "TRIHC": {"code": "16_20"}}
 CHUNK = 150  # PDFs held in memory at a time
 # Madhya Pradesh's "description" is only the letterhead, so nothing in it tells a judgment from an order. The PDF's
 # size does: in 2023, files under 100 KB were mostly 2-4 page orders, while 85-100% of those over 150 KB were judgments.
