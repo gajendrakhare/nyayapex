@@ -5,6 +5,7 @@ import { BadgeCheck, Eye, Globe, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PlacePicker } from "@/components/PlacePicker";
+import { QrCode } from "@/components/QrCode";
 import { ReferralCard } from "@/components/ReferralCard";
 import { Alert, Badge, Button, Card, Input, Label, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -114,6 +115,15 @@ export default function PublicProfilePage() {
             {!data.verified && <p className="mt-2 text-xs text-warn-ink">Publishing opens once Nyay Apex has verified your Bar enrolment.</p>}
           </Card>
           <p className="text-xs leading-relaxed text-muted">{data.disclaimer}</p>
+          {saved?.published && (
+            <Card title="Your profile QR code">
+              <div className="flex flex-col items-center gap-3 text-center">
+                <QrCode value={`https://nyayapex.ai/advocate?u=${saved.slug}`} size={150} file={`nyay-apex-profile-${saved.slug}`} />
+                <p className="text-xs text-ink-2">Scanning it opens your page in the directory, where a person can request a consultation.
+                  It shows only what you published above.</p>
+              </div>
+            </Card>
+          )}
           <ReferralCard />
         </div>
       </div>

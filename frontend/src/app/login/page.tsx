@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/Logo";
+import { QrCode } from "@/components/QrCode";
 import { Alert, Button, Input, Label } from "@/components/ui";
 import { api, type Me } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
@@ -39,6 +40,8 @@ export default function LoginPage() {
   useEffect(() => { rememberNext(askedNext); }, [askedNext]);
   const askedRef = useQueryParam("ref");
   useEffect(() => { rememberRef(askedRef); }, [askedRef]);
+  // the sign-up link for the phone, carrying the referral code this visitor came with (if any)
+  const phoneLink = `https://nyayapex.ai/login?view=register${askedRef ? `&ref=${encodeURIComponent(askedRef.slice(0, 40))}` : ""}`;
 
   const done: Done = (r) => {
     clearRef();
@@ -63,7 +66,14 @@ export default function LoginPage() {
             ))}
           </ul>
         </div>
-        <p className="text-xs text-side-ink/50">AI output is advisory. The advocate reviews, verifies and approves everything filed.</p>
+        <div>
+          <div className="mb-6 flex w-fit items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5 pr-4">
+            <QrCode value={phoneLink} size={76} download={false} />
+            <p className="max-w-[13rem] text-xs leading-snug text-side-ink/80"><b className="block text-sm text-white">Rather use your phone?</b>
+              Scan with the phone camera to {view === "login" ? "log in or " : ""}create your account there.</p>
+          </div>
+          <p className="text-xs text-side-ink/50">AI output is advisory. The advocate reviews, verifies and approves everything filed.</p>
+        </div>
       </div>
 
       {/* Form */}

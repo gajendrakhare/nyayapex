@@ -11,6 +11,7 @@ import { Alert, Button, Input, Label, Select } from "@/components/ui";
 import { api, contactOf, inviteContact, type AccountType, type Me } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
 import { takeNext } from "@/lib/next";
+import { CardScan, type CardFields } from "@/components/CardScan";
 import { BAR_COUNCILS, COURSES, COURTS, PRACTICE, enrolmentYearError, type Proof } from "@/lib/professional";
 
 const TYPES: { id: AccountType; title: string; sub: string; icon: typeof Scale }[] = [
@@ -53,6 +54,31 @@ export default function OnboardingPage() {
   const needsBar = (mode === "create" && (type === "advocate" || (type === "firm" && isAdvocate))) || joinAsAdvocate;
 
   const setP = (k: string, v: string | boolean | string[]) => setProfile((p) => ({ ...p, [k]: v }));
+
+  /** Values read from a scanned card go only into fields that are still empty; returns the ones filled. */
+  function fromCard(f: CardFields): string[] {
+    const keys: string[] = [];
+    const empty = (v: unknown) => !(typeof v === "string" ? v.trim() : v);
+    const pick = (list: string[], v?: string) => {
+      const n = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+      const x = v ? n(v) : "";
+      return x ? list.find((b) => n(b) === x) ?? list.find((b) => n(b).includes(x) || b.split(/,|&| and /).some((p) => n(p) && x.includes(n(p)))) : undefined;
+    };
+    if (f.name && empty(name)) { setName(f.name); keys.push("name"); }
+    if (f.email && empty(email) && !user?.has_password) { setEmail(f.email); keys.push("email"); }
+    const p: Profile = {};
+    const bar = pick(BAR_COUNCILS, f.state_bar_council);
+    if (bar && empty(profile.state_bar_council)) { p.state_bar_council = bar; keys.push("state_bar_council"); }
+    for (const k of ["bar_enrolment_no", "enrolment_year", "aor_code", "college", "student_id", "designation"] as const)
+      if (f[k] && empty(profile[k])) { p[k] = f[k]; keys.push(k); }
+    if (p.aor_code) p.is_aor = true;
+    const course = pick(COURSES, f.course);
+    if (course && empty(profile.course)) { p.course = course; keys.push("course"); }
+    if (Object.keys(p).length) setProfile((x) => ({ ...x, ...p }));
+    if (f.firm_name && empty(wsName) && (type === "firm" || type === "corporate")) { setWsName(f.firm_name); keys.push("firm_name"); }
+    if (f.city && empty(ws.city) && type === "firm") { setWs((w) => ({ ...w, city: f.city as string })); keys.push("city"); }
+    return keys;
+  }
   const toggle = (k: string, v: string) => {
     const cur = (profile[k] as string[] | undefined) ?? [];
     setP(k, cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
@@ -173,6 +199,11 @@ export default function OnboardingPage() {
           <Panel title={mode === "join" ? `Join ${invite?.workspace}` : TYPES.find((t) => t.id === type)?.title ?? "Your details"}
             sub={mode === "join" ? `You'll join as ${invite?.role_label}.` : "Tell us about you."}>
             <div className="space-y-4">
+              {mode === "create" && type && type !== "individual" && (
+                <CardScan onFields={fromCard} proofBelow={needsBar || type === "student"}
+                  hint={type === "student" ? "Photograph your college ID card." : needsBar ? "Photograph your Bar Council ID card or Certificate of Practice."
+                    : "Photograph your visiting card."} />
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><Label>Full name</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={type === "individual" ? "Your name" : "As on Bar Council card / ID"} /></div>
                 <div><Label hint={user?.has_password ? "your login" : "optional"}>Email</Label><Input type="email" value={email} disabled={!!user?.has_password} onChange={(e) => setEmail(e.target.value)} /></div>

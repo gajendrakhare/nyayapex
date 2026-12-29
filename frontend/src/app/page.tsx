@@ -7,6 +7,7 @@ import Link from "next/link";
 import { CtaBand, Eyebrow, Faq, IconCard, NavyBand, Section, Site } from "@/components/site/Site";
 import { SOCIAL } from "@/components/site/Social";
 import { Tour, type TourItem } from "@/components/site/Tour";
+import { QrCode } from "@/components/QrCode";
 import {
   DeskShot, DirectoryShot, ExplainShot, HearingShot, PrecedentShot, RegistryShot, ResearchShot, ScalesArt, TickList,
 } from "@/components/site/Visuals";
@@ -136,6 +137,11 @@ export default function Home() {
               <Link href="/login?view=register" className="inline-flex items-center gap-2 rounded-xl bg-[#d4af37] px-6 py-3.5 text-sm font-semibold text-[#0b2d6b] shadow-lg shadow-black/25 hover:brightness-105">
                 Create account<ArrowRight className="h-4 w-4" /></Link>
               <Link href="/advocates" className="inline-flex items-center gap-2 rounded-xl border border-white/25 px-6 py-3.5 text-sm font-medium text-white hover:bg-white/10">Find an advocate</Link>
+            </div>
+            <div className="mt-6 hidden w-fit items-center gap-3 rounded-2xl border border-white/15 bg-white/5 p-2.5 pr-4 md:flex">
+              <QrCode value="https://nyayapex.ai/login?view=register" size={76} download={false} />
+              <p className="max-w-[13rem] text-xs leading-snug text-[#cfd8ec]"><b className="block text-sm text-white">Sign up on your phone</b>
+                Scan with the phone camera to open Create account there.</p>
             </div>
             <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#cfd8ec]/80">
               <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#d4af37]" />Sources on every answer</span>

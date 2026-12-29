@@ -15,7 +15,7 @@ from ..auth import current_user, end_session, member, require_roles, start_sessi
 from ..config import settings
 from ..db import get_db
 from ..models import ROLES, ClientAccess, Invite, User, Workspace
-from ..services import mailer, notify, otp, passwords, referrals, storage
+from ..services import id_scan, mailer, notify, otp, passwords, referrals, storage
 from ..services.ratelimit import client_ip, hit
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -504,6 +504,22 @@ def update_professional(body: DetailsIn, user: User = Depends(current_user), db:
     user.profile = {**new, **kept}
     db.commit()
     return user_dict(user, db)
+
+
+@router.post("/auth/scan-card")
+async def scan_card(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Read a Bar Council ID, Certificate of Practice, college ID or visiting card to fill in the sign-up form.
+    The picture is not stored; the member checks every value before saving."""
+    hit(f"scan-card:{user.id}", 10, 3600, "Ten cards an hour is the limit. Please type the details, or try again later.")
+    suffix = "." + (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    if suffix == ".jpeg":
+        suffix = ".jpg"
+    data = await file.read(id_scan.MAX_MB * 1024 * 1024 + 1)
+    if len(data) > id_scan.MAX_MB * 1024 * 1024:
+        raise HTTPException(413, f"File larger than {id_scan.MAX_MB} MB.")
+    if suffix not in PROOF_TYPES or not data.startswith(PROOF_TYPES[suffix]):
+        raise HTTPException(400, "Upload a photo (JPG or PNG) or a PDF.")
+    return id_scan.read_card(db, data, suffix, user.workspace_id)
 
 
 @router.post("/auth/verification-proof")
