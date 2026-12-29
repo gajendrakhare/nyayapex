@@ -412,6 +412,74 @@ def export_draft(body: ExportIn, user: User = Depends(professional), db: Session
                              "X-Report": json.dumps({"ready": r["ready"]})})
 
 
+# ---------- Electronic evidence certificate (BSA s.63) ----------
+
+class EvPerson(BaseModel):
+    name: str = Field("", max_length=120)
+    relation: Literal["", "son", "daughter", "spouse"] = ""
+    parent: str = Field("", max_length=120)
+    capacity: Literal["", "residing", "employed"] = ""
+    address: str = Field("", max_length=300)
+    designation: str = Field("", max_length=120)
+    place: str = Field("", max_length=80)
+    control: list[Literal["owned", "maintained", "managed", "operated"]] = []
+
+
+class EvDevice(BaseModel):
+    sources: list[Literal["computer", "dvr", "mobile", "flash", "cd", "server", "cloud", "other"]] = []
+    other_source: str = Field("", max_length=120)
+    make_model: str = Field("", max_length=120)
+    color: str = Field("", max_length=40)
+    serial: str = Field("", max_length=120)
+    device_id: str = Field("", max_length=200)
+    other_info: str = Field("", max_length=1500)
+
+
+class EvFile(BaseModel):
+    name: str = Field("", max_length=260)
+    size: int | None = Field(None, ge=0)
+    modified: str = Field("", max_length=60)
+    sha256: str = Field("", max_length=100)
+    sha1: str = Field("", max_length=80)
+    md5: str = Field("", max_length=60)
+    other_alg: str = Field("", max_length=40)
+    other_value: str = Field("", max_length=200)
+    entered: bool = False
+
+
+class EvidenceCertIn(BaseModel):
+    court: str = Field("", max_length=200)
+    case_title: str = Field("", max_length=200)
+    case_no: str = Field("", max_length=120)
+    party: EvPerson = EvPerson()
+    expert: EvPerson = EvPerson()
+    device: EvDevice = EvDevice()
+    files: list[EvFile] = Field(default_factory=list, max_length=50)
+    part_b: bool = True
+    place: str = Field("", max_length=80)
+    date: str = Field("", max_length=20)
+    computed_at: str = Field("", max_length=40)
+    fmt: Literal["docx", "pdf"] = "docx"
+
+
+@router.post("/evidence/certificate")
+def evidence_certificate(body: EvidenceCertIn, user: User = Depends(member), db: Session = Depends(get_db)):
+    """Certificate under section 63(4)(c) BSA (THE SCHEDULE, Parts A and B) with the hash report, as Word or PDF.
+    Only the hash values come here; the evidence files stay on the user's device."""
+    from ..services import evidence_cert
+
+    data = body.model_dump()
+    errs = evidence_cert.validate(data)
+    if errs:
+        raise HTTPException(422, " ".join(errs))
+    out = evidence_cert.render(data, author=(user.name or ""), pdf=body.fmt == "pdf")
+    db.add(AuditEvent(entity="evidence_cert", entity_id=0, user_id=user.id, event="exported",
+                      detail={"format": body.fmt, "records": len(body.files), "part_b": body.part_b}))
+    db.commit()
+    return Response(out, media_type="application/pdf" if body.fmt == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="Certificate under section 63 BSA.{body.fmt}"'})
+
+
 # ---------- Registry Compliance ----------
 
 @router.post("/compliance/check")

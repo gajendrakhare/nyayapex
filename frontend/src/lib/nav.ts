@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Building2, FolderOpen, FileCheck2, FileQuestionMark, FileSearch, FileSignature, FileText, Gavel, HandHeart, House,
+  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Building2, FolderOpen, FileCheck2, FileQuestionMark, FileSearch, FileSignature, FileText, Fingerprint, Gavel, HandHeart, House,
   Landmark, Languages, LayoutDashboard, Library, MessageCircleQuestionMark, MessagesSquare, PenLine, Scale, ScrollText, ShieldCheck, UserRoundSearch, Users,
 } from "lucide-react";
 import type { Me } from "./api";
@@ -15,6 +15,7 @@ export const NAV: { group: string; items: Item[] }[] = [
       { href: "/my-cases", label: "My cases", icon: Briefcase, feature: "personal" },
       { href: "/understand", label: "Understand a document", icon: FileQuestionMark, feature: "personal" },
       { href: "/ask", label: "Ask about the law", icon: MessageCircleQuestionMark, feature: "personal" },
+      { href: "/evidence-certificate", label: "Electronic evidence certificate", icon: Fingerprint, feature: "personal" },
       { href: "/advocates", label: "Find an advocate", icon: UserRoundSearch, feature: "personal" },
     ],
   },
@@ -55,6 +56,7 @@ export const NAV: { group: string; items: Item[] }[] = [
       { href: "/documents", label: "Document Intelligence", icon: FileText, feature: "documents" },
       { href: "/drafting", label: "Drafting Assistant", icon: PenLine, feature: "drafting" },
       { href: "/compliance", label: "Registry Compliance", icon: ShieldCheck, feature: "compliance" },
+      { href: "/evidence-certificate", label: "Evidence Certificate (s.63 BSA)", icon: Fingerprint, feature: "drafting" },
     ],
   },
   {
@@ -99,6 +101,7 @@ export function navFor(user: Me | null) {
 export function featureForPath(pathname: string): string | undefined {
   if (pathname.startsWith("/matter") || pathname.startsWith("/filing")) return "cases";
   if (pathname.startsWith("/portal")) return "portal";
+  if (pathname.startsWith("/evidence-certificate")) return undefined; // individuals and professionals alike
   for (const s of NAV) for (const i of s.items) {
     if (pathname.startsWith(i.href)) return i.feature;
   }

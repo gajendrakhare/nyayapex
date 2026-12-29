@@ -174,15 +174,21 @@ class _Pdf:
         self.blocks: list[dict] = []
 
     def p(self, text: str, *, bold=False, align=WD_ALIGN_PARAGRAPH.JUSTIFY, left=0.0, hang=0.0, size=None,
-          before=0, after=6, keep=False, num: str | None = None):
+          before=0, after=6, keep=False, num: str | None = None, mono=False):
         self.blocks.append(dict(text=text, bold=bold, align=self.ALIGN.get(align, "justify"), left=left, hang=hang,
-                                size=size, before=before, after=after, keep=keep, num=num))
+                                size=size, before=before, after=after, keep=keep, num=num, mono=mono))
+
+    def page_break(self):
+        self.blocks.append(dict(text="", brk=True, bold=False, align="left", left=0.0, hang=0.0, size=None,
+                                before=0, after=0, keep=False, num=None))
 
     def _html(self, text: str, b: dict) -> str:
         import html as H
         inner = "".join(f'<span style="background-color:#ffff00">{H.escape(x)}</span>' if BLANK.fullmatch(x) else H.escape(x)
                         for x in BLANK.split(text) if x).replace("\n", "<br/>")
         style = f"text-align:{b['align']};" + ("font-weight:bold;" if b["bold"] else "") + (f"font-size:{b['size']}pt;" if b["size"] else "")
+        if b.get("mono"):  # hash values and the like: no ligatures, every character as typed
+            style += "font-family:monospace;"
         return f'<p style="{style}">{inner}</p>'
 
     def save(self) -> bytes:
@@ -206,11 +212,16 @@ class _Pdf:
             _, filled = story(b, b["text"]).place(text_rect(b, 0, 10000))
             return pymupdf.Rect(filled).height
 
-        heights = [height(b) for b in self.blocks]
+        heights = [0 if b.get("brk") else height(b) for b in self.blocks]
         buf = io.BytesIO()
         writer = pymupdf.DocumentWriter(buf)
         dev, y = writer.begin_page(a4), top
         for i, b in enumerate(self.blocks):
+            if b.get("brk"):  # a new page (nothing to do when the page is still empty)
+                if y > top:
+                    writer.end_page()
+                    dev, y = writer.begin_page(a4), top
+                continue
             need = heights[i] + b["before"]
             if b["keep"] and i + 1 < len(self.blocks):  # a heading goes with what follows (moved whole unless very long)
                 nh = heights[i + 1]
