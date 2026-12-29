@@ -23,11 +23,16 @@ KINDS = {
     "services": "Services / MSA", "software": "Software licence / SaaS", "premises": "Lease / leave and licence",
     "partnership": "Partnership deed", "sale_immovable": "Agreement to sell (immovable property)", "gift": "Gift deed",
     "llp": "LLP agreement", "settlement": "Settlement agreement", "loan": "Loan agreement", "sha": "Shareholders' agreement",
+    "csr": "CSR MoU", "franchise": "Franchise", "jv": "Joint venture", "development": "Development agreement (real estate)",
     "other": "Other agreement",
 }
 
 # The words that usually show the kind of agreement, strongest first.
 _GUESS = [
+    ("csr", r"corporate social responsibility|\bcsr\b|implementing agency"),
+    ("development", r"development agreement|development rights|\bthe developer\b[^.]{0,200}\bowner\b"),
+    ("franchise", r"\bfranchis(e|or|ee)\b"),
+    ("jv", r"joint venture|collaboration agreement|consortium"),
     ("llp", r"limited liability partnership agreement|\bllp agreement\b|designated partners?"),
     ("sha", r"shareholders'? agreement|founders'? agreement|tag[- ]along|drag[- ]along"),
     ("settlement", r"settlement agreement|compromise deed|full and final settlement|mediated settlement"),
@@ -47,8 +52,8 @@ _GUESS = [
     ("services", r"master services|service agreement|statement of work|\bservice provider\b"),
 ]
 
-COMMERCIAL = {"distribution", "supply", "consultancy", "services", "software", "recruitment", "nda", "ip"}
-PAYING = {"distribution", "supply", "consultancy", "services", "software", "recruitment"}
+COMMERCIAL = {"distribution", "supply", "consultancy", "services", "software", "recruitment", "nda", "ip", "franchise", "jv"}
+PAYING = {"distribution", "supply", "consultancy", "services", "software", "recruitment", "franchise"}
 # Contract checks that do not fit a kind: a gift deed is the donor's deed (no disputes, notices or termination), and a
 # partnership ends by dissolution, which has its own check.
 SKIP = {"gift": {"law", "disputes", "seat", "notices", "termination", "entire"}, "partnership": {"termination"},
@@ -145,11 +150,11 @@ CHECKS = [
          when=r"assign[^.;]{0,120}(copyright|intellectual property)", need=r"shall not lapse|19\s*\(4\)|non[- ]exercise|not be deemed to (have )?lapse",
          miss="check", advice="A right not exercised within one year is deemed to lapse unless the assignment says otherwise."),
     # distribution
-    dict(id="rpm", kinds={"distribution"}, title="Resale price maintenance", law="Competition Act, 2002, s. 3(4)(e)",
+    dict(id="rpm", kinds={"distribution", "franchise"}, title="Resale price maintenance", law="Competition Act, 2002, s. 3(4)(e)",
          bad=r"(shall|will) not (re)?sell[^.;]{0,60}(below|less than|lower than)|minimum (re)?sale price|resale price[^.;]{0,40}(fixed|stipulated|determined) by",
          advice="Fixing the resale price is resale price maintenance unless it is clearly stated that lower prices may be "
                 "charged; it is void if it causes an appreciable adverse effect on competition in India."),
-    dict(id="exclusive", kinds={"distribution", "supply"}, title="Exclusivity", law="Competition Act, 2002, s. 3(4)(b), (c)",
+    dict(id="exclusive", kinds={"distribution", "supply", "franchise", "jv"}, title="Exclusivity", law="Competition Act, 2002, s. 3(4)(b), (c)",
          when=r"exclusiv", advice="Exclusive dealing and exclusive distribution are judged by their effect on competition in India: "
                                   "keep the scope, territory and period no wider than the business needs."),
     dict(id="agency", kinds={"distribution"}, title="Agent or distributor?", law="Indian Contract Act, 1872, s. 205",
@@ -222,6 +227,47 @@ CHECKS = [
     dict(id="g_register", kinds={"gift"}, title="Registration", law="Transfer of Property Act, 1882, s. 123; Registration Act, 1908, s. 17(1)(a)",
          need=r"regist", miss="check",
          advice="A gift of immovable property must be made by a registered instrument (moveable property: registered or by delivery)."),
+    # ---- CSR MoU
+    dict(id="c_schedule7", kinds={"csr"}, title="Activity within Schedule VII", law="Companies Act, 2013, s. 135(3)(a) and Schedule VII",
+         need=r"schedule vii", miss="missing", advice="Name the Schedule VII item the project falls under."),
+    dict(id="c_utilisation", kinds={"csr"}, title="Reports and utilisation certificate", law="Companies Act, 2013, s. 135",
+         need=r"utili[sz]ation certificate|utili[sz]ation report", miss="missing",
+         advice="Require progress reports and a utilisation certificate for each tranche, and the right to audit."),
+    dict(id="c_refund", kinds={"csr"}, title="Return of unspent or misused funds", law="Companies Act, 2013, s. 135(5), (6)",
+         need=r"unspent|refund|return(ed)? to the company", miss="missing",
+         advice="Unspent or misused funds must come back so the Company can meet s. 135(5), (6)."),
+    dict(id="c_registration", kinds={"csr"}, title="Implementing agency's registration", law="Companies Act, 2013, s. 135; CSR Rules",
+         need=r"csr-?1|registered[^.;]{0,80}csr|registration[^.;]{0,60}csr", miss="check",
+         advice="Check that the Implementing Agency is registered for CSR activities [VERIFY: CSR Rules]."),
+    # ---- franchise
+    dict(id="f_tm", kinds={"franchise"}, title="Trade marks and licence", law="Trade Marks Act, 1999, ss. 48, 49, 53",
+         need=r"trade ?marks?", miss="missing", advice="Say the franchisor owns the marks and the franchisee uses them only as permitted."),
+    dict(id="f_fees", kinds={"franchise"}, title="Fees and royalty", law="", need=r"royalt|franchise fee", miss="missing",
+         advice="State the initial fee, the royalty and when they are paid."),
+    dict(id="f_quality", kinds={"franchise"}, title="Standards and quality control", law="Trade Marks Act, 1999, s. 48(2)",
+         need=r"operations manual|standards|quality", miss="missing", advice="Keep control of quality: the manual, standards and inspection."),
+    dict(id="f_post", kinds={"franchise"}, title="After termination", law="", need=r"de-?brand|cease (to )?us|stop using|discontinue (the )?use",
+         miss="missing", advice="Say that the franchisee stops using the brand and system when the agreement ends."),
+    # ---- joint venture
+    dict(id="j_contribution", kinds={"jv"}, title="Contributions", law="", need=r"contribut", miss="missing",
+         advice="State what each party contributes and when."),
+    dict(id="j_profit", kinds={"jv"}, title="Profits and losses", law="", need=r"profits?[^.;]{0,120}(ratio|proportion|share|per ?cent|%)|share (in|of) (the )?profits",
+         miss="missing", advice="State how profits, losses and costs are shared."),
+    dict(id="sh_deadlock", kinds={"jv"}, title="Deadlock", law="", need=r"deadlock", miss="missing", advice="Say how a deadlock is resolved."),
+    dict(id="j_exit", kinds={"jv"}, title="Exit", law="", need=r"\bexit\b|buy-?out", miss="missing", advice="Agree the exit routes and price now."),
+    # ---- development agreement
+    dict(id="s_title", kinds={"development"}, title="Title and documents", law="Transfer of Property Act, 1882, s. 55(1)",
+         need=r"\btitle\b", miss="missing", advice="Add the owner's title, the title documents and disclosure of defects."),
+    dict(id="d_share", kinds={"development"}, title="Owner's share", law="", need=r"built-?up area|owner'?s share|revenue shar|allot",
+         miss="missing", advice="State the owner's share of area or revenue and which units."),
+    dict(id="d_timeline", kinds={"development"}, title="Timelines", law="", need=r"timeline|completion date|(complet|construct)[^.;]{0,80}(within|by|months|years)",
+         miss="missing", advice="Fix the dates for approvals, start and completion, with consequences for delay."),
+    dict(id="d_rera", kinds={"development"}, title="RERA registration", law="Real Estate (Regulation and Development) Act, 2016, ss. 3, 13",
+         need=r"real estate regulatory|\brera\b|real estate \(regulation", miss="missing",
+         advice="Register the project before any advertisement, booking or sale; registered agreements for sale before taking over 10%."),
+    dict(id="d_register", kinds={"development"}, title="Registration of this agreement", law="Registration Act, 1908, s. 17(1A); Transfer of Property Act, 1882, s. 53A",
+         need=r"regist(er|ration)[^.;]{0,80}(this agreement|registration act)", miss="check",
+         advice="If possession is given under it, register the agreement."),
     # ---- LLP agreement
     dict(id="l_contribution", kinds={"llp"}, title="Contribution of partners", law="", need=r"contribut", miss="missing",
          advice="State each partner's contribution and its value."),

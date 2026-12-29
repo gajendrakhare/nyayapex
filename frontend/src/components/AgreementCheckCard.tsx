@@ -26,7 +26,7 @@ const VERDICT = { risk: "bad", incomplete: "warn", check: "good" } as const;
 // Agreements where no one is paid for goods or services, so the MSMED Act's 45 days do not arise.
 const NO_MSME = ["agr_nda_mutual", "agr_nda_oneway", "agr_employment", "agr_leave_licence", "agr_ip_assignment", "agr_rent",
   "agr_poa_special", "agr_poa_general", "agr_mou", "agr_partnership", "agr_sale", "agr_gift", "agr_llp", "agr_settlement",
-  "agr_loan", "agr_sha"];
+  "agr_loan", "agr_sha", "agr_csr", "agr_jv", "agr_development"];
 
 export function insertClause(text: string, title: string, clause: string): string {
   const lines = text.split("\n");

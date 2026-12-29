@@ -14,7 +14,8 @@ TEMPLATE_KIND = {"agr_employment": "employment", "agr_recruitment": "recruitment
                  "agr_supply": "supply", "agr_consultancy": "consultancy", "agr_services": "services",
                  "agr_software": "software", "agr_leave_licence": "premises", "agr_rent": "premises",
                  "agr_partnership": "partnership", "agr_sale": "sale_immovable", "agr_gift": "gift",
-                 "agr_llp": "llp", "agr_settlement": "settlement", "agr_loan": "loan", "agr_sha": "sha"}
+                 "agr_llp": "llp", "agr_settlement": "settlement", "agr_loan": "loan", "agr_sha": "sha",
+                 "agr_csr": "csr", "agr_franchise": "franchise", "agr_jv": "jv", "agr_development": "development"}
 
 F = "[TO BE FILLED]"
 
@@ -181,6 +182,45 @@ FIXES: dict[str, tuple[str, str]] = {
     "g_register": ("Registration", "This Deed shall be presented for registration before the Sub-Registrar having jurisdiction "
                    "over the Property."),
     "g_revoke": ("No revocation", "This gift is absolute and irrevocable."),
+    "c_schedule7": ("CSR activity", "The Project is a CSR activity within item " + F + " of Schedule VII to the Companies Act, "
+                    "2013 and is undertaken under the Company's CSR Policy approved by its Board."),
+    "c_utilisation": ("Reports and utilisation", f"The Implementing Agency shall give the Company a progress report every {F} "
+                      "months and a utilisation certificate, signed by its chief executive and its auditor, for each tranche "
+                      "within thirty days of its use and for the whole Project within sixty days of completion. Its books "
+                      "relating to the Project shall be open to the Company's inspection and audit."),
+    "c_refund": ("Unspent and misused funds", f"Any part of the funds not spent on the Project by {F}, or used for any other "
+                 "purpose, shall be returned to the Company with any interest earned on it within thirty days of the "
+                 "Company's written demand."),
+    "c_registration": ("Eligibility", "The Implementing Agency represents that it is registered with the Central Government "
+                       f"to undertake CSR activities (registration no. {F}) and shall keep that registration and its tax "
+                       "registrations valid throughout the term."),
+    "f_tm": ("Trade marks", "The Franchisor is and remains the owner of the Trade Marks. The Franchisee shall use them only as "
+             "permitted by this Agreement and the operations manual, and only during the term. All goodwill from the use "
+             "belongs to the Franchisor, and only the Franchisor may take action for infringement."),
+    "f_fees": ("Fees", f"The Franchisee shall pay an initial franchise fee of Rs {F} on signing, and a royalty of {F} per cent of "
+               f"gross sales for each month by the {F} day of the following month, with GST as applicable."),
+    "f_quality": ("Standards", "The Franchisee shall run the business strictly in accordance with the operations manual and "
+                  "the Franchisor's standards, and shall allow the Franchisor to inspect the premises and records on "
+                  "reasonable notice."),
+    "f_post": ("After termination", "On expiry or termination the Franchisee shall immediately stop using the Trade Marks and "
+               "the system, remove all branding from the premises, return the operations manual and pay all sums due."),
+    "j_contribution": ("Contributions", f"Each Party shall contribute to the joint venture as follows: {F}, by the dates stated "
+                       "in the Schedule."),
+    "j_profit": ("Profits and losses", f"Profits and losses of the joint venture shall be shared between the Parties in the "
+                 f"ratio {F}."),
+    "j_exit": ("Exit", f"Either Party may exit after {F} years by written notice of {F} months, in which case the other Party "
+               "may buy the exiting Party's interest at fair value fixed by an independent valuer appointed jointly."),
+    "d_share": ("Owner's share", f"In consideration of the development rights, the Developer shall allot to the Owner {F} per "
+                "cent of the total saleable built-up area, being the units identified in the Schedule, completed to the "
+                "agreed specifications."),
+    "d_timeline": ("Timelines", f"The Developer shall apply for all approvals within {F} months of signing, start construction "
+                   f"within {F} months of plan sanction and complete the project within {F} months of start, subject only to "
+                   "force majeure."),
+    "d_rera": ("Real estate regulation", "The Developer shall register the project with the Real Estate Regulatory Authority "
+               "before advertising, booking or selling any unit, and shall comply with the Real Estate (Regulation and "
+               "Development) Act, 2016 towards all buyers."),
+    "d_register": ("Registration", "This Agreement shall be registered under the Registration Act, 1908, the stamp duty and "
+                   "registration charges being borne by the Developer."),
     "l_contribution": ("Contribution", f"Each Partner shall contribute to the LLP as follows: {F}. Further contribution shall "
                        "be made only as all the Partners agree in writing. No interest is payable on contribution."),
     "l_designated": ("Designated partners", f"{F} and {F} shall be the designated partners of the LLP, at least one of whom "
