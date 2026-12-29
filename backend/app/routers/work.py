@@ -386,27 +386,29 @@ class ExportIn(ReadinessIn):
     title: str = Field("Draft", max_length=200)
     ai_log_id: int | None = None
     template: str = Field("", max_length=80)  # the format drafted: an agreement is laid out as an agreement
+    fmt: Literal["docx", "pdf"] = "docx"
 
 
 @router.post("/drafting/export")
 def export_draft(body: ExportIn, user: User = Depends(professional), db: Session = Depends(get_db)):
-    """Word file of the draft, laid out as a typed legal document. Unless every readiness check passes, every page is
-    headed as a draft."""
+    """Word file (or PDF) of the draft, laid out as a typed legal document. Unless every readiness check passes, every
+    page is headed as a draft."""
     from ..services import draft_docx
     from ..services.district_formats import FORMATS
 
     r = readiness(db, user, body)
     agreement = bool(FORMATS.get(body.template, {}).get("agreement"))
     mark = "" if r["ready"] else ("Draft for review - not for signature" if agreement else "DRAFT - NOT FILING-READY")
-    data = draft_docx.render(body.text, title=body.title, agreement=agreement, mark=mark,
+    pdf = body.fmt == "pdf"
+    data = draft_docx.render(body.text, title=body.title, agreement=agreement, mark=mark, pdf=pdf,
                              author=(user.name or (user.workspace.name if user.workspace else "") or ""))
     db.add(AuditEvent(entity="draft", entity_id=body.ai_log_id or 0, user_id=user.id,
                       event="exported_ready" if r["ready"] else "exported_draft",
-                      detail={"title": body.title, "checks": {c["key"]: c["ok"] for c in r["checks"]}, "chars": len(body.text)}))
+                      detail={"title": body.title, "format": body.fmt, "checks": {c["key"]: c["ok"] for c in r["checks"]}, "chars": len(body.text)}))
     db.commit()
     name = re.sub(r"[^A-Za-z0-9 ._()-]", "", body.title)[:80] or "Draft"
-    return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    headers={"Content-Disposition": f'attachment; filename="{name}{"" if r["ready"] else " - DRAFT"}.docx"',
+    return Response(data, media_type="application/pdf" if pdf else "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="{name}{"" if r["ready"] else " - DRAFT"}.{body.fmt}"',
                              "X-Report": json.dumps({"ready": r["ready"]})})
 
 

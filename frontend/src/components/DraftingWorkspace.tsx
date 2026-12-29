@@ -164,10 +164,10 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
     setChecking(false);
   }
 
-  async function exportWord() {
+  async function exportFile(fmt: "docx" | "pdf") {
     setError(null);
     try {
-      const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tplLabel, ai_log_id: logId, template: form.template }, `${tplLabel}.docx`);
+      const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tplLabel, ai_log_id: logId, template: form.template, fmt }, `${tplLabel}.${fmt}`);
       if (r && !r.ready) checkReady();
     } catch (e) { setError((e as Error).message); }
   }
@@ -312,7 +312,8 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
               <Card title={<span className="flex items-center gap-2">Draft {aiUsed ? <AiLabel /> : <Badge>Standard format</Badge>}</span>}
                 actions={<div className="flex gap-1">
                   <Button variant="ghost" onClick={recheck} title="Re-check risks"><RefreshCw className="h-4 w-4" /></Button>
-                  <Button variant="ghost" onClick={exportWord} title="Download as Word (marked DRAFT until every readiness check passes)"><Download className="h-4 w-4" /></Button>
+                  <Button variant="ghost" onClick={() => exportFile("docx")} title="Download as Word, to edit (marked as a draft until every readiness check passes)"><Download className="h-4 w-4" />Word</Button>
+                  <Button variant="ghost" onClick={() => exportFile("pdf")} title="Download as PDF, to print or send (marked as a draft until every readiness check passes)"><FileDown className="h-4 w-4" />PDF</Button>
                 </div>}>
                 <Alert tone={aiUsed ? "warn" : "info"}>{disclaimer}</Alert>
                 <textarea ref={editor} value={draft} onChange={(e) => { setDraft(e.target.value); setReady(null); }}
@@ -386,8 +387,11 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                     ))}
                   </ul>
                 )}
-                {ready && <div className="mt-4"><Alert tone={ready.ready ? "good" : "warn"}>{ready.ready ? (agreement ? "All checks pass. The Word export carries no draft marking; settle the commercial terms and the stamp duty before signing." : "Filing-ready. The Word export carries no draft marking; still run Registry Compliance on the final paper-book PDF.") : "Not filing-ready. A Word export is headed “DRAFT – NOT FILING-READY” on every page until all checks pass."}</Alert></div>}
-                <div className="mt-4"><Button variant="secondary" onClick={exportWord}><FileDown className="h-4 w-4" />Download Word</Button></div>
+                {ready && <div className="mt-4"><Alert tone={ready.ready ? "good" : "warn"}>{ready.ready ? (agreement ? "All checks pass. The Word and PDF files carry no draft marking; settle the commercial terms and the stamp duty before signing." : "Filing-ready. The Word and PDF files carry no draft marking; still run Registry Compliance on the final paper-book PDF.") : (agreement ? "Not final yet. Until all checks pass, every page of the Word or PDF file is marked “Draft for review – not for signature”." : "Not filing-ready. Until all checks pass, every page of the Word or PDF file is headed “DRAFT – NOT FILING-READY”.")}</Alert></div>}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={() => exportFile("docx")}><Download className="h-4 w-4" />Download Word</Button>
+                  <Button variant="secondary" onClick={() => exportFile("pdf")}><FileDown className="h-4 w-4" />Download PDF</Button>
+                </div>
               </Card>
             </>
           ) : (
