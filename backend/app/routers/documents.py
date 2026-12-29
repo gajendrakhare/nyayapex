@@ -3,7 +3,7 @@ from typing import Literal
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..auth import member
@@ -295,3 +295,56 @@ def download(doc_id: int, user: User = Depends(member), db: Session = Depends(ge
     access.log_document(db, d, user, "document_downloaded")
     db.commit()
     return storage.download(storage.read(d.sha256, suffix), d.filename)
+
+
+# ---------- contradictions and omissions between a witness's statements ----------
+
+class ContraDoc(BaseModel):
+    id: int
+    role: Literal["fir", "police", "magistrate", "chief", "cross", "complaint", "chargesheet", "medical", "other"] = "other"
+    pages: str = Field("", max_length=80)
+
+
+class ContraIn(BaseModel):
+    docs: list[ContraDoc] = Field(min_length=2, max_length=8)
+    witness: str = Field("", max_length=120)
+    focus: str = Field("", max_length=300)
+    deep: bool = True
+
+
+@router.post("/contradictions")
+def contradictions(body: ContraIn, user: User = Depends(member), db: Session = Depends(get_db)):
+    """Compare a witness's statements (in the order they were made): contradictions, omissions and improvements, each
+    quote checked against the page it is said to be on, with questions for cross-examination."""
+    from ..services import contradictions as C
+
+    if len({d.id for d in body.docs}) != len(body.docs):
+        raise HTTPException(400, "Each document can be chosen once.")
+    docs = []
+    for x in body.docs:
+        d = _own(db, x.id, user)
+        if d.status != "done":
+            raise HTTPException(409, f"{d.filename} is still being read. Try again when it is ready.")
+        docs.append((d, x.role, x.pages))
+        access.log_document(db, d, user, "document_queried", question=f"contradictions: {body.witness[:100]}")
+    db.commit()
+    try:
+        return C.find(db, user, docs, witness=body.witness, focus=body.focus, deep=body.deep)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class ContraExportIn(BaseModel):
+    result: dict
+    title: str = Field("", max_length=200)
+    fmt: Literal["docx", "pdf"] = "docx"
+
+
+@router.post("/contradictions/export")
+def contradictions_export(body: ContraExportIn, user: User = Depends(member)):
+    from fastapi.responses import Response
+    from ..services import contradictions as C
+
+    data = C.report(body.result, pdf=body.fmt == "pdf", author=user.name or "", title=body.title)
+    return Response(data, media_type="application/pdf" if body.fmt == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="Contradictions and omissions.{body.fmt}"'})
