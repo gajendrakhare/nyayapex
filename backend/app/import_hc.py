@@ -20,8 +20,10 @@ Stops on its own when the database reaches --db-limit-gb. PDFs are not stored: t
 
 import argparse
 import io
+import os
 import re
 import sys
+import tarfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
@@ -41,6 +43,35 @@ COURTS = {"DHC": {"code": "7_26"}, "AHC": {"code": "9_13"}, "PHHC": {"code": "3_
           "BHC": {"code": "27_1"}, "RHC": {"code": "8_9"}, "GHC": {"code": "24_17"}, "UKHC": {"code": "5_15"},
           "CHC": {"code": "19_16"}, "MHC": {"code": "33_10"}, "KARHC": {"code": "29_3"}, "KERHC": {"code": "32_4"}, "APHC": {"code": "28_2"}, "TSHC": {"code": "36_29"}, "PATHC": {"code": "10_8"}, "ORIHC": {"code": "21_11"}, "JHARHC": {"code": "20_7"}, "CGHC": {"code": "22_18"}, "GAUHC": {"code": "18_6"}, "HPHC": {"code": "2_5"}, "JKHC": {"code": "1_12"}, "SKHC": {"code": "11_24"}, "MEGHC": {"code": "17_21"}, "MANHC": {"code": "14_25"}, "TRIHC": {"code": "16_20"}}
 CHUNK = 150  # PDFs held in memory at a time
+# Benches of each court, from the dataset's own list (opendata/docs/high_courts.csv), so the bucket need not be listed.
+BENCHES = {
+    "9_13": ["cisdb_16012018", "cishclko"],
+    "27_1": ["newos_spl", "hcbgoa", "testcase", "hcaurdb", "newos", "newas", "kolhcdb"],
+    "19_16": ["calcutta_appellate_side", "calcutta_circuit_bench_at_jalpaiguri", "calcutta_original_side", "calcutta_circuit_bench_at_port_blair"],
+    "18_6": ["nlghccis", "azghccis", "arghccis", "asghccis"],
+    "36_29": ["taphc"],
+    "28_2": ["aphc"],
+    "22_18": ["cghccisdb"],
+    "7_26": ["dhcdb"],
+    "24_17": ["gujarathc"],
+    "2_5": ["cmis"],
+    "1_12": ["jammuhc", "kashmirhc"],
+    "20_7": ["jhar_pg"],
+    "29_3": ["karhcdharwad", "karnataka_bng_old", "karhckalaburagi"],
+    "32_4": ["highcourtofkerala"],
+    "23_23": ["mphc_db_ind", "mphc_db_jbp", "mphc_db_gwl"],
+    "14_25": ["manipurhc_pg"],
+    "17_21": ["meghalaya"],
+    "21_11": ["cisnc"],
+    "3_22": ["phhc"],
+    "8_9": ["rhcjodh240618", "jaipur"],
+    "11_24": ["sikkimhc_pg"],
+    "16_20": ["thcnc"],
+    "5_15": ["ukhcucis_pg"],
+    "33_10": ["hc_cis_mas", "mdubench"],
+    "10_8": ["patnahcucisdb94"],
+}
+WITHHELD_URL = f"{BUCKET}/metadata/withheld/withheld.parquet"  # judgments a court forbade publishing: never imported
 # Madhya Pradesh's "description" is only the letterhead, so nothing in it tells a judgment from an order. The PDF's
 # size does: in 2023, files under 100 KB were mostly 2-4 page orders, while 85-100% of those over 150 KB were judgments.
 MIN_PDF_KB = {"MPHC": 100}
@@ -59,8 +90,17 @@ COURT_MARKS = {
 }
 
 
+# Courts whose metadata gives only the first line or two of the PDF: drop the obvious daily orders, read the rest in full.
+SCREEN_BY_PDF = {"CHC", "MHC", "KARHC", "KERHC", "APHC", "TSHC", "PATHC", "ORIHC", "JHARHC", "CGHC", "GAUHC", "HPHC", "JKHC",
+                 "SKHC", "MEGHC", "MANHC", "TRIHC"}
+DAILY_ORDER_RE = re.compile(r"Record\s+of\s+Proceedings?|Order\s*Sheet|Daily\s+Order|Proceedings\s+Sheet|\bROP\b|"
+                            r"Office\s+Notes|Interim\s+Order", re.I)
+
+
 def looks_like_judgment(description: str, forum: str = "DHC", size: int | None = None) -> bool:
     d = description or ""
+    if forum in SCREEN_BY_PDF:
+        return not DAILY_ORDER_RE.search(d[:400])
     if forum in MIN_PDF_KB:
         return size is not None and size >= MIN_PDF_KB[forum] * 1024
     if forum in COURT_MARKS:
@@ -84,22 +124,98 @@ def _list(prefix: str, client: httpx.Client) -> list[str]:
     return re.findall(r"<Prefix>([^<]+)</Prefix>", r.text)[1:]  # first <Prefix> echoes the query
 
 
-def year_rows(court: str, year: int, client: httpx.Client) -> list[dict]:
+def year_rows(court: str, year: int, client: httpx.Client, withheld: set[str] = frozenset()) -> list[dict]:
     import pyarrow.parquet as pq
 
     rows = []
-    for bench_prefix in _list(f"metadata/parquet/year={year}/court={court}/", client):
-        bench = bench_prefix.rstrip("/").split("=")[-1]
-        r = client.get(f"{BUCKET}/{bench_prefix}metadata.parquet")
-        if r.status_code == 404:
+    for bench in BENCHES[court]:
+        r = client.get(f"{BUCKET}/metadata/parquet/year={year}/court={court}/bench={bench}/metadata.parquet")
+        if r.status_code in (403, 404):
             continue
         r.raise_for_status()
-        cols = ["title", "description", "judge", "pdf_link", "cnr", "date_of_registration", "decision_date"]
-        for row in pq.read_table(io.BytesIO(r.content), columns=cols).to_pylist():
-            if row.get("pdf_link"):
+        table = pq.read_table(io.BytesIO(r.content))
+        cols = [c for c in ("title", "description", "judge", "pdf_link", "cnr", "date_of_registration", "decision_date", "withheld")
+                if c in table.schema.names]
+        for row in table.select(cols).to_pylist():
+            if row.get("pdf_link") and not row.get("withheld") and row.get("cnr") not in withheld:
                 row["bench"], row["year"] = bench, year
                 rows.append(row)
     return rows
+
+
+def withheld_cnrs(client: httpx.Client) -> set[str]:
+    """CNRs of judgments withheld at a court's direction (the dataset asks copies to leave them out too)."""
+    import pyarrow.parquet as pq
+
+    r = client.get(WITHHELD_URL)
+    r.raise_for_status()
+    return {c for c in pq.read_table(io.BytesIO(r.content), columns=["cnr"]).column("cnr").to_pylist() if c}
+
+
+class _Stream(io.RawIOBase):
+    """A streamed HTTP body as a file, so a tar archive is read as it arrives (never stored on disk)."""
+
+    def __init__(self, resp):
+        self.it, self.buf = resp.iter_bytes(1 << 20), b""
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        while not self.buf:
+            try:
+                self.buf = next(self.it)
+            except StopIteration:
+                return 0
+        n = min(len(b), len(self.buf))
+        b[:n], self.buf = self.buf[:n], self.buf[n:]
+        return n
+
+
+def fetch_rows(court: str, rows: list[dict], client: httpx.Client, s3, workers: int):
+    """(row, pdf bytes, error) for each row. With AWS credentials each PDF is fetched on its own (signed request; since
+    28.12.2026 the dataset serves single files only that way); without them, each tar archive holding a wanted PDF is
+    streamed and only the wanted files are kept."""
+    if s3 is not None:
+        def one(row):
+            key = f"data/pdf/year={row['year']}/court={court}/bench={row['bench']}/{Path(row['pdf_link']).name}"
+            try:
+                return row, s3.get_object(Bucket="indian-high-court-judgments", Key=key)["Body"].read(), None
+            except Exception as e:
+                return row, None, str(e)[:200]
+        with ThreadPoolExecutor(workers) as pool:
+            yield from pool.map(one, rows)
+        return
+    groups: dict[tuple, dict[str, dict]] = {}
+    for r in rows:
+        groups.setdefault((r["bench"], r["year"]), {})[Path(r["pdf_link"]).name] = r
+    for (bench, year), want in groups.items():
+        base = f"{BUCKET}/data/tar/year={year}/court={court}/bench={bench}"
+        try:
+            ix = client.get(f"{base}/data.index.json")
+            ix.raise_for_status()
+            parts = [p for p in ix.json().get("parts", []) if any(Path(f).name in want for f in p.get("files", []))]
+        except Exception as e:
+            for r in want.values():
+                yield r, None, f"index: {str(e)[:150]}"
+            continue
+        for part in parts:
+            try:
+                with client.stream("GET", f"{base}/{part['name']}", timeout=None) as resp:
+                    resp.raise_for_status()
+                    with tarfile.open(fileobj=io.BufferedReader(_Stream(resp), 1 << 20), mode="r|*") as tf:
+                        for m in tf:
+                            name = Path(m.name).name
+                            if m.isfile() and name in want:
+                                yield want.pop(name), tf.extractfile(m).read(), None
+                                if not want:
+                                    break
+            except Exception as e:
+                print(f"  ! tar {bench} {year} {part.get('name')}: {str(e)[:150]}", flush=True)
+            if not want:
+                break
+        for r in want.values():
+            yield r, None, "not found in the archive"
 
 
 def pdf_sizes(court: str, year: int, benches, client: httpx.Client) -> dict[str, int]:
@@ -171,12 +287,18 @@ def run(forum: str, year_from: int, year_to: int, embed_from: int, limit: int | 
     db = SessionLocal()
     have = {k for (k,) in db.query(Document.source_key).filter(Document.source_key.like("hc:%"))}
     client = httpx.Client(timeout=90, headers=corpus.UA, limits=httpx.Limits(max_connections=workers + 2))
+    s3 = None
+    if os.environ.get("AWS_ACCESS_KEY_ID"):
+        import boto3
+        s3 = boto3.client("s3", region_name="ap-south-1")
+    print(f"PDFs: {'one by one (signed requests)' if s3 else 'from the tar archives'}", flush=True)
+    withheld = withheld_cnrs(client)
     added = linked = not_judgment = failed = 0
     started = time.time()
     try:
         for year in range(year_to, year_from - 1, -1):
             embed = year >= embed_from
-            rows = year_rows(court, year, client)
+            rows = year_rows(court, year, client, withheld)
             if forum in MIN_PDF_KB:
                 sizes = pdf_sizes(court, year, {r["bench"] for r in rows}, client)
                 for r in rows:
@@ -187,6 +309,7 @@ def run(forum: str, year_from: int, year_to: int, embed_from: int, limit: int | 
                   f"{len(todo)} to check ({'with' if embed else 'without'} meaning search)", flush=True)
             if dry_run:
                 continue
+            stream = fetch_rows(court, todo, client, s3, workers)
             for i in range(0, len(todo), CHUNK):
                 if (gb := db_gb(db)) >= db_limit_gb:
                     print(f"database at {gb:.2f} GB (limit {db_limit_gb}); stopping to stay within the disk budget", flush=True)
@@ -194,8 +317,9 @@ def run(forum: str, year_from: int, year_to: int, embed_from: int, limit: int | 
                 if limit is not None and added >= limit:
                     print(f"reached --limit {limit}; stopping", flush=True)
                     return
-                with ThreadPoolExecutor(workers) as pool:
-                    results = list(pool.map(lambda r: _download(client, court, r), todo[i:i + CHUNK]))
+                results = [x for _, x in zip(range(CHUNK), stream)]
+                if not results:
+                    break
                 newly_rejected = []
                 for row, data, err in results:
                     if err:
