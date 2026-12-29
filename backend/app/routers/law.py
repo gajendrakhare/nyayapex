@@ -560,3 +560,59 @@ def applicable_law(case_id: int, offence_date: date | None = None, user: User = 
             item["applicable_note"] = f"{S.CATALOGUE[code]['title']} governs an offence of {offence_date:%d.%m.%Y} (before 01.07.2024)."
         out.append(item)
     return {"case_id": case.id, "offence_date": offence_date, "documents_scanned": len(docs), "provisions": out}
+
+
+# ---------------------------------------------------------------- old criminal law in a draft
+
+OLD_NEW = {"IPC": "BNS", "CRPC": "BNSS", "IEA": "BSA"}
+NEW_OLD = {v: k for k, v in OLD_NEW.items()}
+SAVINGS = {
+    "IPC": "BNS s.358(2): offences committed before 1 July 2024 stay punishable, and proceedings for them continue, under the IPC.",
+    "CRPC": "BNSS s.531(2)(a): an appeal, application, trial, inquiry or investigation pending on 1 July 2024 continues under the CrPC.",
+    "IEA": "BSA s.170(2): an application, trial, inquiry, investigation, proceeding or appeal pending on 1 July 2024 is dealt with under the Evidence Act.",
+}
+
+
+class OldLawIn(BaseModel):
+    text: str = Field(max_length=200_000)
+    offence_date: date | None = None
+    pending_before: bool | None = None  # was the investigation / trial already pending on 1 July 2024?
+
+
+@router.post("/law/old-law-check")
+def old_law_check(body: OldLawIn, _: User = Depends(member), db: Session = Depends(get_db)):
+    """Every IPC / CrPC / Evidence Act section named in a draft, with the BNS / BNSS / BSA section it became - and, when the
+    date of the offence is given, which of the two the draft should cite."""
+    cut = S.NEW_CRIMINAL_LAWS_FROM
+    seen, items = set(), []
+    for code, n in S.find_references(body.text):
+        if code not in OLD_NEW and code not in NEW_OLD or (code, n) in seen:
+            continue
+        seen.add((code, n))
+        old = code in OLD_NEW
+        corr = [c for c in correspondence(db, code, n) if c["direction"] == ("new" if old else "old")]
+        family = code if old else NEW_OLD[code]
+        substantive = family == "IPC"
+        if body.offence_date is None and (substantive or body.pending_before is None):
+            verdict = "check" if old else "ok"
+        elif substantive:
+            before = body.offence_date < cut
+            verdict = "ok" if before == old else "wrong"
+        else:  # procedure and evidence follow the date the proceeding began, not the offence
+            pending = body.pending_before if body.pending_before is not None else (body.offence_date < cut)
+            verdict = "ok" if pending == old else "wrong"
+        if old and verdict == "ok":
+            note = SAVINGS[code]
+        elif old:
+            note = (f"The {OLD_NEW[code]} applies here: cite the corresponding section." if verdict == "wrong"
+                    else f"Repealed from 1 July 2024. Cite the {OLD_NEW[code]} section unless the offence or proceeding is from before that date ({SAVINGS[code]})")
+        else:
+            note = ("The old law applies here: " + SAVINGS[family]) if verdict == "wrong" else ""
+        items.append({"code": code, "number": n, "old": old, "verdict": verdict, "note": note,
+                      "counterparts": [{"code": c["code"], "section": c["section"], "ref": c["ref"], "title": c["title"],
+                                        "relation": c["relation"], "official": c["official"], "needs_check": c["needs_check"]}
+                                       for c in corr]})
+    return {"items": items, "wrong": sum(i["verdict"] == "wrong" for i in items),
+            "old": sum(i["old"] for i in items),
+            "source": "IPC-BNS: BPR&D (Ministry of Home Affairs) handbook tables. CrPC-BNSS and Evidence Act-BSA: unofficial tables, "
+                      "marked to check. Savings: BNS s.358, BNSS s.531, BSA s.170."}

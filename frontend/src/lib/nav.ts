@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Building2, FolderOpen, FileCheck2, FileQuestionMark, FileSearch, FileSignature, FileText, Fingerprint, Gavel, HandHeart, House,
+  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Banknote, Building2, FolderOpen, FileCheck2, FileQuestionMark, FileSearch, FileSignature, FileText, Fingerprint, Gavel, GitCompareArrows, HandHeart, House,
   Landmark, Languages, LayoutDashboard, Library, MessageCircleQuestionMark, MessagesSquare, PenLine, Scale, ScrollText, ShieldCheck, UserRoundSearch, Users,
 } from "lucide-react";
 import type { Me } from "./api";
@@ -16,6 +16,7 @@ export const NAV: { group: string; items: Item[] }[] = [
       { href: "/understand", label: "Understand a document", icon: FileQuestionMark, feature: "personal" },
       { href: "/ask", label: "Ask about the law", icon: MessageCircleQuestionMark, feature: "personal" },
       { href: "/evidence-certificate", label: "Electronic evidence certificate", icon: Fingerprint, feature: "personal" },
+      { href: "/cheque-bounce", label: "Cheque bounce help", icon: Banknote, feature: "personal" },
       { href: "/advocates", label: "Find an advocate", icon: UserRoundSearch, feature: "personal" },
     ],
   },
@@ -54,9 +55,11 @@ export const NAV: { group: string; items: Item[] }[] = [
     group: "Drafting & Filing",
     items: [
       { href: "/documents", label: "Document Intelligence", icon: FileText, feature: "documents" },
+      { href: "/contradictions", label: "Contradictions & Omissions", icon: GitCompareArrows, feature: "documents" },
       { href: "/drafting", label: "Drafting Assistant", icon: PenLine, feature: "drafting" },
       { href: "/compliance", label: "Registry Compliance", icon: ShieldCheck, feature: "compliance" },
       { href: "/evidence-certificate", label: "Evidence Certificate (s.63 BSA)", icon: Fingerprint, feature: "drafting" },
+      { href: "/cheque-bounce", label: "Cheque Bounce Kit (s.138)", icon: Banknote, feature: "drafting" },
     ],
   },
   {
@@ -101,7 +104,7 @@ export function navFor(user: Me | null) {
 export function featureForPath(pathname: string): string | undefined {
   if (pathname.startsWith("/matter") || pathname.startsWith("/filing")) return "cases";
   if (pathname.startsWith("/portal")) return "portal";
-  if (pathname.startsWith("/evidence-certificate")) return undefined; // individuals and professionals alike
+  if (pathname.startsWith("/evidence-certificate") || pathname.startsWith("/cheque-bounce")) return undefined; // individuals and professionals alike
   for (const s of NAV) for (const i of s.items) {
     if (pathname.startsWith(i.href)) return i.feature;
   }
