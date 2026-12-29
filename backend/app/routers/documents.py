@@ -1,4 +1,5 @@
 import hashlib
+from typing import Literal
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
@@ -200,18 +201,19 @@ def _docx(data: bytes, name: str):
 
 @router.get("/{doc_id}/typed-copy")
 def typed_copy(doc_id: int, label: str = "", pages: str = "", original: str = "photocopy", advocate: str = "",
-               page_marks: bool = True, user: User = Depends(member), db: Session = Depends(get_db)):
+               page_marks: bool = True, fmt: Literal["docx", "pdf"] = "docx", user: User = Depends(member),
+               db: Session = Depends(get_db)):
     """A true typed copy of the document (or chosen pages) in court format, from the text already read. No AI."""
     d = _own(db, doc_id, user)
     _ready(d)
     try:
         data = scan_tools.typed_copy_docx(db, d, label=label[:60], pages=pages[:200], original=original,
-                                          advocate=(advocate or user.name or "")[:120], page_marks=page_marks)
+                                          advocate=(advocate or user.name or "")[:120], page_marks=page_marks, pdf=fmt == "pdf")
     except ValueError as e:
         raise HTTPException(400, str(e))
     access.log_document(db, d, user, "document_downloaded")
     db.commit()
-    return _docx(data, f"{Path(d.filename).stem} - typed copy.docx")
+    return _docx(data, f"{Path(d.filename).stem} - typed copy.{fmt}")
 
 
 class PagesIn(BaseModel):
@@ -249,15 +251,15 @@ def translate(doc_id: int, body: PagesIn, background: BackgroundTasks, user: Use
 
 
 @router.get("/{doc_id}/translation")
-def translation(doc_id: int, user: User = Depends(member), db: Session = Depends(get_db)):
+def translation(doc_id: int, fmt: Literal["docx", "pdf"] = "docx", user: User = Depends(member), db: Session = Depends(get_db)):
     d = _own(db, doc_id, user)
     try:
-        data = scan_tools.translation_docx(db, d)
+        data = scan_tools.translation_docx(db, d, pdf=fmt == "pdf")
     except ValueError as e:
         raise HTTPException(404, str(e))
     access.log_document(db, d, user, "document_downloaded")
     db.commit()
-    return _docx(data, f"{Path(d.filename).stem} - English translation.docx")
+    return _docx(data, f"{Path(d.filename).stem} - English translation.{fmt}")
 
 
 @router.post("/{doc_id}/ai-read")

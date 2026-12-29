@@ -121,7 +121,33 @@ def _indic_font(b: Builder) -> None:
     sz.set(qn("w:val"), "28")
 
 
-def _small_note(b: Builder, text: str, align=WD_ALIGN_PARAGRAPH.RIGHT) -> None:
+class _PdfBuilder:
+    """The few Builder calls the typed copy and the translation use, written as a PDF in the same court layout."""
+
+    def __init__(self, title: str):
+        from .draft_docx import _Pdf
+        self.pdf = _Pdf(False, title, "", "")
+
+    def center(self, text: str, bold: bool = True, size: int = 14, underline: bool = False, space_after: int = 6):
+        self.pdf.p(text, bold=bold, align=WD_ALIGN_PARAGRAPH.CENTER, size=size, after=space_after)
+
+    def para(self, text: str):
+        self.pdf.p(text)
+
+    def right(self, text: str):
+        self.pdf.p(text.strip("\n"), align=WD_ALIGN_PARAGRAPH.RIGHT, before=24)
+
+    def note(self, text: str):
+        self.pdf.p(text, align=WD_ALIGN_PARAGRAPH.RIGHT, size=10, after=2)
+
+    def save(self, author: str = "") -> bytes:
+        self.pdf.author = author
+        return self.pdf.save()
+
+
+def _small_note(b, text: str, align=WD_ALIGN_PARAGRAPH.RIGHT) -> None:
+    if isinstance(b, _PdfBuilder):
+        return b.note(text)
     p = b.doc.add_paragraph()
     p.alignment = align
     r = p.add_run(text)
@@ -130,14 +156,15 @@ def _small_note(b: Builder, text: str, align=WD_ALIGN_PARAGRAPH.RIGHT) -> None:
 
 # ------------------------------------------------------------------ typed copy
 def typed_copy_docx(db: Session, doc: Document, *, label: str = "", pages: str = "", original: str = "photocopy",
-                    advocate: str = "", page_marks: bool = True) -> bytes:
+                    advocate: str = "", page_marks: bool = True, pdf: bool = False) -> bytes:
     texts = page_texts(db, doc)
     wanted = set(parse_pages(pages, len(texts)))
     chosen = [(n, t) for n, t in texts if n in wanted]
     if not chosen:
         raise ValueError("No pages to copy.")
-    b = Builder(draft=False)
-    _indic_font(b)
+    b = _PdfBuilder("True typed copy") if pdf else Builder(draft=False)
+    if not pdf:
+        _indic_font(b)
     if label.strip():
         b.center(label.strip().upper(), size=14)
     b.center("TRUE TYPED COPY", size=14, underline=True, space_after=12)
@@ -234,13 +261,14 @@ def translate_job(doc_id: int, pages: list[int], user_id: int) -> None:
         db.close()
 
 
-def translation_docx(db: Session, doc: Document) -> bytes:
+def translation_docx(db: Session, doc: Document, pdf: bool = False) -> bytes:
     tr = _stats(doc).get("translation") or {}
     data = _stored_json(doc.sha256, tr.get("file"))
     if not data:
         raise ValueError("No translation yet.")
-    b = Builder(draft=False)
-    _indic_font(b)
+    b = _PdfBuilder("English translation") if pdf else Builder(draft=False)
+    if not pdf:
+        _indic_font(b)
     b.center("ENGLISH TRANSLATION", size=14, underline=True)
     b.center(f"of {Path(doc.filename).stem}", bold=False, size=12, space_after=12)
     for n in sorted(int(k) for k in data):

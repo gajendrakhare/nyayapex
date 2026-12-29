@@ -181,7 +181,7 @@ class _Pdf:
     def _html(self, text: str, b: dict) -> str:
         import html as H
         inner = "".join(f'<span style="background-color:#ffff00">{H.escape(x)}</span>' if BLANK.fullmatch(x) else H.escape(x)
-                        for x in BLANK.split(text) if x)
+                        for x in BLANK.split(text) if x).replace("\n", "<br/>")
         style = f"text-align:{b['align']};" + ("font-weight:bold;" if b["bold"] else "") + (f"font-size:{b['size']}pt;" if b["size"] else "")
         return f'<p style="{style}">{inner}</p>'
 
