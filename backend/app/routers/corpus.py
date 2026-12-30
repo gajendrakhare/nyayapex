@@ -11,7 +11,7 @@ from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import member
+from ..auth import current_user, member
 from ..db import get_db
 from ..models import Document, User
 from ..services import corpus, storage, tribunal
@@ -101,8 +101,9 @@ MAX_ORDER_MB = 40
 
 
 @router.get("/forums")
-def forums(_: User = Depends(member), db: Session = Depends(get_db)):
-    """Courts and tribunals in the library, with how many judgments / orders each has."""
+def forums(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Courts and tribunals in the library, with how many judgments / orders each has. Any signed-in user, also the
+    platform admin in the control panel (the same figures are on the public website)."""
     counts = dict(db.execute(text("SELECT coalesce(meta->>'forum', 'SC'), count(*) FROM documents WHERE kind = 'judgment' "
                                   "GROUP BY 1")).all())
     return [{"code": k, "name": v["name"], "short": v["short"], "benches": v["benches"], "binding": v["binding"],

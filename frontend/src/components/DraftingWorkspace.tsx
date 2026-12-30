@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Circle, ClipboardList, Download, FileCheck
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DraftCitations } from "@/components/DraftCitations";
+import { FillBlanks } from "@/components/FillBlanks";
 import { OldLawCheck } from "@/components/OldLawCheck";
 import { ReportAI } from "@/components/ReportAI";
 import { StampDutyCard } from "@/components/StampDutyCard";
@@ -32,6 +33,17 @@ interface DraftRes { draft: string; flags: LintFlag[]; disclaimer: string; ai_lo
 interface Readiness { ready: boolean; checks: { key: string; ok: boolean; label: string; detail: string }[]; flags: number; citations: { total: number; unknown: number } }
 interface ArticleHint { article: string; title: string; because: string[]; already_cited: boolean }
 const flagKey = (f: LintFlag) => `${f.line}:${f.match}`;
+// the draft is kept in this browser while it is written, so a refresh or a closed tab does not lose it
+interface Saved {
+  at: number; forum: Forum; tribunal: string; lang: Lang; template: string; label: string; draft: string; aiUsed: boolean;
+  disclaimer: string; logId: number | null; form: Record<string, string>; details: Record<string, string>;
+}
+const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f.]+/g, " ").trim();
+// "Unknown template" and similar server words, said so a user knows what to do
+const plain = (m: string) =>
+  /unknown template/i.test(m) ? "Choose the document type first, then try again."
+    : /not analysed yet/i.test(m) ? "The record you chose is still being read. Wait until it shows as done in Document Intelligence, or choose none."
+      : m;
 
 /** The Drafting Assistant (mode "court") and Agreements (mode "agreements"): one engine, two sections. */
 export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
@@ -59,6 +71,9 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   const [ready, setReady] = useState<Readiness | null>(null);
   const [checking, setChecking] = useState(false);
   const [hints, setHints] = useState<ArticleHint[] | null>(null);
+  const [query, setQuery] = useState("");  // search the formats by name
+  const [saved, setSaved] = useState<Saved | null>(null);  // a draft kept in this browser from an earlier visit
+  const saveKey = `nyay.draft.${mode}`;
 
   useEffect(() => {
     // opened from a calculator or a matter: /drafting?format=…&forum=…&tribunal=…&case=…
@@ -82,10 +97,14 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
       const first = asked ?? t.find((y) => y.court === f && (f !== "TRIBUNAL" || !trib || y.tribunal === trib));
       if (first?.tribunal) setTribunal(first.tribunal);
       setForm((x) => ({ ...x, template: asked?.id || first?.id || x.template || t[0]?.id || "" }));
+      try {
+        const s = JSON.parse(localStorage.getItem(saveKey) || "null") as Saved | null;
+        if (s?.draft?.trim()) setSaved(s);
+      } catch { /* nothing kept */ }
     }).catch((e) => setError(e.message));
     api<Doc[]>("/api/documents").then((d) => setDocs(d.filter((x) => x.status === "done"))).catch(() => {});
     if (agreementsOnly) api<{ key: string; label: string; notes: string[] }[]>("/api/drafting/industries").then(setIndustries).catch(() => {});
-  }, [agreementsOnly]);
+  }, [agreementsOnly, saveKey]);
 
   // a format can be listed for more than one forum (caveat, condonation of delay, appeals): prefer the current forum's entry
   const tpl = templates.find((t) => t.id === form.template && t.court === forum) ?? templates.find((t) => t.id === form.template);
@@ -97,6 +116,61 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   const agreement = forum === "AGREEMENT";
   const pack = agreement ? industries.find((i) => i.label === (details.industry ?? "").trim()) : undefined;
   const shownDetails = () => Object.fromEntries(Object.entries(details).filter(([k, v]) => v.trim() && tpl?.fields?.some((x) => x.key === k)));
+
+  // keep the draft in this browser a second after each change; warn before the tab is closed with a draft open
+  const [logId, setLogId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!draft.trim()) return;
+    const id = setTimeout(() => {
+      const s: Saved = { at: Date.now(), forum, tribunal, lang, template: form.template, label: tplLabel, draft, aiUsed, disclaimer,
+        logId, form, details };
+      try { localStorage.setItem(saveKey, JSON.stringify(s)); } catch { /* storage full: nothing to do */ }
+    }, 1000);
+    return () => clearTimeout(id);
+  }, [draft, forum, tribunal, lang, form, details, aiUsed, disclaimer, logId, tplLabel, saveKey]);
+  useEffect(() => {
+    if (!draft.trim()) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [draft]);
+
+  function restore(s: Saved) {
+    setForum(s.forum); setTribunal(s.tribunal); setLang(s.lang);
+    setForm((x) => ({ ...x, ...s.form, template: s.template }));
+    setDetails(s.details || {});
+    loadText(s.draft, [], s.disclaimer || BLANK_NOTE, s.aiUsed, s.logId);
+    setSaved(null);
+    api<LintFlag[]>("/api/drafting/lint", { method: "POST", json: { text: s.draft } }).then(setFlags).catch(() => {});
+  }
+
+  function discard() {
+    try { localStorage.removeItem(saveKey); } catch { /* ignore */ }
+    setSaved(null);
+  }
+
+  // search every format of this section by name, group or tribunal ("bail", "138", "eviction", "NCLT")
+  const found = (() => {
+    const q = words(query);
+    if (q.length < 2) return [];
+    const parts = q.split(" ");
+    const pool = templates.filter((t) => (agreementsOnly ? t.court === "AGREEMENT" : t.court !== "AGREEMENT"));
+    const seen = new Set<string>();
+    return pool.filter((t) => {
+      const hay = words(`${t.label} ${t.label_hi} ${t.group} ${t.tribunal ?? ""} ${FORUMS.find((f) => f.key === t.court)?.label ?? ""}`);
+      const k = `${t.id}|${t.court}|${t.tribunal ?? ""}`;
+      if (seen.has(k) || !parts.every((p) => hay.includes(p))) return false;
+      seen.add(k);
+      return true;
+    }).slice(0, 12);
+  })();
+
+  function pickFound(t: Template) {
+    setForum(t.court);
+    if (t.court === "TRIBUNAL" && t.tribunal) setTribunal(t.tribunal);
+    setForm((x) => ({ ...x, template: t.id }));
+    setQuery("");
+  }
 
   function pickForum(f: Forum, trib?: string) {
     setForum(f);
@@ -135,13 +209,12 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
       if (agreement) q.set("details", JSON.stringify(shownDetails()));
       const r = await api<{ text: string; flags: LintFlag[] }>(`/api/drafting/format/${form.template}?${q}`);
       loadText(r.text, r.flags, BLANK_NOTE, false, null);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setError(plain((e as Error).message)); }
     setBlanking(false);
   }
 
-  const [logId, setLogId] = useState<number | null>(null);
-
   async function generate() {
+    if (!tpl) { setError("Choose the document type first."); return; }
     setLoading(true); setError(null);
     try {
       const r = await api<DraftRes>("/api/drafting/generate", {
@@ -150,7 +223,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                 case_id: form.case_id ? Number(form.case_id) : null, details: agreement ? shownDetails() : {} },
       });
       loadText(r.draft, r.flags, r.disclaimer, true, r.ai_log_id ?? null);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setError(plain((e as Error).message)); }
     setLoading(false);
   }
 
@@ -164,7 +237,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   async function checkReady() {
     setChecking(true); setError(null);
     try { setReady(await api<Readiness>("/api/drafting/readiness", { method: "POST", json: gate() })); }
-    catch (e) { setError((e as Error).message); }
+    catch (e) { setError(plain((e as Error).message)); }
     setChecking(false);
   }
 
@@ -173,12 +246,12 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
     try {
       const r = await postDownload<{ ready: boolean }>("/api/drafting/export", { ...gate(), title: tplLabel, ai_log_id: logId, template: form.template, fmt }, `${tplLabel}.${fmt}`);
       if (r && !r.ready) checkReady();
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setError(plain((e as Error).message)); }
   }
 
   async function suggestArticles() {
     try { setHints(await api<ArticleHint[]>("/api/drafting/articles", { method: "POST", json: { text: `${form.facts}\n${form.impugned_order}\n${draft}` } })); }
-    catch (e) { setError((e as Error).message); }
+    catch (e) { setError(plain((e as Error).message)); }
   }
 
   return (
@@ -188,10 +261,42 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
             actions={<Link href="/agreement-review" className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2"><FileCheck2 className="h-4 w-4" />Review an agreement</Link>} />
         : <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />}
 
+      {saved && !draft && (
+        <div className="mb-6">
+          <Alert tone="info">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>You have an unfinished draft from {new Date(saved.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}: <b>{saved.label}</b>. It was kept in this browser.</span>
+              <span className="flex gap-2">
+                <Button onClick={() => restore(saved)}>Continue it</Button>
+                <Button variant="secondary" onClick={discard}>Discard</Button>
+              </span>
+            </div>
+          </Alert>
+        </div>
+      )}
       <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
         <div className="space-y-6">
           <Card title="Draft inputs">
             <div className="space-y-3">
+              <div>
+                <Label hint="type a few words">{agreementsOnly ? "Find an agreement" : "Find a format"}</Label>
+                <Input value={query} onChange={(e) => setQuery(e.target.value)}
+                  placeholder={agreementsOnly ? "e.g. NDA, employment, distributor, leave and licence" : "e.g. bail, 138, eviction, writ, NCLT, caveat"} />
+                {words(query).length >= 2 && (
+                  found.length ? (
+                    <ul className="mt-1.5 max-h-72 overflow-y-auto rounded-lg border border-line">
+                      {found.map((t) => (
+                        <li key={`${t.id}|${t.court}|${t.tribunal ?? ""}`}>
+                          <button type="button" onClick={() => pickFound(t)} className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-2">
+                            <span className="text-ink">{t.label}</span>
+                            <span className="block text-xs text-muted">{agreementsOnly ? t.group : `${t.tribunal || FORUMS.find((f) => f.key === t.court)?.label} · ${t.group}`}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-1 text-xs text-muted">No format matches. Try another word, or choose from the list below.</p>
+                )}
+              </div>
               {cases.length > 0 && !agreementsOnly && (
                 <div>
                   <Label hint="optional">Matter</Label>
@@ -271,24 +376,32 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                 </div>
               )}
               {tpl && (tpl.court !== "SC" || tpl.notes.en.length > 0) && (
-                <Button variant="secondary" className="w-full" onClick={blankFormat} loading={blanking}>
-                  <FileText className="h-4 w-4" />Standard format (free, no AI)
-                </Button>
+                <div className="rounded-lg border border-line bg-surface-2/50 p-3">
+                  <div className="text-xs font-medium text-ink">Way 1 · Fill it yourself</div>
+                  <p className="mt-0.5 text-xs text-muted">The standard format with every heading, to complete in the editor. Free, no AI.</p>
+                  <Button variant="secondary" className="mt-2 w-full" onClick={blankFormat} loading={blanking}>
+                    <FileText className="h-4 w-4" />Open the standard format
+                  </Button>
+                </div>
               )}
+              <div className="pt-1 text-xs font-medium text-ink">Way 2 · AI first draft from your facts</div>
               <div>
-                <Label hint={agreementsOnly ? "optional: a term sheet or earlier draft" : "recommended"}>{agreementsOnly ? "Uploaded document" : "Analysed record"}</Label>
+                <Label hint={agreementsOnly ? "optional: a term sheet or earlier draft" : "optional"}>{agreementsOnly ? "Uploaded document" : "Case record (uploaded)"}</Label>
                 <Select value={form.document_id} onChange={(e) => setForm({ ...form, document_id: e.target.value })}>
                   <option value="">— none —</option>
                   {docs.map((d) => <option key={d.id} value={d.id}>{d.filename}</option>)}
                 </Select>
-                <p className="mt-1 text-xs text-muted">Only the extracted chronology &amp; issues are sent — not the whole record.</p>
+                <p className="mt-1 text-xs text-muted">
+                  {docs.length ? "Only the dates and issues read from it are used, not the whole record. " : "No record uploaded yet. "}
+                  <Link href="/documents" className="font-medium text-brand underline-offset-2 hover:underline">Upload a record</Link>
+                </p>
               </div>
               {(forum === "HC" || forum === "SC") && <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the … in …" /></div>}
               <div><Label>{agreement ? "Other agreed terms" : "Additional facts"}</Label><Textarea value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} className="min-h-28"
                 placeholder={agreement ? "e.g. exclusivity, liability cap, arbitration seat, special clauses the parties want" : undefined} /></div>
               <div><Label hint="if known">Statutes</Label><Input value={form.statutes} onChange={(e) => setForm({ ...form, statutes: e.target.value })} placeholder="e.g. Land Acquisition Act, 1894 – s. 4, 6" /></div>
               {error && <Alert tone="bad">{error}</Alert>}
-              <Button className="w-full" onClick={generate} loading={loading}><PenLine className="h-4 w-4" />Generate AI first draft</Button>
+              <Button className="w-full" onClick={generate} loading={loading} disabled={!tpl}><PenLine className="h-4 w-4" />Generate AI first draft</Button>
               {loading && <p className="text-center text-xs text-muted">Drafting with the smart model — this can take a minute.</p>}
             </div>
           </Card>
@@ -316,10 +429,11 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
               <Card title={<span className="flex items-center gap-2">Draft {aiUsed ? <AiLabel /> : <Badge>Standard format</Badge>}</span>}
                 actions={<div className="flex gap-1">
                   <Button variant="ghost" onClick={recheck} title="Re-check risks"><RefreshCw className="h-4 w-4" /></Button>
-                  <Button variant="ghost" onClick={() => exportFile("docx")} title="Download as Word, to edit (marked as a draft until every readiness check passes)"><Download className="h-4 w-4" />Word</Button>
-                  <Button variant="ghost" onClick={() => exportFile("pdf")} title="Download as PDF, to print or send (marked as a draft until every readiness check passes)"><FileDown className="h-4 w-4" />PDF</Button>
+                  <Button variant="ghost" onClick={() => exportFile("docx")} title="Download as Word, to edit"><Download className="h-4 w-4" />Word</Button>
+                  <Button variant="ghost" onClick={() => exportFile("pdf")} title="Download as PDF, to print or send"><FileDown className="h-4 w-4" />PDF</Button>
                 </div>}>
                 <Alert tone={aiUsed ? "warn" : "info"}>{disclaimer}</Alert>
+                {!ready?.ready && <p className="mt-2 text-xs text-muted">Downloads are marked “{agreement ? "Draft for review – not for signature" : "DRAFT – NOT FILING-READY"}” until you tick the two boxes in <b>{agreement ? "Ready to sign?" : "Filing-ready?"}</b> below and press Check.</p>}
                 <textarea ref={editor} value={draft} onChange={(e) => { setDraft(e.target.value); setReady(null); }}
                   className="prose-draft mt-4 h-[36rem] w-full resize-y rounded-lg border border-line bg-surface p-5 text-ink focus:border-brand focus:outline-none" />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -327,6 +441,8 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                   {!agreement && <Link href="/compliance" className="inline-flex items-center gap-2 text-sm font-medium text-brand dark:text-accent"><ShieldCheck className="h-4 w-4" />Run registry compliance before filing</Link>}
                 </div>
               </Card>
+
+              <FillBlanks draft={draft} onChange={(t) => { setDraft(t); setReady(null); }} />
 
               {agreement && tpl && (
                 <AgreementCheckCard template={tpl.id} draft={draft} details={details}
