@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from ..auth import member, require_types
 from ..db import get_db
 from ..models import AuditEvent, Case, Chunk, Document, Statute, StatuteSection, UsageLog, User
-from ..services import agreement_check, agreement_review, ai_log, industry_packs, stamp_duty, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
+from ..services import agreement_check, agreement_review, ai_log, execution, industry_packs, stamp_duty, articles, calc_links, court_fees, district_formats, filing_checklist, limitation, llm, predeposit
 from ..services import statutes as statute_lib
 from ..services.format_check import check_pdf, rules_list
 from ..services.lint import lint
@@ -206,6 +206,15 @@ class AgreementReviewIn(BaseModel):
 def stamp_guide(place: str = "", template: str = "", _: User = Depends(drafter)):
     """Which State's Stamp Act applies to an agreement signed at `place` (and, in Maharashtra, the likely Article); null if no State is named."""
     return stamp_duty.suggest(template, place) if template else stamp_duty.guide(place)
+
+
+@router.get("/drafting/execution")
+def execution_plan(template: str, place: str = "", user: User = Depends(drafter)):
+    """How to execute an agreement: stamp, signature (can it be e-signed?), witnesses and registration."""
+    if not template.startswith("agr_"):
+        raise HTTPException(404, "Only agreements have an execution plan.")
+    _may_use(user, template)
+    return execution.plan(template, place[:200])
 
 
 class MhAgreementIn(BaseModel):

@@ -857,3 +857,21 @@ class SavedDraft(Base):
     state: Mapped[dict] = mapped_column(JSON, default=dict)  # forum, tribunal, language, form, details, AI note
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class AgreementDate(Base):
+    """A date in a signed agreement that must not be missed: expiry, renewal, notice, lock-in, rent revision, payment.
+    The evening job reminds the person who added it 30, 7 and 1 days before, and on the day."""
+
+    __tablename__ = "agreement_dates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    draft_id: Mapped[int | None] = mapped_column(ForeignKey("saved_drafts.id", ondelete="SET NULL"))
+    agreement: Mapped[str] = mapped_column(String(200))   # which agreement: "Leave and licence, Flat 4B, Pune"
+    kind: Mapped[str] = mapped_column(String(20), default="expiry")  # expiry | renewal | notice | lock_in | revision | payment | other
+    due: Mapped[date] = mapped_column(Date, index=True)
+    note: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | done
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

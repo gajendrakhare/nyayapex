@@ -8,6 +8,9 @@ import { FillBlanks } from "@/components/FillBlanks";
 import { OldLawCheck } from "@/components/OldLawCheck";
 import { ReportAI } from "@/components/ReportAI";
 import { StampDutyCard } from "@/components/StampDutyCard";
+import { ExecutionCard } from "@/components/ExecutionCard";
+import { AgreementDates } from "@/components/AgreementDates";
+import { CompareVersions } from "@/components/CompareVersions";
 import { AgreementCheckCard } from "@/components/AgreementCheckCard";
 import { IndustrySelect, PlacePicker } from "@/components/IndiaPickers";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
@@ -506,6 +509,8 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
             </Card>
           )}
           {agreement && tpl && <StampDutyCard place={details.place ?? ""} template={tpl.id} />}
+          {agreement && tpl && <ExecutionCard place={details.place ?? ""} template={tpl.id} />}
+          {agreement && <AgreementDates agreement={tpl ? [tplLabel, details.p2].filter(Boolean).join(" with ") : ""} draftId={draftId} />}
           {tpl && tpl.notes[hindi ? "hi" : "en"].length > 0 && (
             <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? "दाखिल करने से पहले जाँचें" : agreement ? "Check before signing" : "Check before filing"}</span>}>
               <ul className="list-disc space-y-1.5 pl-4 text-xs text-ink-2">{tpl.notes[hindi ? "hi" : "en"].map((n, i) => <li key={i}>{n}</li>)}</ul>
@@ -545,6 +550,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                 <AgreementCheckCard template={tpl.id} draft={draft} details={details}
                   onDraft={(t, note, log) => { if (note) { const keep = draftId; loadText(t, [], note, true, log ?? null); setDraftId(keep); } else { setDraft(t); setReady(null); } }} />
               )}
+              {agreement && <CompareVersions current={draft} />}
 
               <Card title={<span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-warn-ink" />Risk &amp; ambiguity flags ({flags.length})</span>} pad={false}>
                 {flags.length ? (

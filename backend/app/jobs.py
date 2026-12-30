@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.exc import IntegrityError
 
 from .db import SessionLocal, prepare_database
-from .models import Case, JobRun, Task, User
+from .models import AgreementDate, Case, JobRun, Task, User
 from .services import access, causelist, notify, referrals
 
 REMINDER_HOUR_IST = 17  # evening reminders go out on the first run after 5 pm
@@ -26,6 +26,10 @@ CORPUS_LIMIT = 400  # judgments per weekly run (about 15 minutes); the rest come
 # embedding model does not fit in the jobs service's memory: run embed_backfill for meaning search)
 HC_WEEKDAY, HC_HOUR_IST, HC_LIMIT, HC_DB_LIMIT_GB = 5, 20, 200, 35.0  # 200 fit in the 40-minute job
 LIMITATION_WARN_DAYS = (7, 3, 1, 0)
+AGREEMENT_WARN_DAYS = (30, 7, 1, 0)
+AGREEMENT_KIND = {"expiry": "ends", "renewal": "renewal is due", "notice": "last day for notice",
+                  "lock_in": "lock-in ends", "revision": "rent/fee revision is due", "payment": "payment is due",
+                  "other": "date"}
 
 
 def _once_today(db, name: str, detail: dict | None = None) -> bool:
@@ -51,7 +55,7 @@ def reminders(db, force: bool = False) -> dict:
         return {"skipped": "already sent today"}
     today = now.date()
     tomorrow = today + timedelta(days=1)
-    sent = {"hearings": 0, "limitation": 0, "tasks": 0}
+    sent = {"hearings": 0, "limitation": 0, "tasks": 0, "agreements": 0}
     for c in db.query(Case).filter(Case.next_hearing == tomorrow):
         where = f" ({c.bench})" if c.bench else ""
         notify.notify(db, access.matter_people(db, c), f"Hearing tomorrow, {tomorrow:%d %b}: \"{c.title}\"{where}",
@@ -69,6 +73,13 @@ def reminders(db, force: bool = False) -> dict:
         notify.notify(db, [u], f"Due tomorrow: \"{t.title}\" on \"{c.title}\"", case_id=c.id, kind="task",
                       link=f"/matter?id={c.id}", whatsapp=True)
         sent["tasks"] += 1
+    for days in AGREEMENT_WARN_DAYS:
+        for a in db.query(AgreementDate).filter(AgreementDate.status == "open", AgreementDate.due == today + timedelta(days=days)):
+            when = "TODAY" if days == 0 else f"in {days} day{'s' if days > 1 else ''} ({a.due:%d %b %Y})"
+            what = AGREEMENT_KIND.get(a.kind, "date")
+            notify.notify(db, [db.get(User, a.user_id)], f"\"{a.agreement}\": {what} {when}" + (f". {a.note}" if a.note else ""),
+                          kind="agreement", link="/agreements#key-dates", whatsapp=True)
+            sent["agreements"] += 1
     db.commit()
     return sent
 

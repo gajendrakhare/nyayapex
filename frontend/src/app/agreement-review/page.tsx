@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { IndustrySelect, StateSelect } from "@/components/IndiaPickers";
 import { ReportAI } from "@/components/ReportAI";
 import { UPLOAD_ACCEPT } from "@/components/ScanInfo";
+import { CompareVersions } from "@/components/CompareVersions";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, upload, type Doc } from "@/lib/api";
 
@@ -214,6 +215,7 @@ export default function AgreementReviewPage() {
           )}
         </div>
       </div>
+      <div className="mt-6"><CompareVersions /></div>
     </>
   );
 }

@@ -1,4 +1,5 @@
 import hashlib
+import re
 from typing import Literal
 from pathlib import Path
 
@@ -193,6 +194,17 @@ def download_searchable(doc_id: int, user: User = Depends(member), db: Session =
 def _ready(d: Document) -> None:
     if d.status != "done":
         raise HTTPException(400, "The document is still being read. Try again when it shows as ready.")
+
+
+@router.get("/{doc_id}/text")
+def document_text(doc_id: int, user: User = Depends(member), db: Session = Depends(get_db)):
+    """The text read from a document, for comparing two versions of an agreement."""
+    d = _own(db, doc_id, user)
+    _ready(d)
+    parts = [re.sub(r"(?m)^\[p\.\d+\]\n", "", c.text) for c in db.query(Chunk).filter(Chunk.document_id == d.id).order_by(Chunk.idx)]
+    access.log_document(db, d, user, "document_opened", once_per_minutes=10)
+    db.commit()
+    return {"id": d.id, "filename": d.filename, "text": "\n\n".join(parts)[:400_000]}
 
 
 def _docx(data: bytes, name: str):
