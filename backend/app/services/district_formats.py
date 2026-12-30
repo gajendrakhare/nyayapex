@@ -15,6 +15,8 @@ markdown, preambles and closing remarks. A format may appear for more than one f
 
 import re
 
+from . import agreement_clauses
+
 FORMATS: dict[str, dict] = {
     # ---------------- Criminal ----------------
     "bail_regular": {
@@ -1361,7 +1363,8 @@ def assemble(fid: str, lang: str, body: str, court_name: str | None = None, cour
     An agreement instead gets its title, the parties from the details given, the clauses and the execution block."""
     f = FORMATS[fid]
     if f.get("agreement"):
-        out = fill(f, [f["court_line"][lang], ""] + f["title"][lang], details) + ["", body.strip(), ""]
+        # the clauses too: a drafted clause names basic details as {key}, and the user's values go in
+        out = fill(f, [f["court_line"][lang], ""] + f["title"][lang], details) + [""] + fill(f, body.strip().split("\n"), details) + [""]
         return "\n".join(out + fill(f, f["closing"][lang], details)).rstrip() + "\n"
     party = _party(f, lang)
     out = _head(f, lang, court_name, court_place) + [""]
@@ -1406,6 +1409,10 @@ def blank(fid: str, lang: str = "en", court_name: str | None = None, court_place
     body = []
     for s in f["sections"]:
         heading, hint = (s[0], s[1]) if lang == "en" else (s[2], s[3])
+        drafted = agreement_clauses.clause(fid, heading) if f.get("agreement") and lang == "en" else None
+        if drafted:  # an agreement's full clause text, with only the commercial terms left blank
+            body += [heading, drafted, ""]
+            continue
         hint = (hint or "").replace("[", "(").replace("]", ")")  # a bracket inside the blank would end it early
         body += [heading, f"{ph}{hint}]" if hint else f"{ph}{heading.split(' ', 1)[-1]}]", ""]
     return assemble(fid, lang, "\n".join(body), court_name, court_place, details)

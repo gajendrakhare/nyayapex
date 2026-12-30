@@ -24,11 +24,14 @@ KINDS = {
     "partnership": "Partnership deed", "sale_immovable": "Agreement to sell (immovable property)", "gift": "Gift deed",
     "llp": "LLP agreement", "settlement": "Settlement agreement", "loan": "Loan agreement", "sha": "Shareholders' agreement",
     "csr": "CSR MoU", "franchise": "Franchise", "jv": "Joint venture", "development": "Development agreement (real estate)",
-    "other": "Other agreement",
+    "mou": "Memorandum of understanding", "poa": "Power of attorney", "other": "Other agreement",
 }
 
 # The words that usually show the kind of agreement, strongest first.
 _GUESS = [
+    # the title decides first: a power of attorney or an MoU names other agreements in its text
+    ("poa", r"\A\W*(special |general )?power of attorney"),
+    ("mou", r"\A\W*memorandum of understanding(?![^\n]{0,80}corporate social)"),
     ("csr", r"corporate social responsibility|\bcsr\b|implementing agency"),
     ("development", r"development agreement|development rights|\bthe developer\b[^.]{0,200}\bowner\b"),
     ("franchise", r"\bfranchis(e|or|ee)\b"),
@@ -57,6 +60,7 @@ PAYING = {"distribution", "supply", "consultancy", "services", "software", "recr
 # Contract checks that do not fit a kind: a gift deed is the donor's deed (no disputes, notices or termination), and a
 # partnership ends by dissolution, which has its own check.
 SKIP = {"gift": {"law", "disputes", "seat", "notices", "termination", "entire"}, "partnership": {"termination"},
+        "poa": {"law", "disputes", "seat", "notices", "termination", "entire"},
         "llp": {"termination"}, "settlement": {"termination"}, "loan": {"termination"}}
 
 
@@ -144,7 +148,7 @@ CHECKS = [
          advice="If the territory is not stated, an assignment (and, by s. 30A, a licence) extends only within India."),
     dict(id="ip_term", kinds={"ip", "consultancy", "services", "software", "employment"}, title="Duration of the assignment or licence",
          law="Copyright Act, 1957, s. 19(5) (and s. 30A for licences)", when=r"assign[^.;]{0,120}(copyright|intellectual property)|licen[cs]e[^.;]{0,80}(software|copyright|programme|program)",
-         need=r"perpetu|full term|entire term|whole term|term of (the )?copyright|subscription term|licen[cs]e term|for a (period|term) of", miss="risk",
+         need=r"perpetu|full term|entire term|whole term|term of (the )?copyright|subscription term|licen[cs]e term|for a (period|term) of|for the term of this agreement", miss="risk",
          advice="If the period is not stated, it is deemed to be five years from the date of assignment."),
     dict(id="ip_lapse", kinds={"ip", "consultancy", "services"}, title="Lapse if the rights are not used", law="Copyright Act, 1957, s. 19(4)",
          when=r"assign[^.;]{0,120}(copyright|intellectual property)", need=r"shall not lapse|19\s*\(4\)|non[- ]exercise|not be deemed to (have )?lapse",
@@ -180,7 +184,7 @@ CHECKS = [
          need=r"consent", miss="check", advice="CVs should be shared only after the notice under s. 5 and a free, specific and informed consent under s. 6."),
     # NDA
     dict(id="nda_excl", kinds={"nda"}, title="Exclusions from confidential information", law="",
-         need=r"public domain|publicly available|already (known|in (its|the) possession)|independently developed", miss="missing",
+         need=r"public domain|publicly available|(is|becomes) public|already (known|in (its|the) possession)|lawfully known|(independently developed|developed independently)", miss="missing",
          advice="Add the usual exclusions: public without breach, already known, independently developed, lawfully received."),
     dict(id="nda_return", kinds={"nda"}, title="Return or destruction", law="", need=r"\breturn\b|destroy|destruction", miss="missing",
          advice="Add return or destruction of the information on request or at the end."),
@@ -193,7 +197,7 @@ CHECKS = [
     dict(id="p_retire", kinds={"partnership"}, title="Retirement of a partner", law="Indian Partnership Act, 1932, s. 32",
          need=r"retire", miss="missing", advice="Say how a partner may retire and how the retiring partner's share is paid."),
     dict(id="p_death", kinds={"partnership"}, title="Death or insolvency of a partner", law="Indian Partnership Act, 1932, s. 42",
-         need=r"death of (a|any|the) partner|(on|upon) the death|deceased partner", miss="missing",
+         need=r"death (or insolvency )?of (a|any|the) partner|(on|upon) the death|deceased partner", miss="missing",
          advice="Without a clause, the death or insolvency of a partner dissolves the firm: say whether the firm continues."),
     dict(id="p_dissolve", kinds={"partnership"}, title="Dissolution and settlement of accounts",
          law="Indian Partnership Act, 1932, ss. 40, 43, 48", need=r"dissol", miss="missing",
@@ -208,7 +212,7 @@ CHECKS = [
     dict(id="s_encumbrance", kinds={"sale_immovable"}, title="Encumbrances", law="", need=r"encumbranc|free from (all )?(charges|liens|mortgage)",
          miss="missing", advice="Say that the property is free from encumbrances, or list those that remain."),
     dict(id="s_price", kinds={"sale_immovable"}, title="Price and payment schedule", law="",
-         need=r"(sale )?consideration|(total|sale) price", miss="missing", advice="State the total price and when each part is paid."),
+         need=r"(sale )?consideration|(total|sale) price|price of the property|\(the \"price\"\)", miss="missing", advice="State the total price and when each part is paid."),
     dict(id="s_date", kinds={"sale_immovable"}, title="Date for the sale deed", law="Limitation Act, 1963, Schedule, Art. 54",
          need=r"(on or before|within|not later than)[^.;]{0,60}(days?|months?|\d{4})", miss="check",
          advice="Fix the date by which the sale deed is to be signed: the three years for a suit for specific performance run from it."),
@@ -359,8 +363,11 @@ def _late_wages(text: str) -> re.Match | None:
 
 def _lease_over_year(text: str) -> re.Match | None:
     """A lease that needs a registered instrument: more than a year, from year to year, or a yearly rent."""
-    if m := re.search(r"from year to year|yearly rent|annual rent", text, re.I):
-        return m
+    for m in re.finditer(r"from year to year|yearly rent|annual rent", text, re.I):
+        # the rule itself quoted in the agreement ("... can be made only by a registered instrument") is not such a lease
+        ctx = text[max(0, m.start() - 200): m.end() + 200].lower()
+        if not re.search(r"registered instrument|section 107|s\. 107", ctx):
+            return m
     for m in re.finditer(r"(period|term) of\s+(\d{1,3})\s*(\([^)]{0,30}\)\s*)?(years?|months?)", text, re.I):
         n, unit = int(m.group(2)), m.group(4).lower()
         if (unit.startswith("year") and n >= 2) or (unit.startswith("month") and n > 12):

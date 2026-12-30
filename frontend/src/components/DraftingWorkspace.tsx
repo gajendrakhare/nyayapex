@@ -418,7 +418,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
               {agreement && tpl?.fields && (
                 <div className="space-y-2.5 rounded-lg border border-line p-3">
                   <div className="text-xs font-medium text-ink">Basic details</div>
-                  <p className="-mt-1.5 text-xs text-muted">Fill what you know; the parties, place and date go into the agreement as written, and anything left blank stays as [TO BE FILLED].</p>
+                  <p className="-mt-1.5 text-xs text-muted">Fill what you know: every detail goes into the clauses where it belongs, and anything left blank stays as [TO BE FILLED]. The standard format is a complete agreement; only the commercial terms are left for you.</p>
                   {tpl.fields.map((x) => (
                     <div key={x.key}>
                       <Label>{x.label}</Label>
