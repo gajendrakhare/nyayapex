@@ -17,6 +17,7 @@ export const NAV: { group: string; items: Item[] }[] = [
       { href: "/ask", label: "Ask about the law", icon: MessageCircleQuestionMark, feature: "personal" },
       { href: "/evidence-certificate", label: "Electronic evidence certificate", icon: Fingerprint, feature: "personal" },
       { href: "/cheque-bounce", label: "Cheque bounce help", icon: Banknote, feature: "personal" },
+      { href: "/agreements", label: "Agreements & deeds", icon: FileSignature, feature: "personal" },
       { href: "/advocates", label: "Find an advocate", icon: UserRoundSearch, feature: "personal" },
     ],
   },
@@ -92,7 +93,11 @@ export const NAV: { group: string; items: Item[] }[] = [
 export function navFor(user: Me | null) {
   const allowed = new Set([...(user?.features ?? []), ...(user?.is_platform_admin ? ["platform_admin"] : [])]);
   const personal = allowed.has("personal");
-  return NAV.map((s) => ({
+  // a company's legal team works mostly on agreements: that section comes right after the dashboard
+  const order = user?.workspace?.type === "corporate"
+    ? [...NAV.filter((s) => s.group === "Overview"), ...NAV.filter((s) => s.group === "Agreements"), ...NAV.filter((s) => s.group !== "Overview" && s.group !== "Agreements")]
+    : NAV;
+  return order.map((s) => ({
     ...s,
     // Individuals see Bare Acts among their own tools, not under the professionals' "Research" heading
     group: personal && s.group === "Research" ? "Read the law" : s.group,
@@ -105,6 +110,8 @@ export function featureForPath(pathname: string): string | undefined {
   if (pathname.startsWith("/matter") || pathname.startsWith("/filing")) return "cases";
   if (pathname.startsWith("/portal")) return "portal";
   if (pathname.startsWith("/evidence-certificate") || pathname.startsWith("/cheque-bounce")) return undefined; // individuals and professionals alike
+  // individuals draft the everyday deeds there too (the server limits them to those formats)
+  if (pathname === "/agreements" || pathname.startsWith("/agreements/")) return undefined;
   for (const s of NAV) for (const i of s.items) {
     if (pathname.startsWith(i.href)) return i.feature;
   }

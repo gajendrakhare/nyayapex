@@ -838,3 +838,22 @@ class ConsultShare(Base):
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
     shared_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class SavedDraft(Base):
+    """A draft being written in Drafting or Agreements, kept on the server so it is not lost and can be opened again.
+    Only its author sees it."""
+
+    __tablename__ = "saved_drafts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    mode: Mapped[str] = mapped_column(String(20), default="court")  # court / agreements
+    title: Mapped[str] = mapped_column(String(200), default="")
+    template: Mapped[str] = mapped_column(String(80), default="")
+    case_id: Mapped[int | None] = mapped_column(ForeignKey("cases.id", ondelete="SET NULL"))
+    text: Mapped[str] = mapped_column(Text, default="")
+    state: Mapped[dict] = mapped_column(JSON, default=dict)  # forum, tribunal, language, form, details, AI note
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

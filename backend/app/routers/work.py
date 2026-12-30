@@ -25,6 +25,21 @@ from ..services.prompts import DRAFT_SYSTEM, TEMPLATES
 router = APIRouter(prefix="/api", tags=["work"])
 # Drafting, filing and compliance are an advocate's work: not for individual (non-lawyer) accounts
 professional = require_types("advocate", "firm", "corporate", "student")
+# Agreements: individuals may draft the everyday deeds a person signs (rent, power of attorney, sale, gift, loan,
+# settlement); every other format stays with the professional accounts
+drafter = require_types("advocate", "firm", "corporate", "student", "individual")
+PERSONAL_FORMATS = {"agr_rent", "agr_leave_licence", "agr_poa_special", "agr_poa_general", "agr_sale", "agr_gift",
+                    "agr_loan", "agr_settlement"}
+
+
+def _personal(user: User) -> bool:
+    return user.workspace.type == "individual"
+
+
+def _may_use(user: User, template: str) -> None:
+    if _personal(user) and template not in PERSONAL_FORMATS:
+        raise HTTPException(403, "This format is for advocates and businesses. Your account can draft rent, leave and "
+                                 "licence, power of attorney, sale, gift, loan and settlement agreements.")
 
 
 # ---------- Drafting ----------
@@ -41,8 +56,10 @@ def _formats() -> dict[tuple[str, str], dict]:
 
 
 @router.get("/drafting/templates")
-def templates(_: User = Depends(professional)):
+def templates(user: User = Depends(drafter)):
     out = _template_list()
+    if _personal(user):
+        out = [t for t in out if t["court"] == "AGREEMENT" and t["id"] in PERSONAL_FORMATS]
     for t in out:  # links to the limitation and court fee calculators for this format
         t["limitation"], t["fees"] = calc_links.calculators_for(t["id"], t["court"])
     return out
@@ -59,8 +76,9 @@ def _own_case(db: Session, user: User, case_id: int | None) -> Case | None:
 
 @router.get("/drafting/format/{fid}")
 def blank_format(fid: str, lang: Literal["en", "hi"] = "en", case_id: int | None = None, details: str = "",
-                 user: User = Depends(professional), db: Session = Depends(get_db)):
+                 user: User = Depends(drafter), db: Session = Depends(get_db)):
     """Standard fill-in format. No AI is used and nothing is charged. `details` (JSON) fills an agreement's parties."""
+    _may_use(user, fid)
     if fid not in district_formats.FORMATS:
         raise HTTPException(404, "No standard format for this type")
     c = _own_case(db, user, case_id)
@@ -94,7 +112,8 @@ class DraftIn(BaseModel):
 
 
 @router.post("/drafting/generate")
-def generate(body: DraftIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+def generate(body: DraftIn, user: User = Depends(drafter), db: Session = Depends(get_db)):
+    _may_use(user, body.template)
     fmt = district_formats.FORMATS.get(body.template)
     tpl = TEMPLATES.get(body.template)
     if not tpl and not fmt:
@@ -184,7 +203,7 @@ class AgreementReviewIn(BaseModel):
 
 
 @router.get("/drafting/stamp")
-def stamp_guide(place: str = "", template: str = "", _: User = Depends(professional)):
+def stamp_guide(place: str = "", template: str = "", _: User = Depends(drafter)):
     """Which State's Stamp Act applies to an agreement signed at `place` (and, in Maharashtra, the likely Article); null if no State is named."""
     return stamp_duty.suggest(template, place) if template else stamp_duty.guide(place)
 
@@ -195,7 +214,7 @@ class MhAgreementIn(BaseModel):
 
 
 @router.post("/drafting/stamp/mh-agreement")
-def mh_agreement(body: MhAgreementIn, _: User = Depends(professional)):
+def mh_agreement(body: MhAgreementIn, _: User = Depends(drafter)):
     try:
         return stamp_duty.mh_article5(body.sub, body.amount)
     except ValueError as e:
@@ -210,8 +229,9 @@ class AgreementCheckIn(BaseModel):
 
 
 @router.post("/drafting/agreement-check")
-def agreement_legality(body: AgreementCheckIn, _: User = Depends(professional)):
+def agreement_legality(body: AgreementCheckIn, user: User = Depends(drafter)):
     """Free legality check of a drafted agreement: risks, missing clauses with a suggested clause, blanks and stamp duty."""
+    _may_use(user, body.template)
     if body.template not in agreement_check.TEMPLATE_KIND:
         raise HTTPException(400, "Choose an agreement format.")
     if len(body.text.strip()) < 200:
@@ -224,8 +244,9 @@ class AgreementFixIn(AgreementCheckIn):
 
 
 @router.post("/drafting/agreement-fix")
-def agreement_fix(body: AgreementFixIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+def agreement_fix(body: AgreementFixIn, user: User = Depends(drafter), db: Session = Depends(get_db)):
     """AI revision of the draft that fixes the risks and missing clauses the check found (or the ones chosen)."""
+    _may_use(user, body.template)
     if body.template not in agreement_check.TEMPLATE_KIND:
         raise HTTPException(400, "Choose an agreement format.")
     if len(body.text) > 120000:
@@ -259,7 +280,7 @@ class MhLeaveLicenceIn(BaseModel):
 
 
 @router.post("/drafting/stamp/mh-leave-licence")
-def mh_leave_licence(body: MhLeaveLicenceIn, _: User = Depends(professional)):
+def mh_leave_licence(body: MhLeaveLicenceIn, _: User = Depends(drafter)):
     try:
         return stamp_duty.mh_leave_licence(body.months, body.monthly_fee, body.refundable_deposit, body.non_refundable)
     except ValueError as e:
@@ -267,7 +288,7 @@ def mh_leave_licence(body: MhLeaveLicenceIn, _: User = Depends(professional)):
 
 
 @router.get("/drafting/industries")
-def industries(_: User = Depends(professional)):
+def industries(_: User = Depends(drafter)):
     """Industry packs for agreements: label and the points to check before signing."""
     return industry_packs.listing()
 
@@ -327,7 +348,7 @@ def review_agreement(body: AgreementReviewIn, user: User = Depends(professional)
 
 
 @router.post("/drafting/lint")
-def lint_text(body: dict, _: User = Depends(professional)):
+def lint_text(body: dict, _: User = Depends(drafter)):
     return lint(body.get("text", ""))
 
 
@@ -378,7 +399,7 @@ def readiness(db: Session, user: User, body: ReadinessIn) -> dict:
 
 
 @router.post("/drafting/readiness")
-def draft_readiness(body: ReadinessIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+def draft_readiness(body: ReadinessIn, user: User = Depends(drafter), db: Session = Depends(get_db)):
     return readiness(db, user, body)
 
 
@@ -390,7 +411,9 @@ class ExportIn(ReadinessIn):
 
 
 @router.post("/drafting/export")
-def export_draft(body: ExportIn, user: User = Depends(professional), db: Session = Depends(get_db)):
+def export_draft(body: ExportIn, user: User = Depends(drafter), db: Session = Depends(get_db)):
+    if _personal(user):
+        _may_use(user, body.template)
     """Word file (or PDF) of the draft, laid out as a typed legal document. Unless every readiness check passes, every
     page is headed as a draft."""
     from ..services import draft_docx

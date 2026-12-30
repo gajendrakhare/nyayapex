@@ -12,6 +12,7 @@ import { AgreementCheckCard } from "@/components/AgreementCheckCard";
 import { IndustrySelect, PlacePicker } from "@/components/IndiaPickers";
 import { AiLabel, Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, postDownload, type Case, type Doc, type LintFlag } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { levelOf, tribunalOf } from "@/lib/courts";
 
 type Forum = "DISTRICT" | "TRIBUNAL" | "HC" | "SC" | "AGREEMENT";
@@ -36,8 +37,18 @@ const flagKey = (f: LintFlag) => `${f.line}:${f.match}`;
 // the draft is kept in this browser while it is written, so a refresh or a closed tab does not lose it
 interface Saved {
   at: number; forum: Forum; tribunal: string; lang: Lang; template: string; label: string; draft: string; aiUsed: boolean;
-  disclaimer: string; logId: number | null; form: Record<string, string>; details: Record<string, string>;
+  disclaimer: string; logId: number | null; form: Record<string, string>; details: Record<string, string>; draftId?: number | null;
 }
+interface DraftRow { id: number; title: string; template: string; forum: string; chars: number; updated_at: string | null }
+const when = (iso: string | null) => iso ? new Date(iso.endsWith("Z") ? iso : iso + "Z").toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
+// made-up facts for students to practise on: no real person, case or FIR
+const PRACTICE: { match: RegExp; facts: string }[] = [
+  { match: /bail/, facts: "PRACTICE CASE (fictional). FIR No. 112/2026 dated 14.03.2026, PS Civil Lines, Agra, u/s 115(2), 351(2) BNS. The applicant Ramesh Kumar (32), a tailor, was arrested on 16.03.2026. Allegation: a quarrel with a neighbour over parking, the complainant got a minor injury on the arm (simple hurt as per MLC). The applicant has no previous case, lives with his parents and two children, the charge-sheet has been filed on 10.04.2026, recovery is nil and nothing is to be recovered from him. He is ready to give sureties and to join the trial." },
+  { match: /138|cheque|ni_/, facts: "PRACTICE CASE (fictional). The complainant M/s Sharma Traders supplied cloth worth Rs 4,80,000 to the accused Vikas Gupta. Towards the dues the accused gave cheque No. 004512 dated 05.02.2026 for Rs 4,80,000 drawn on a bank at Lucknow. Presented on 12.02.2026, returned unpaid on 13.02.2026 with 'Funds insufficient'; memo received 15.02.2026. Demand notice sent by speed post on 20.02.2026, served on 24.02.2026. No payment within 15 days. The complainant's bank is at Kanpur." },
+  { match: /plaint|injunction|suit|o39/, facts: "PRACTICE CASE (fictional). The plaintiff Smt. Sunita Devi owns a house at plot 21, Shastri Nagar, Jaipur, by a registered sale deed of 2011. The defendant, her neighbour, has started building a wall on 2 feet of her land on the east side since 01.04.2026, and threatens to complete it within a week. The plaintiff asks for a permanent injunction, a temporary injunction till the suit is decided, and removal of the part already built. Valuation of the relief: Rs 2,00,000." },
+  { match: /writ|226|hc_|art/, facts: "PRACTICE CASE (fictional). The petitioner, a contract teacher in a government school since 2018, was removed by an order dated 02.05.2026 of the District Education Officer without any notice or hearing, on the ground of 'unsatisfactory work'. No complaint or enquiry report was ever given to her. Her representation dated 10.05.2026 is pending. She asks for the order to be quashed and to be taken back with pay." },
+  { match: /agr_|employment|nda/, facts: "PRACTICE CASE (fictional). Bright Labs Private Limited, Pune, is appointing Ms. Neha Joshi as Software Engineer from 01.07.2026 at Rs 9,00,000 a year, probation 6 months, notice period 60 days either side, work from the Pune office, confidentiality of source code, no non-compete after leaving." },
+];
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f.]+/g, " ").trim();
 // "Unknown template" and similar server words, said so a user knows what to do
 const plain = (m: string) =>
@@ -48,6 +59,9 @@ const plain = (m: string) =>
 /** The Drafting Assistant (mode "court") and Agreements (mode "agreements"): one engine, two sections. */
 export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   const agreementsOnly = mode === "agreements";
+  const me = useAuth().user;
+  const personal = !!me?.features.includes("personal");  // an individual: the everyday agreements only
+  const student = me?.workspace?.type === "student";
   const [templates, setTemplates] = useState<Template[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [cases, setCases] = useState<Case[]>([]);
@@ -117,29 +131,56 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   const pack = agreement ? industries.find((i) => i.label === (details.industry ?? "").trim()) : undefined;
   const shownDetails = () => Object.fromEntries(Object.entries(details).filter(([k, v]) => v.trim() && tpl?.fields?.some((x) => x.key === k)));
 
-  // keep the draft in this browser a second after each change; warn before the tab is closed with a draft open
+  // the draft is kept in this browser a second after each change, and on the server (My drafts) three seconds after;
+  // closing the tab before the server has it asks first
   const [logId, setLogId] = useState<number | null>(null);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [myDrafts, setMyDrafts] = useState<DraftRow[]>([]);
+  const saving = useRef(false);
   useEffect(() => {
     if (!draft.trim()) return;
     const id = setTimeout(() => {
       const s: Saved = { at: Date.now(), forum, tribunal, lang, template: form.template, label: tplLabel, draft, aiUsed, disclaimer,
-        logId, form, details };
+        logId, form, details, draftId };
       try { localStorage.setItem(saveKey, JSON.stringify(s)); } catch { /* storage full: nothing to do */ }
     }, 1000);
     return () => clearTimeout(id);
-  }, [draft, forum, tribunal, lang, form, details, aiUsed, disclaimer, logId, tplLabel, saveKey]);
+  }, [draft, forum, tribunal, lang, form, details, aiUsed, disclaimer, logId, tplLabel, saveKey, draftId]);
   useEffect(() => {
     if (!draft.trim()) return;
+    const id = setTimeout(async () => {
+      if (saving.current) return;
+      saving.current = true; setSaveState("saving");
+      const body = { mode, title: tplLabel + (form.case_id ? ` – ${cases.find((c) => String(c.id) === form.case_id)?.title ?? ""}` : ""),
+        template: form.template, case_id: form.case_id ? Number(form.case_id) : null, text: draft,
+        state: { forum, tribunal, lang, aiUsed, disclaimer, logId, form, details } };
+      try {
+        const r = await api<DraftRow>(draftId ? `/api/drafting/drafts/${draftId}` : "/api/drafting/drafts", { method: draftId ? "PUT" : "POST", json: body });
+        setDraftId(r.id); setSavedAt(r.updated_at); setSaveState("saved");
+        setMyDrafts((l) => [r, ...l.filter((x) => x.id !== r.id)]);
+      } catch { setSaveState("error"); }
+      saving.current = false;
+    }, 3000);
+    return () => clearTimeout(id);
+  }, [draft, forum, tribunal, lang, form, details, aiUsed, disclaimer, logId, tplLabel, draftId, mode, cases]);
+  useEffect(() => {
+    if (!draft.trim() || saveState === "saved") return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [draft]);
+  }, [draft, saveState]);
+  useEffect(() => {
+    api<DraftRow[]>(`/api/drafting/drafts?mode=${mode}`).then(setMyDrafts).catch(() => {});
+  }, [mode]);
 
   function restore(s: Saved) {
     setForum(s.forum); setTribunal(s.tribunal); setLang(s.lang);
     setForm((x) => ({ ...x, ...s.form, template: s.template }));
     setDetails(s.details || {});
     loadText(s.draft, [], s.disclaimer || BLANK_NOTE, s.aiUsed, s.logId);
+    setDraftId(s.draftId ?? null);
     setSaved(null);
     api<LintFlag[]>("/api/drafting/lint", { method: "POST", json: { text: s.draft } }).then(setFlags).catch(() => {});
   }
@@ -147,6 +188,35 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   function discard() {
     try { localStorage.removeItem(saveKey); } catch { /* ignore */ }
     setSaved(null);
+  }
+
+  async function openDraft(id: number) {
+    if (draft && id !== draftId && saveState !== "saved" && !confirm("Open the other draft? The changes here are not saved yet.")) return;
+    try {
+      const d = await api<DraftRow & { text: string; state: Partial<Saved> & { form?: Record<string, string> } }>(`/api/drafting/drafts/${id}`);
+      const st = d.state || {};
+      restore({ at: 0, forum: (st.forum as Forum) || forum, tribunal: st.tribunal || "", lang: (st.lang as Lang) || "en",
+        template: d.template, label: d.title, draft: d.text, aiUsed: !!st.aiUsed, disclaimer: st.disclaimer || "",
+        logId: st.logId ?? null, form: st.form || {}, details: st.details || {}, draftId: d.id });
+      setSavedAt(d.updated_at); setSaveState("saved");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) { setError(plain((e as Error).message)); }
+  }
+
+  async function deleteDraft(id: number) {
+    if (!confirm("Delete this draft? This cannot be undone.")) return;
+    try {
+      await api(`/api/drafting/drafts/${id}`, { method: "DELETE" });
+      setMyDrafts((l) => l.filter((x) => x.id !== id));
+      if (id === draftId) { setDraftId(null); setSaveState(""); }
+    } catch (e) { setError(plain((e as Error).message)); }
+  }
+
+  function newDraft() {
+    if (draft && saveState !== "saved" && !confirm("Start a new draft? The changes here are not saved yet.")) return;
+    loadText("", [], "", false, null);
+    setDraftId(null); setSaveState(""); setSavedAt(null);
+    try { localStorage.removeItem(saveKey); } catch { /* ignore */ }
   }
 
   // search every format of this section by name, group or tribunal ("bail", "138", "eviction", "NCLT")
@@ -196,7 +266,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
   }
 
   function loadText(text: string, f: LintFlag[], note: string, ai: boolean, log: number | null) {
-    setDraft(text); setFlags(f); setDisclaimer(note); setAiUsed(ai); setLogId(log);
+    setDraft(text); setFlags(f); setDisclaimer(note); setAiUsed(ai); setLogId(log); setDraftId(null); setSaveState("");
     setKept(new Set()); setReviewed(false); setCitesChecked(false); setReady(null); setHints(null);
   }
 
@@ -256,7 +326,10 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
 
   return (
     <>
-      {agreementsOnly
+      {agreementsOnly && personal
+        ? <PageHeader title="Agreements & deeds" subtitle="The deeds a person signs: rent agreement, leave and licence, power of attorney, agreement to sell, gift deed, loan and settlement. Fill the basic details and take the free standard format or an AI first draft. Have it checked by an advocate before you sign, and pay the stamp duty."
+            actions={<Link href="/advocates" className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2">Find an advocate</Link>} />
+        : agreementsOnly
         ? <PageHeader title="Agreement Drafting" subtitle="Agreements a business signs, drafted under Indian law: employment, NDAs, IP, distribution, supply, services, software and premises. Fill the basic details, then take the free standard format or an AI first draft; every draft is editable and non-binding."
             actions={<Link href="/agreement-review" className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2"><FileCheck2 className="h-4 w-4" />Review an agreement</Link>} />
         : <PageHeader title="Drafting Assistant" subtitle="Formats for district courts, tribunals, High Courts and the Supreme Court, in English and Hindi. Start from a free standard format or an AI first draft; every draft is editable and non-binding." />}
@@ -397,6 +470,12 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                 </p>
               </div>
               {(forum === "HC" || forum === "SC") && <div><Label>Impugned order</Label><Input value={form.impugned_order} onChange={(e) => setForm({ ...form, impugned_order: e.target.value })} placeholder="Final judgment dated … passed by the … in …" /></div>}
+              {student && (
+                <button type="button" className="text-xs font-medium text-brand underline-offset-2 hover:underline"
+                  onClick={() => setForm((x) => ({ ...x, facts: (PRACTICE.find((p) => p.match.test(x.template)) ?? PRACTICE[agreement ? 4 : 0]).facts }))}>
+                  Use a practice case (made-up facts, for learning)
+                </button>
+              )}
               <div><Label>{agreement ? "Other agreed terms" : "Additional facts"}</Label><Textarea value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} className="min-h-28"
                 placeholder={agreement ? "e.g. exclusivity, liability cap, arbitration seat, special clauses the parties want" : undefined} /></div>
               <div><Label hint="if known">Statutes</Label><Input value={form.statutes} onChange={(e) => setForm({ ...form, statutes: e.target.value })} placeholder="e.g. Land Acquisition Act, 1894 – s. 4, 6" /></div>
@@ -405,6 +484,22 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
               {loading && <p className="text-center text-xs text-muted">Drafting with the smart model — this can take a minute.</p>}
             </div>
           </Card>
+          {myDrafts.length > 0 && (
+            <Card title={`My drafts (${myDrafts.length})`}>
+              <ul className="max-h-72 space-y-1 overflow-y-auto">
+                {myDrafts.slice(0, 50).map((d) => (
+                  <li key={d.id} className={`flex items-start justify-between gap-2 rounded-md px-2 py-1.5 ${d.id === draftId ? "bg-surface-2" : "hover:bg-surface-2"}`}>
+                    <button type="button" onClick={() => openDraft(d.id)} className="min-w-0 flex-1 text-left">
+                      <span className="block truncate text-sm text-ink">{d.title}</span>
+                      <span className="block text-xs text-muted">{when(d.updated_at)}{d.id === draftId ? " · open now" : ""}</span>
+                    </button>
+                    <button type="button" onClick={() => deleteDraft(d.id)} className="shrink-0 text-xs text-muted hover:text-bad-ink" title="Delete this draft">Delete</button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[11px] text-muted">Saved on Nyay Apex as you write; only you can see them. Open them from any device.</p>
+            </Card>
+          )}
           {tpl && (
             <Card title="Structure">
               <ol className="space-y-1.5 text-xs text-ink-2">{(hindi ? tpl.sections_hi : tpl.sections).map((s, i) => <li key={i} className="flex gap-2"><span className="text-muted">{i + 1}.</span>{s}</li>)}</ol>
@@ -426,8 +521,10 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
         <div className="space-y-6">
           {draft ? (
             <>
-              <Card title={<span className="flex items-center gap-2">Draft {aiUsed ? <AiLabel /> : <Badge>Standard format</Badge>}</span>}
+              <Card title={<span className="flex items-center gap-2">Draft {aiUsed ? <AiLabel /> : <Badge>Standard format</Badge>}
+                  <span className="text-xs font-normal text-muted">{saveState === "saving" ? "Saving…" : saveState === "saved" ? `Saved in My drafts${savedAt ? " · " + when(savedAt) : ""}` : saveState === "error" ? "Not saved to the server (kept in this browser)" : ""}</span></span>}
                 actions={<div className="flex gap-1">
+                  <Button variant="ghost" onClick={newDraft} title="Start a new draft">New</Button>
                   <Button variant="ghost" onClick={recheck} title="Re-check risks"><RefreshCw className="h-4 w-4" /></Button>
                   <Button variant="ghost" onClick={() => exportFile("docx")} title="Download as Word, to edit"><Download className="h-4 w-4" />Word</Button>
                   <Button variant="ghost" onClick={() => exportFile("pdf")} title="Download as PDF, to print or send"><FileDown className="h-4 w-4" />PDF</Button>
@@ -446,7 +543,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
 
               {agreement && tpl && (
                 <AgreementCheckCard template={tpl.id} draft={draft} details={details}
-                  onDraft={(t, note, log) => { if (note) loadText(t, [], note, true, log ?? null); else { setDraft(t); setReady(null); } }} />
+                  onDraft={(t, note, log) => { if (note) { const keep = draftId; loadText(t, [], note, true, log ?? null); setDraftId(keep); } else { setDraft(t); setReady(null); } }} />
               )}
 
               <Card title={<span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-warn-ink" />Risk &amp; ambiguity flags ({flags.length})</span>} pad={false}>
@@ -497,7 +594,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                 actions={<Button onClick={checkReady} loading={checking}>Check</Button>}>
                 <div className="space-y-2 text-sm">
                   <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={citesChecked} onChange={(e) => { setCitesChecked(e.target.checked); setReady(null); }} />I have checked every authority not found in the library against its report</label>
-                  <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => { setReviewed(e.target.checked); setReady(null); }} />{agreement ? "I have read the whole agreement and approve it as the advocate or counsel responsible" : "I have read the whole draft and approve it as the advocate responsible"}</label>
+                  <label className="flex items-start gap-2 text-ink"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => { setReviewed(e.target.checked); setReady(null); }} />{agreement ? (personal ? "I have read the whole agreement and it says what the parties agreed" : "I have read the whole agreement and approve it as the advocate or counsel responsible") : "I have read the whole draft and approve it as the advocate responsible"}</label>
                 </div>
                 {ready && (
                   <ul className="mt-4 space-y-1.5">
