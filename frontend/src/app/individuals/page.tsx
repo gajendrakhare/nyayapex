@@ -1,4 +1,4 @@
-import { BookOpen, Briefcase, CalendarClock, FileQuestionMark, HandHeart, Languages, ListTodo, MessageCircleQuestionMark, Phone } from "lucide-react";
+import { Banknote, BookOpen, Briefcase, CalendarClock, FileQuestionMark, FileSignature, Fingerprint, HandHeart, Languages, ListTodo, MessageCircleQuestionMark, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CtaBand, Faq, IconCard, PageHero, Section, Site } from "@/components/site/Site";
@@ -15,6 +15,9 @@ const TOOLS = [
   { icon: Briefcase, title: "My cases", text: "Court, case and FIR numbers, the other party, your advocate's details and your own notes, kept together for each case." },
   { icon: CalendarClock, title: "Court dates", text: "Note what happened on each date and the next date. Get a reminder the day before." },
   { icon: ListTodo, title: "Things to do & questions", text: "Track papers to collect, and keep a list of questions for your advocate with the answers you got." },
+  { icon: FileSignature, title: "Agreements & deeds", text: "Rent or leave and licence agreement, power of attorney, agreement to sell, gift, loan or settlement: fill the basic details and get the standard format, to check with an advocate before signing." },
+  { icon: Banknote, title: "Cheque bounce help", text: "Your cheque came back unpaid? See the dates that matter: the notice, the 15 days for payment and the last day to file the complaint." },
+  { icon: Fingerprint, title: "Electronic evidence certificate", text: "Producing a WhatsApp chat, photo, video or e-mail in court? Make the certificate under section 63 of the Bharatiya Sakshya Adhiniyam." },
   { icon: Languages, title: "Legal words", text: "Bail, summons, adjournment, charge sheet and more, explained in English and Hindi." },
 ];
 

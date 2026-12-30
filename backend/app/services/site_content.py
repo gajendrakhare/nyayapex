@@ -5,6 +5,10 @@ without a new website build. Describe only what is live, in plain words, with th
 """
 
 WHATS_NEW = [
+    {"date": "2026-12-30", "title": "Drafting made easier", "href": "/features#filing",
+     "text": "Find a format by typing a word, fill its blanks in a short form, and find every draft again in My drafts, on any device."},
+    {"date": "2026-12-30", "title": "Rent agreement and everyday deeds for individuals", "href": "/individuals",
+     "text": "Rent and leave and licence agreements, power of attorney, agreement to sell, gift, loan and settlement, in the standard format."},
     {"date": "2026-12-29", "title": "17 more High Courts", "href": "/features#research",
      "text": "Judgments of Madras, Karnataka, Calcutta, Kerala, Patna and the other High Courts are being added, newest years first."},
     {"date": "2026-12-29", "title": "Sign up by QR, fill the form from your card", "href": "/login?view=register",
