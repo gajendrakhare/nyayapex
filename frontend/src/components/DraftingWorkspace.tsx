@@ -24,7 +24,7 @@ interface Template {
   id: string; court: Forum; tribunal?: string | null; group: string; group_hi: string; label: string; label_hi: string;
   languages: Lang[]; sections: string[]; sections_hi: string[]; notes: Record<Lang, string[]>;
   limitation?: string[]; fees?: string[];  // calculator entries for this format
-  fields?: { key: string; label: string; hint: string; list?: string }[];  // an agreement's basic details
+  fields?: { key: string; label: string; label_hi?: string; hint: string; list?: string }[];  // an agreement's basic details
 }
 // Court documents; agreements have their own section (/agreements) built on the same engine
 const FORUMS: { key: Forum; label: string }[] = [
@@ -424,7 +424,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
                   <p className="-mt-1.5 text-xs text-muted">Fill what you know: every detail goes into the clauses where it belongs, and anything left blank stays as [TO BE FILLED]. The standard format is a complete agreement; only the commercial terms are left for you.</p>
                   {tpl.fields.map((x) => (
                     <div key={x.key}>
-                      <Label>{x.label}</Label>
+                      <Label>{hindi && x.label_hi ? <>{x.label_hi} <span className="font-normal text-muted">({x.label})</span></> : x.label}</Label>
                       {x.key === "place" ? (
                         <PlacePicker key={tpl.id} value={details.place ?? ""} onChange={(v) => setDetails((d) => ({ ...d, place: v }))} />
                       ) : x.list === "industries" ? (
@@ -512,7 +512,7 @@ export function DraftingWorkspace({ mode }: { mode: "court" | "agreements" }) {
           {agreement && tpl && <ExecutionCard place={details.place ?? ""} template={tpl.id} />}
           {agreement && <AgreementDates agreement={tpl ? [tplLabel, details.p2].filter(Boolean).join(" with ") : ""} draftId={draftId} />}
           {tpl && tpl.notes[hindi ? "hi" : "en"].length > 0 && (
-            <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? "दाखिल करने से पहले जाँचें" : agreement ? "Check before signing" : "Check before filing"}</span>}>
+            <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-muted" />{hindi ? (agreement ? "हस्ताक्षर से पहले जाँचें" : "दाखिल करने से पहले जाँचें") : agreement ? "Check before signing" : "Check before filing"}</span>}>
               <ul className="list-disc space-y-1.5 pl-4 text-xs text-ink-2">{tpl.notes[hindi ? "hi" : "en"].map((n, i) => <li key={i}>{n}</li>)}</ul>
               {pack && <>
                 <div className="mt-3 text-xs font-medium text-ink">{pack.label}</div>

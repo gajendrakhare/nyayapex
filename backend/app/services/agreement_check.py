@@ -272,11 +272,19 @@ VERIFY_RE = re.compile(r"\[(?:VERIFY|जाँचें)[^\]]*\]")
 BASICS = [("p1", "first Party's name"), ("p2", "second Party's name"), ("place", "place of signing"), ("date", "date")]
 
 
+def _hindi(text: str) -> bool:
+    letters = re.findall(r"[A-Za-z\u0900-\u097f]", text)
+    return bool(letters) and sum(1 for ch in letters if "\u0900" <= ch <= "\u097f") > 0.5 * len(letters)
+
+
 def check(template: str, text: str, details: dict[str, str], msme: str = "unknown") -> dict:
     kind = TEMPLATE_KIND.get(template)
     place = (details.get("place") or "").strip()
     state = stamp_duty.state_of(place)
+    hindi = _hindi(text)
     r = agreement_review.review(text, kind, state=state or "", msme=msme, industry=details.get("industry"))
+    if hindi:  # the clause checklist reads English wording: on a Hindi draft it would report every clause missing
+        r["findings"], r["counts"] = [], {s: 0 for s in ("risk", "missing", "check", "ok")}
     if template in DEEDS:  # a power of attorney is one person's deed: no dispute, notice or termination clause is due
         r["findings"] = [x for x in r["findings"] if x["id"] not in DEED_SKIP]
         r["counts"] = {s: sum(1 for x in r["findings"] if x["status"] == s) for s in ("risk", "missing", "check", "ok")}
@@ -290,13 +298,17 @@ def check(template: str, text: str, details: dict[str, str], msme: str = "unknow
     if not state and place:
         basics.append("the State in the place of signing")
     c = r["counts"]
-    if c.get("risk"):
+    if hindi:
+        verdict = "incomplete" if (blanks or basics) else "check"
+        line = ("हिंदी मसौदा: खाली स्थान, मूल विवरण और स्टाम्प शुल्क जाँचे गए। खंडों की जाँच अंग्रेज़ी पाठ पर चलती है: मानक हिंदी "
+                "प्रारूप अंग्रेज़ी प्रारूप का अनुवाद है; आपने जो खंड बदले हैं उन्हें अधिवक्ता से जँचवाएँ।")
+    elif c.get("risk"):
         verdict, line = "risk", "Not legally safe yet: fix the risks below before it is signed."
     elif c.get("missing") or blanks or basics:
         verdict, line = "incomplete", "Not ready to sign: add what is missing and fill every blank."
     else:
         verdict, line = "check", "No risk found by the checklist. Confirm the points marked Check, then have the advocate approve it."
-    return {**r, "verdict": verdict, "verdict_line": line, "blanks": len(BLANK_RE.findall(text)), "blank_lines": blanks[:12],
+    return {**r, "hindi": hindi, "verdict": verdict, "verdict_line": line, "blanks": len(BLANK_RE.findall(text)), "blank_lines": blanks[:12],
             "verify": len(VERIFY_RE.findall(text)), "verify_lines": verify[:8], "basics_missing": basics,
             "stamp": stamp_duty.suggest(template, place)}
 

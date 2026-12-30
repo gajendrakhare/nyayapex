@@ -203,27 +203,27 @@ Boundaries: North [TO BE FILLED], South [TO BE FILLED], East [TO BE FILLED], Wes
 Market value for stamp duty: Rs [TO BE FILLED]""",
     },
     "agr_sale": {
-        "RECITALS": """(A) WHEREAS the Seller is the absolute owner of the property described in the Schedule (the "Property"), having acquired it by [TO BE FILLED: sale deed dated ___ registered as document No. ___ at the office of the Sub-Registrar ___];
-(B) The Seller has agreed to sell, and the Buyer has agreed to buy, the Property on the terms below;
+        "RECITALS": """(A) WHEREAS the Vendor is the absolute owner of the property described in the Schedule (the "Property"), having acquired it by [TO BE FILLED: sale deed dated ___ registered as document No. ___ at the office of the Sub-Registrar ___];
+(B) The Vendor has agreed to sell, and the Purchaser has agreed to buy, the Property on the terms below;
 NOW THEREFORE the Parties agree as follows:""",
-        "Agreement to sell": """{n}.1 The Seller agrees to sell, and the Buyer agrees to buy, the Property, free from all encumbrances, with all rights attached to it, for the Price stated in clause 2.1.
+        "Agreement to sell": """{n}.1 The Vendor agrees to sell, and the Purchaser agrees to buy, the Property, free from all encumbrances, with all rights attached to it, for the Price stated in clause 2.1.
 {n}.2 This Agreement does not by itself transfer ownership of the Property; ownership passes only by the registered sale deed under clause 5 (section 54 of the Transfer of Property Act, 1882).""",
         "Price and payment": """{n}.1 The price of the Property and its payment are as follows: {price} (the "Price").
-{n}.2 The Seller acknowledges receipt of the earnest money of Rs [TO BE FILLED] paid by the Buyer on signing, by [TO BE FILLED: cheque / bank transfer details], which forms part of the Price.
+{n}.2 The Vendor acknowledges receipt of the earnest money of Rs [TO BE FILLED] paid by the Purchaser on signing, by [TO BE FILLED: cheque / bank transfer details], which forms part of the Price.
 {n}.3 The balance shall be paid on or before the date of registration of the sale deed, against handing over of possession and the original title documents.
-{n}.4 Tax deducted at source on the Price, where applicable, shall be deducted and deposited by the Buyer, and its certificate given to the Seller.""",
-        "Title and documents": """{n}.1 The Seller confirms that the Seller has a clear and marketable title to the Property, and has given the Buyer copies of the title documents listed below for verification: [TO BE FILLED: list].
-{n}.2 The Buyer may verify the title, including by a search of the Sub-Registrar's records, within [TO BE FILLED: 15] days. If the title is found defective and the Seller does not cure the defect within [TO BE FILLED: 30] days of notice, the Buyer may end this Agreement and the Seller shall refund all amounts received within fifteen (15) days.""",
-        "Encumbrances, dues and taxes": """{n}.1 The Seller confirms that the Property is free from mortgage, charge, lien, lease, attachment, acquisition and litigation, and that the Seller has not agreed to sell it to anyone else.
-{n}.2 The Seller shall pay all property tax, electricity, water and society dues up to the date of possession, and shall obtain any no-objection certificate needed from the society, bank or authority for the sale.""",
+{n}.4 Tax deducted at source on the Price, where applicable, shall be deducted and deposited by the Purchaser, and its certificate given to the Vendor.""",
+        "Title and documents": """{n}.1 The Vendor confirms that the Vendor has a clear and marketable title to the Property, and has given the Purchaser copies of the title documents listed below for verification: [TO BE FILLED: list].
+{n}.2 The Purchaser may verify the title, including by a search of the Sub-Registrar's records, within [TO BE FILLED: 15] days. If the title is found defective and the Vendor does not cure the defect within [TO BE FILLED: 30] days of notice, the Purchaser may end this Agreement and the Vendor shall refund all amounts received within fifteen (15) days.""",
+        "Encumbrances, dues and taxes": """{n}.1 The Vendor confirms that the Property is free from mortgage, charge, lien, lease, attachment, acquisition and litigation, and that the Vendor has not agreed to sell it to anyone else.
+{n}.2 The Vendor shall pay all property tax, electricity, water and society dues up to the date of possession, and shall obtain any no-objection certificate needed from the society, bank or authority for the sale.""",
         "Completion and sale deed": """{n}.1 The Parties shall sign and register the sale deed by the following date: {completion}.
-{n}.2 The stamp duty and registration charges on the sale deed shall be borne by [TO BE FILLED: the Buyer], unless agreed otherwise.
-{n}.3 The Seller shall appear before the Sub-Registrar and do everything needed to complete the registration.""",
-        "Possession": """{n}.1 The Seller shall hand over vacant and peaceful possession of the Property, with all original title documents and keys, on registration of the sale deed and receipt of the full Price.""",
-        "Default and termination": """{n}.1 If the Buyer fails to pay the balance Price by the agreed date despite fifteen (15) days' written notice, the Seller may end this Agreement and forfeit [TO BE FILLED: the earnest money / Rs ___], and shall refund the rest of the amount received within fifteen (15) days.
-{n}.2 If the Seller fails to complete the sale as agreed, the Buyer may either require specific performance under clause 8, or end this Agreement and recover all amounts paid with [TO BE FILLED: interest at ___ per cent a year / an equal amount as compensation], within fifteen (15) days of demand.""",
+{n}.2 The stamp duty and registration charges on the sale deed shall be borne by [TO BE FILLED: the Purchaser], unless agreed otherwise.
+{n}.3 The Vendor shall appear before the Sub-Registrar and do everything needed to complete the registration.""",
+        "Possession": """{n}.1 The Vendor shall hand over vacant and peaceful possession of the Property, with all original title documents and keys, on registration of the sale deed and receipt of the full Price.""",
+        "Default and termination": """{n}.1 If the Purchaser fails to pay the balance Price by the agreed date despite fifteen (15) days' written notice, the Vendor may end this Agreement and forfeit [TO BE FILLED: the earnest money / Rs ___], and shall refund the rest of the amount received within fifteen (15) days.
+{n}.2 If the Vendor fails to complete the sale as agreed, the Purchaser may either require specific performance under clause 8, or end this Agreement and recover all amounts paid with [TO BE FILLED: interest at ___ per cent a year / an equal amount as compensation], within fifteen (15) days of demand.""",
         "Specific performance": """{n}.1 Each Party agrees that the Property is unique, and that the other Party may seek specific performance of this Agreement under the Specific Relief Act, 1963, in addition to any other remedy.""",
-        "Registration of this agreement": """{n}.1 [TO BE FILLED: Where possession or part of it is given before the sale deed, this Agreement shall be registered, because a buyer can rely on part performance only if the agreement is registered (Transfer of Property Act, 1882, section 53A; Registration Act, 1908, section 17(1A)). / No possession is given before the sale deed.]
+        "Registration of this agreement": """{n}.1 [TO BE FILLED: Where possession or part of it is given before the sale deed, this Agreement shall be registered, because a purchaser can rely on part performance only if the agreement is registered (Transfer of Property Act, 1882, section 53A; Registration Act, 1908, section 17(1A)). / No possession is given before the sale deed.]
 {n}.2 This Agreement shall be stamped under the Stamp Act of the State where the Property is situated; some States charge duty on an agreement to sell as on a conveyance where possession is given.""",
         "Governing law and jurisdiction": COURTS.replace("{thing}", "Property"),
         "Notices": NOTICES,

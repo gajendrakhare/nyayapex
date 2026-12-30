@@ -65,21 +65,21 @@ NOW THEREFORE the Parties agree as follows:""",
 At least fifty per cent of the total remuneration shall be wages within the meaning of the Code on Wages, 2019. [VERIFY]""",
     },
     "agr_recruitment": {
-        "RECITALS": """(A) WHEREAS the Agency is in the business of recruitment and placement, and the Client wishes to engage the Agency to introduce candidates for its vacancies, on the terms below;
+        "RECITALS": """(A) WHEREAS the Agency is in the business of recruitment and placement, and the Company wishes to engage the Agency to introduce candidates for its vacancies, on the terms below;
 NOW THEREFORE the Parties agree as follows:""",
-        "Definitions": definitions(("Candidate", "a person whose profile the Agency first introduces to the Client for a Role"),
-                                   ("Role", "a vacancy listed in the Schedule or notified by the Client in writing"),
-                                   ("Placement", "the Client's (or its group company's) offer of employment or engagement to a Candidate, accepted by the Candidate"),
+        "Definitions": definitions(("Candidate", "a person whose profile the Agency first introduces to the Company for a Role"),
+                                   ("Role", "a vacancy listed in the Schedule or notified by the Company in writing"),
+                                   ("Placement", "the Company's (or its group company's) offer of employment or engagement to a Candidate, accepted by the Candidate"),
                                    ("Annual Fixed CTC", "the fixed annual cost to company in the accepted offer, excluding variable pay, joining bonus and reimbursements")),
-        "Appointment and scope": """{n}.1 The Client appoints the Agency, on a non-exclusive basis, to search for and introduce Candidates for the following roles: {roles}.
+        "Appointment and scope": """{n}.1 The Company appoints the Agency, on a non-exclusive basis, to search for and introduce Candidates for the following roles: {roles}.
 {n}.2 The Agency shall screen each Candidate, verify the information in the profile with the Candidate, and share it only with the Candidate's consent.""",
-        "Introductions and candidate ownership": """{n}.1 A Candidate is treated as introduced by the Agency if the Client had not received that Candidate's profile from any other source in the previous [TO BE FILLED: 6] months, and the Client does not object within seven (7) days of receipt.
-{n}.2 The fee is payable if the Client makes a Placement of a Candidate within [TO BE FILLED: 6] months of introduction, for any role.""",
-        "Fees and payment": """{n}.1 For each Placement, the Client shall pay the Agency the following fee: {fee}, plus goods and services tax.
+        "Introductions and candidate ownership": """{n}.1 A Candidate is treated as introduced by the Agency if the Company had not received that Candidate's profile from any other source in the previous [TO BE FILLED: 6] months, and the Company does not object within seven (7) days of receipt.
+{n}.2 The fee is payable if the Company makes a Placement of a Candidate within [TO BE FILLED: 6] months of introduction, for any role.""",
+        "Fees and payment": """{n}.1 For each Placement, the Company shall pay the Agency the following fee: {fee}, plus goods and services tax.
 {n}.2 The Agency shall invoice on the Candidate's date of joining. Payment terms: {payment}.""",
         "Replacement or refund": """{n}.1 If a placed Candidate leaves, or is removed for reasons other than redundancy, within the following period of joining: {guarantee}, the Agency shall provide a suitable replacement for the same Role free of charge within [TO BE FILLED: 30] days, failing which it shall refund [TO BE FILLED: the fee / ___ per cent of the fee].""",
         "Agency's obligations and compliance": """{n}.1 The Agency shall not charge any fee to Candidates, shall not misrepresent any Role or Candidate, and shall comply with the applicable law, including any registration required of a private employment agency in the State. [VERIFY]
-{n}.2 The Agency shall not introduce a Candidate who is an employee of the Client.""",
+{n}.2 The Agency shall not introduce a Candidate who is an employee of the Company.""",
         "Candidates' personal data": PERSONAL_DATA,
         "Non-solicitation": """{n}.1 The Agency shall not, during this Agreement and for [TO BE FILLED: 12] months after a Placement, approach a placed Candidate for any other employment.
 {n}.2 Nothing in this clause restrains any Candidate's right to seek employment.""",

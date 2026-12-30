@@ -15,7 +15,7 @@ markdown, preambles and closing remarks. A format may appear for more than one f
 
 import re
 
-from . import agreement_clauses
+from . import agreement_clauses, agreements_hi
 
 FORMATS: dict[str, dict] = {
     # ---------------- Criminal ----------------
@@ -1211,6 +1211,7 @@ from .formats_deeds import DEED_FORMATS, DEED_GROUP_HI  # noqa: E402  (partnersh
 
 assert not set(DEED_FORMATS) & set(FORMATS)
 FORMATS.update(DEED_FORMATS)
+agreements_hi.apply(FORMATS)  # Hindi versions of the deeds a person signs
 for _hk, _names in CASE_TYPES_MORE.items():
     CASE_TYPES.setdefault(_hk, {}).update(_names)
 
@@ -1348,13 +1349,14 @@ def _plain(f: dict) -> bool:
 _TOKEN = re.compile(r"\{(\w+)\}")
 
 
-def fill(f: dict, lines: list[str], details: dict | None) -> list[str]:
+def fill(f: dict, lines: list[str], details: dict | None, lang: str = "en") -> list[str]:
     """An agreement's title and execution block: each {token} becomes the detail given, or a placeholder naming it."""
     if not f.get("fields"):
         return lines
-    labels = {x["key"]: x["label"] for x in f["fields"]}
+    labels = {x["key"]: (x.get("label_hi") or x["label"]) if lang == "hi" else x["label"] for x in f["fields"]}
+    ph = "[भरें: " if lang == "hi" else "[TO BE FILLED: "
     d = {k: " ".join(str(v).split()) for k, v in (details or {}).items() if k in labels and str(v).strip()}
-    return [_TOKEN.sub(lambda m: d.get(m.group(1)) or f"[TO BE FILLED: {labels.get(m.group(1), m.group(1))}]", l) for l in lines]
+    return [_TOKEN.sub(lambda m: d.get(m.group(1)) or f"{ph}{labels.get(m.group(1), m.group(1))}]", l) for l in lines]
 
 
 def assemble(fid: str, lang: str, body: str, court_name: str | None = None, court_place: str | None = None,
@@ -1364,8 +1366,8 @@ def assemble(fid: str, lang: str, body: str, court_name: str | None = None, cour
     f = FORMATS[fid]
     if f.get("agreement"):
         # the clauses too: a drafted clause names basic details as {key}, and the user's values go in
-        out = fill(f, [f["court_line"][lang], ""] + f["title"][lang], details) + [""] + fill(f, body.strip().split("\n"), details) + [""]
-        return "\n".join(out + fill(f, f["closing"][lang], details)).rstrip() + "\n"
+        out = fill(f, [f["court_line"][lang], ""] + f["title"][lang], details, lang) + [""] + fill(f, body.strip().split("\n"), details, lang) + [""]
+        return "\n".join(out + fill(f, f["closing"][lang], details, lang)).rstrip() + "\n"
     party = _party(f, lang)
     out = _head(f, lang, court_name, court_place) + [""]
     opening = f.get("opening", OPENING)
@@ -1409,7 +1411,9 @@ def blank(fid: str, lang: str = "en", court_name: str | None = None, court_place
     body = []
     for s in f["sections"]:
         heading, hint = (s[0], s[1]) if lang == "en" else (s[2], s[3])
-        drafted = agreement_clauses.clause(fid, heading) if f.get("agreement") and lang == "en" else None
+        drafted = None
+        if f.get("agreement"):
+            drafted = agreement_clauses.clause(fid, heading) if lang == "en" else agreements_hi.clause(fid, s[0])
         if drafted:  # an agreement's full clause text, with only the commercial terms left blank
             body += [heading, drafted, ""]
             continue
@@ -1478,6 +1482,12 @@ def listing() -> list[dict]:
 def system(fid: str, lang: str) -> str:
     f = FORMATS[fid]
     if f.get("agreement"):
+        if lang == "hi":
+            return (f["ai_note"] + " Write the whole agreement body in the formal Hindi (Devanagari) used in deeds and "
+                    "registration offices: the party names exactly as in the title (for example मकान मालिक, किरायेदार, "
+                    "विक्रेता, क्रेता, दानकर्ता, दानग्रहीता, ऋणदाता, ऋणी, मुख्तारकर्ता, मुख्तार); each section heading exactly as "
+                    "written before the '->'; Act names in their official Hindi form with exact section numbers (for "
+                    "example 'संपत्ति अंतरण अधिनियम, 1882 की धारा 107'). Placeholders are written [भरें: what is needed].")
         return f["ai_note"] + " Placeholders are written [TO BE FILLED: what is needed]."
     forum = ("the Supreme Court of India" if _courts(f) == ["SC"] else
              "the tribunal, commission or court named in the cause title in India" if f.get("forum") == "tribunal" else
@@ -1506,4 +1516,4 @@ def system(fid: str, lang: str) -> str:
 
 def header(fid: str, lang: str, details: dict | None = None) -> str:
     f = FORMATS[fid]
-    return "\n".join(fill(f, [f["court_line"][lang]] + f["title"][lang], details))
+    return "\n".join(fill(f, [f["court_line"][lang]] + f["title"][lang], details, lang))

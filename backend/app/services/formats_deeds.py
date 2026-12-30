@@ -119,8 +119,9 @@ sale = _agreement(
      "The seller must disclose material defects in the property or the title and produce the title documents (Transfer "
      "of Property Act, s. 55(1)).",
      "Stamp duty on an agreement to sell (and on one with possession, which some States charge as a conveyance) is fixed "
-     "by the State: check it. A contract for the sale of immovable property cannot be signed electronically "
-     "(Information Technology Act, 2000, First Schedule)."],
+     "by the State: check it. Since 26.09.2022 a contract for the sale of immovable property is no longer excluded from "
+     "electronic signature (Information Technology Act, 2000, First Schedule, entry 5 omitted by S.O. 4720(E)); a "
+     "registered agreement is still signed before the Sub-Registrar unless the State registers it online."],
     ai_note="This is an agreement between individuals for one property: no arbitration clause; disputes go to the civil "
             "court where the Property is situated.")
 sale.update(_individuals("Agreement to Sell", "Vendor", "Purchaser"))
