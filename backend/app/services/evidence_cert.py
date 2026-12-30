@@ -59,6 +59,13 @@ def clean_hash(v: str | None) -> str:
 def validate(body: dict) -> list[str]:
     """Problems that stop the certificate from being made (shown to the user)."""
     errs = []
+    if not ((body.get("party") or {}).get("name") or "").strip():
+        errs.append("Give the name of the person signing Part A (the party producing the record).")
+    dev = body.get("device") or {}
+    if not dev.get("sources"):
+        errs.append("Tick at least one source of the record (computer, mobile, DVR, server ...).")
+    elif "other" in dev["sources"] and not (dev.get("other_source") or "").strip():
+        errs.append("Describe the 'other' source of the record.")
     files = body.get("files") or []
     if not files:
         errs.append("Add at least one electronic record (file) with its hash value.")

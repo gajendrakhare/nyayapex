@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, Input, Label, PageHeader, Select, Textarea,
 import { api, type Case } from "@/lib/api";
 
 type Step = { key: string; title: string; last_date: string; basis: string; note: string; earliest?: string;
-  state: "open" | "done" | "late" | "overdue"; days_left?: number; late_days?: number };
+  state: "open" | "done" | "late" | "overdue" | "elapsed"; days_left?: number; late_days?: number };
 type Kit = { steps: Step[]; warnings: string[]; blockers: string[]; court: string; facts: string; notes: string[] };
 
 const DATES: [string, string, string?][] = [
@@ -20,6 +20,7 @@ const REASONS: [string, string][] = [["", "Choose…"], ["insufficient", "Funds 
 const DRAFTS: [string, string][] = [["ni138_demand_notice", "Draft the demand notice"], ["ni_138", "Draft the complaint (s.138 / s.142)"]];
 
 function StateBadge({ s }: { s: Step }) {
+  if (s.state === "elapsed") return <Badge>15 days over</Badge>;
   if (s.state === "done") return <Badge tone="good"><CircleCheck className="h-3 w-3" />done in time</Badge>;
   if (s.state === "late") return <Badge tone="bad"><CircleAlert className="h-3 w-3" />{s.late_days} day(s) late</Badge>;
   if (s.state === "overdue") return <Badge tone="bad"><CircleAlert className="h-3 w-3" />time passed</Badge>;

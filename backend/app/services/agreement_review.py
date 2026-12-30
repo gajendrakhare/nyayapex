@@ -336,6 +336,27 @@ def _days_over_45(text: str) -> re.Match | None:
     return None
 
 
+def _late_wages(text: str) -> re.Match | None:
+    """Monthly salary promised later than the 7th of the next month (Code on Wages, 2019, s. 17(1)(iv)).
+    Only the sentence of the match is read, and reimbursements, bills and bonuses are left alone."""
+    def sentence(m: re.Match) -> str:
+        a = max(text.rfind(".", 0, m.start()), text.rfind("\n", 0, m.start())) + 1
+        b = min([x for x in (text.find(".", m.end()), text.find("\n", m.end())) if x != -1] or [len(text)])
+        return text[a:b].lower()
+
+    def about_salary(s: str) -> bool:
+        return bool(re.search(r"salary|wages|remuneration", s)) and not re.search(r"reimburs|expense|bill|invoice|bonus|incentive", s)
+
+    for m in re.finditer(r"(within|in|not later than|by)\s+(\d{1,3})\s*(\([^)]{0,30}\)\s*)?(calendar |working |business )?days?", text, re.I):
+        s = sentence(m)
+        if int(m.group(2)) > 7 and about_salary(s) and "month" in s:
+            return m
+    for m in re.finditer(r"(\d{1,2})(st|nd|rd|th)?\s+(day\s+)?of\s+(the\s+)?(following|succeeding|next)\s+month", text, re.I):
+        if int(m.group(1)) > 7 and about_salary(sentence(m)):
+            return m
+    return None
+
+
 def _lease_over_year(text: str) -> re.Match | None:
     """A lease that needs a registered instrument: more than a year, from year to year, or a yearly rent."""
     if m := re.search(r"from year to year|yearly rent|annual rent", text, re.I):
@@ -396,6 +417,17 @@ def review(text: str, kind: str | None = None, spans: list[tuple[int, int, int]]
             ("The party paid is a micro or small enterprise: " if msme == "yes" else "If the party paid is a micro or small enterprise, ")
             + "the agreed period cannot exceed 45 days from acceptance, and on delay the buyer owes compound interest at three "
               "times the RBI bank rate whatever the agreement says.")
+    if kind == "employment":
+        if m := _late_wages(text):
+            add({"id": "wage_date", "title": "Date of paying the salary", "law": "Code on Wages, 2019, s. 17(1)(iv)"}, "risk", m,
+                "Monthly wages must be paid before the expiry of the seventh day of the following month. A later date cannot be "
+                "agreed; change it to the 7th or earlier.")
+        if m := re.search(r"(terminat\w*|dismiss\w*|remov\w*)[^.]{0,80}\bwithout\s+(any\s+)?(prior\s+)?(notice|reason|cause)", text, re.I):
+            add({"id": "no_notice", "title": "Termination without notice", "law": "Industrial Relations Code, 2020, s. 70"}, "risk", m,
+                "A worker with one year's continuous service can be retrenched only after one month's written notice with reasons "
+                "(or wages in lieu), retrenchment compensation of fifteen days' average pay for each completed year, and notice to "
+                "the Government. Whether the employee is a 'worker' depends on the work and pay; even for others, give a notice "
+                "period or pay in lieu, and keep dismissal for misconduct to an enquiry.")
     if kind == "premises":
         if re.search(r"\blease\b", text, re.I) and (m := _lease_over_year(text)):
             add({"id": "registration", "title": "Registration of the lease",

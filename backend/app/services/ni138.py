@@ -83,7 +83,7 @@ def kit(b: dict, today: date | None = None) -> dict:
         cause = paid_by + timedelta(days=1)
         steps.append({"key": "payment", "title": "Drawer's 15 days to pay", "last_date": paid_by.isoformat(),
                       "basis": "NI Act s.138 proviso (c)", "note": f"If not paid, the cause of action arises on {cause:%d.%m.%Y}.",
-                      **({"state": "done"} if today > paid_by else {"state": "open", "days_left": (paid_by - today).days})})
+                      **({"state": "elapsed"} if today > paid_by else {"state": "open", "days_left": (paid_by - today).days})})
         r = limitation.calculate("ni138_complaint", served, filing_date=filed)
         last = date.fromisoformat(r["last_date"])
         row = {"key": "complaint", "title": "File the complaint", "last_date": r["last_date"],
@@ -95,13 +95,13 @@ def kit(b: dict, today: date | None = None) -> dict:
         if row["state"] in ("late", "overdue"):
             warnings.append("Complaint beyond one month: file with an application showing sufficient cause for the delay "
                             "(s.142(1)(b) proviso).")
-        if b.get("paid_within_15"):
-            blockers.append("The drawer paid within 15 days of the notice: no offence under s.138 (proviso (c)).")
         steps.append(row)
     elif sent:
         warnings.append("Enter the date the drawer received the notice (or the date it was refused / returned unclaimed) to "
                         "work out the cause of action and the complaint date.")
 
+    if b.get("paid_within_15"):
+        blockers.append("The drawer paid within 15 days of receiving the notice: no offence under s.138 (proviso (c)).")
     if reason[1] is None and reason[0]:
         warnings.append(f"Return reason '{reason[0]}': s.138 names insufficiency of funds and exceeding the arrangement; "
                         "whether this reason is covered depends on the facts - check the case law before filing.")
@@ -138,5 +138,6 @@ def _facts(b: dict, reason: str) -> str:
     ]
     if b.get("notice_sent_on"):
         lines.append(f"Demand notice sent on {_d(b.get('notice_sent_on'))} by {b.get('notice_mode') or '[TO BE FILLED]'}; "
-                     f"received / served on {_d(b.get('notice_received_on'))}. No payment within 15 days.")
+                     f"received / served on {_d(b.get('notice_received_on'))}. "
+                     + ("Payment made within 15 days of receipt." if b.get("paid_within_15") else "No payment within 15 days."))
     return "\n".join(lines)
