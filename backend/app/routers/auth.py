@@ -38,6 +38,18 @@ ROLE_LABELS = {
     "clerk": "Clerk", "gc": "General Counsel", "counsel": "Legal Counsel", "paralegal": "Paralegal",
 }
 ADVOCATE_ROLES = {"aor", "senior", "junior"}
+# One person's own account: the person is the account, so show what they are, not "Admin"
+OWNER_LABELS = {"advocate": "Advocate", "individual": "Individual", "student": "Law Student"}
+
+
+def role_label(u: User) -> str:
+    """What to call a member next to their name: Client, Individual, Advocate, Law Student, or their role in a team."""
+    if u.kind == "client":
+        return "Client"
+    ws = u.workspace
+    if u.role == "owner" and ws is not None and ws.type in OWNER_LABELS:
+        return OWNER_LABELS[ws.type]
+    return ROLE_LABELS.get(u.role or "", u.role or "")
 
 
 def _is_platform_admin(u: User) -> bool:
@@ -88,7 +100,7 @@ def user_dict(u: User, db: Session) -> dict:
     ws = u.workspace
     out = {
         "id": u.id, "phone": u.phone, "name": u.name, "email": u.email, "role": u.role,
-        "role_label": ROLE_LABELS.get(u.role or "", u.role), "profile": u.profile or {},
+        "role_label": role_label(u), "account_label": ACCOUNT_LABELS.get(ws.type, "") if ws else "", "profile": u.profile or {},
         "verification": u.verification, "language": u.language, "citation_pref": u.citation_pref,
         "onboarded": u.onboarded, "is_platform_admin": _is_platform_admin(u), "has_password": bool(u.password_hash),
         "workspace": {"id": ws.id, "type": ws.type, "name": ws.name, "details": ws.details or {}} if ws else None,
@@ -678,7 +690,7 @@ def onboard(body: OnboardIn, user: User = Depends(current_user), db: Session = D
 # ---------- Team (firm / corporate) ----------
 
 def _member_dict(u: User) -> dict:
-    return {"id": u.id, "name": u.name, "phone": u.phone, "email": u.email, "role": u.role, "role_label": ROLE_LABELS.get(u.role or "", u.role),
+    return {"id": u.id, "name": u.name, "phone": u.phone, "email": u.email, "role": u.role, "role_label": role_label(u),
             "verification": u.verification, "last_login_at": u.last_login_at}
 
 

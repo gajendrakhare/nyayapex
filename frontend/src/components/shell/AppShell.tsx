@@ -84,7 +84,7 @@ function Shell({ children }: { children: ReactNode }) {
         <footer className="border-t border-line px-6 py-3 text-center text-xs text-muted print:hidden">
           {personal
             ? "Nyay Apex gives legal information in simple words, not legal advice. AI answers can be wrong: confirm with an advocate or free legal aid (15100)."
-            : "Nyay Apex is a digital co-counsel. AI output is non-binding and must be verified by the advocate. No filing is ever made automatically."}
+            : "Nyay Apex is a digital co-counsel. AI output is non-binding and must be checked by a qualified advocate before use. No filing is ever made automatically."}
         </footer>
       </div>
     </div>

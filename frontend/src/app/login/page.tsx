@@ -395,8 +395,8 @@ function Register({ onDone, onLogin }: { onDone: Done; onLogin: () => void }) {
 
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!canSubmit) return; if (hasPhone) sendCode(); else create(); }}>
-      <div><Label>Full name</Label><Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoFocus placeholder="Adv. Priya Sharma" className="py-2.5" /></div>
-      <div><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@chamber.in" className="py-2.5" /></div>
+      <div><Label>Full name</Label><Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoFocus placeholder="Priya Sharma" className="py-2.5" /></div>
+      <div><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" className="py-2.5" /></div>
       <div>
         <Label hint="for login and alerts">WhatsApp number</Label>
         <PhoneInput value={phone} onChange={setPhone} />

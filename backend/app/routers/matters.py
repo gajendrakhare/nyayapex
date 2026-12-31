@@ -13,7 +13,7 @@ from ..db import get_db
 from ..models import (Activity, Case, ClientAccess, Document, MatterMember, MatterReference, Message, Notification,
                       Task, User)
 from ..services import access, notify, otp, passwords
-from .auth import ROLE_LABELS
+from .auth import role_label
 
 router = APIRouter(prefix="/api", tags=["matters"])
 
@@ -22,7 +22,7 @@ def person(u: User | None) -> dict | None:
     if u is None:
         return None
     return {"id": u.id, "name": u.name or (u.email or u.phone or "User"), "kind": u.kind,
-            "role_label": "Client" if u.kind == "client" else ROLE_LABELS.get(u.role or "", u.role)}
+            "role_label": role_label(u)}
 
 
 def matter_link(case_id: int) -> str:
