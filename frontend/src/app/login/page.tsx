@@ -285,17 +285,18 @@ function PasswordLogin({ onDone }: { onDone: Done }) {
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (canSubmit) submit(); }}>
       {mode !== "login" && <BackLink onClick={() => go("login")}>Back to log in</BackLink>}
-      {mode === "forgot" && <p className="text-sm text-ink-2">We&apos;ll send a reset code to your email, or on WhatsApp if you enter your number. Check the spam folder too.</p>}
+      {mode === "forgot" && <p className="text-sm text-ink-2">We&apos;ll send one reset code by email and on WhatsApp, to whichever of the two your account has. Check the email spam folder too.</p>}
 
       <div>
         <Label>Email or WhatsApp number</Label>
         <Input value={loginId} onChange={(e) => setLoginId(e.target.value)} autoComplete="username" autoFocus
-          disabled={mode === "reset"} placeholder="you@chamber.in or 98765 43210" className="py-2.5" />
+          disabled={mode === "reset"} placeholder="you@example.com or 98765 43210" className="py-2.5" />
       </div>
 
       {mode === "reset" && (
         <div>
-          <Label>{sentTo.channel === "email" ? "Code sent by email to" : "Code sent on WhatsApp to"} {sentTo.hint}</Label>
+          <Label>{sentTo.channel === "email" ? `Code sent by email to ${sentTo.hint}, and on WhatsApp if your account has a number`
+            : `Code sent on WhatsApp to ${sentTo.hint}, and by email if your account has one`}</Label>
           <CodeInput value={code} onChange={setCode} />
         </div>
       )}

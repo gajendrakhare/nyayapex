@@ -277,7 +277,7 @@ class ForgotIn(BaseModel):
 
 @router.post("/auth/password/forgot")
 def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
-    """Typed a mobile: code on WhatsApp. Typed an email: code by email (or the linked WhatsApp if mail is off)."""
+    """One code on every channel the account has: its WhatsApp number and its email, whichever was typed."""
     hit(f"forgot-ip:{client_ip(request)}", 10, 3600, "Too many reset requests from this network. Try again in an hour.")
     login_id, user = _find_account(db, body.email)
     if "@" not in login_id:
@@ -288,7 +288,9 @@ def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_
     email = login_id
     if mailer.enabled():
         passwords.throttle_reset(email)
-        if user:  # same response for unknown emails: never reveal who has an account
+        if user and user.phone:  # the same code by email and on the linked WhatsApp
+            otp.send(user.phone, email)
+        elif user:  # same response for unknown emails: never reveal who has an account
             code = passwords.new_reset_code(email)
             if not mailer.send(email, "Your Nyay Apex password reset code",
                                f"Your Nyay Apex password reset code is {code}\n\nIt is valid for 15 minutes. "
@@ -298,7 +300,7 @@ def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_
     if not user or not user.phone:
         raise HTTPException(400, "Password reset works through the mobile number linked to your account. "
                                  "If you never linked one, contact support.")
-    otp.send(user.phone)
+    otp.send(user.phone, email)
     return {"sent": True, "channel": "whatsapp", "hint": "******" + user.phone[-4:], "resend_after": otp.RESEND_GAP_S}
 
 
@@ -317,6 +319,8 @@ def reset_password(body: ResetIn, request: Request, response: Response, db: Sess
         if not user:
             raise HTTPException(401, "Incorrect or expired code.")
         otp.verify(email, body.code.strip())
+    elif mailer.enabled() and user and user.phone:
+        otp.verify(user.phone, body.code.strip())
     elif mailer.enabled():
         passwords.check_reset_code(email, body.code.strip())
         if not user:
