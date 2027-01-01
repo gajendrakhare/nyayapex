@@ -242,3 +242,22 @@ def system(_: User = Depends(platform_admin), db: Session = Depends(get_db)):
         out["tables"] = {t: int(n) for t, n in db.execute(text(
             "select relname, n_live_tup from pg_stat_user_tables order by n_live_tup desc limit 12")).all()}
     return out
+
+
+@router.get("/pages")
+def pages(days: int = 30, _: User = Depends(platform_admin), db: Session = Depends(get_db)):
+    """Pages opened per account type: views and how many different people, busiest first."""
+    from ..models import PageView
+    since = datetime.utcnow() - timedelta(days=max(1, min(days, 180)))
+    rows = db.query(PageView.account_type, PageView.path, func.count(PageView.id), func.count(func.distinct(PageView.user_id))) \
+        .filter(PageView.created_at >= since).group_by(PageView.account_type, PageView.path).all()
+    people = dict(db.query(PageView.account_type, func.count(func.distinct(PageView.user_id)))
+                  .filter(PageView.created_at >= since).group_by(PageView.account_type).all())
+    out: dict[str, dict] = {}
+    for t, path, views, users in rows:
+        g = out.setdefault(t or "not set up", {"people": people.get(t, 0), "pages": []})
+        g["pages"].append({"path": path, "views": views, "people": users})
+    for g in out.values():
+        g["pages"].sort(key=lambda p: (-p["people"], -p["views"]))
+        g["pages"] = g["pages"][:25]
+    return {"days": days, "types": out}

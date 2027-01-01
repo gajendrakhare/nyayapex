@@ -41,6 +41,8 @@ export default function DeskPage() {
       {error && <Alert tone="bad">{error}</Alert>}
       {!data && !error && <Spinner />}
 
+      {data && !data.cases.length && !data.documents.length && <StartHere />}
+
       {data && (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
@@ -130,5 +132,30 @@ export default function DeskPage() {
         </div>
       )}
     </>
+  );
+}
+
+
+/** First visit: the three things people come for, as big buttons. */
+function StartHere() {
+  const items = [
+    { href: "/understand", icon: FileQuestionMark, title: "Understand a paper", text: "An FIR, notice, summons or court order, explained in simple words." },
+    { href: "/ask", icon: MessageCircleQuestionMark, title: "Ask a question", text: "About your problem, in English or Hindi. Answers show the law they come from." },
+    { href: "/my-cases?new=1", icon: Briefcase, title: "Add my case", text: "Keep its dates and papers together, and get a reminder before each hearing." },
+  ];
+  return (
+    <section className="mb-6" aria-label="Start here">
+      <h2 className="mb-3 text-sm font-semibold text-ink">Start here: what do you need today?</h2>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {items.map((i) => (
+          <Link key={i.href} href={i.href} className="group flex flex-col gap-2 rounded-xl border-2 border-line bg-surface p-5 transition hover:border-brand/50 hover:shadow-sm">
+            <span className="grid h-11 w-11 place-items-center rounded-lg bg-brand/10 text-brand dark:text-accent"><i.icon className="h-6 w-6" /></span>
+            <span className="text-base font-semibold text-ink">{i.title}</span>
+            <span className="text-sm text-ink-2">{i.text}</span>
+            <span className="mt-auto inline-flex items-center gap-1 pt-1 text-sm font-medium text-brand dark:text-accent">Start <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }

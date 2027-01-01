@@ -5,6 +5,7 @@ import { Briefcase, ClipboardPaste, Layers, Pencil, Plus, Trash2, X } from "luci
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Label, PageHeader, Select, StatusBadge, fmtDate } from "@/components/ui";
+import { QuickCase } from "@/components/QuickCase";
 import { api, type Case, type CaseDetails } from "@/lib/api";
 import {
   ALL_STAGES, CASE_STATUSES, CASE_TYPES, CLIENT_SIDES, COURT_LEVELS, DISPOSAL_NATURES, ECOURTS_STAGES, ECOURTS_URL, HINTS, STAGES,
@@ -43,7 +44,9 @@ export default function CasesPage() {
   const [bulk, setBulk] = useState(false);
   const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const load = useCallback(() => api<Case[]>("/api/cases").then(setCases).catch((e) => setError(e.message)), []);
+  const [quick, setQuick] = useState(false);
+  const load = useCallback(() => api<Case[]>("/api/cases").then((cs) => { setCases(cs); setQuick((q) => q || cs.length === 0); })
+    .catch((e) => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
   const shown = useMemo(() => cases.filter((c) =>
@@ -59,8 +62,12 @@ export default function CasesPage() {
   return (
     <>
       <PageHeader title="Cases & Hearings" subtitle="Every matter in every court — district, High Court, tribunal, Supreme Court — with its next date and limitation, shared across the chamber."
-        actions={<Button onClick={() => setEditing(emptyFor(lastLevel()))}><Plus className="h-4 w-4" />New matter</Button>} />
+        actions={<>
+          <Button variant="secondary" onClick={() => setQuick((q) => !q)}>{quick ? "Hide quick add" : "Quick add"}</Button>
+          <Button onClick={() => setEditing(emptyFor(lastLevel()))}><Plus className="h-4 w-4" />New matter</Button>
+        </>} />
       {error && <div className="mb-4"><Alert tone="bad">{error}</Alert></div>}
+      {quick && <div className="mb-4"><QuickCase onAdded={() => load()} title={cases.length ? "Quick add a case" : "Add your first case in 30 seconds"} /></div>}
 
       <Card pad={false}>
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">

@@ -120,6 +120,42 @@ export default function ControlDashboard() {
           </ul>
         </Panel>
       </div>
+      <PagesUsed />
     </div>
+  );
+}
+
+interface Pages { days: number; types: Record<string, { people: number; pages: { path: string; views: number; people: number }[] }> }
+
+/** Where members of each account type actually go (paths only), to find the pages people never reach. */
+function PagesUsed() {
+  const [days, setDays] = useState(30);
+  const [p, setP] = useState<Pages | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api<Pages>(`/api/control/pages?days=${days}`).then(setP).catch((e) => setError(e.message)); }, [days]);
+  const types = p ? Object.entries(p.types).sort((a, b) => b[1].people - a[1].people) : [];
+  return (
+    <Panel title="Pages used, by account type"
+      actions={<select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded border border-line bg-surface px-2 py-1 text-xs" aria-label="Period">
+        {[7, 30, 90].map((n) => <option key={n} value={n}>Last {n} days</option>)}</select>}>
+      {error ? <Alert tone="bad">{error}</Alert> : !p ? <Spinner /> : !types.length ? (
+        <p className="text-sm text-muted">No page views recorded yet. They are counted from this release on.</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {types.map(([t, g]) => (
+            <div key={t}>
+              <div className="mb-1 text-sm font-medium text-ink">{TYPE_LABEL[t] ?? t} <span className="text-xs font-normal text-muted">· {num(g.people)} people</span></div>
+              <table className="w-full text-xs">
+                <thead><tr className="text-left text-muted"><th className="py-1 font-normal">Page</th><th className="text-right font-normal">People</th><th className="text-right font-normal">Views</th></tr></thead>
+                <tbody>{g.pages.map((r) => (
+                  <tr key={r.path} className="border-t border-line"><td className="py-1 font-mono text-ink">{r.path}</td>
+                    <td className="text-right tabular-nums text-ink">{num(r.people)}</td><td className="text-right tabular-nums text-ink-2">{num(r.views)}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
   );
 }

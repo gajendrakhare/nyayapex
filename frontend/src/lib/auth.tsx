@@ -72,5 +72,6 @@ export function homeFor(user: Me | null): string {
   if (!user.onboarded) return "/onboarding";
   if (user.kind === "client") return "/portal";
   if (user.features.includes("personal")) return "/desk";
+  if (user.workspace?.type === "student") return "/learn";
   return user.features.includes("dashboard") ? "/dashboard" : "/research";
 }

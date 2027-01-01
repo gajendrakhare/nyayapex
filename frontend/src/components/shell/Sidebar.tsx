@@ -1,30 +1,52 @@
 "use client";
 
 import clsx from "clsx";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useState } from "react";
+import { homeFor, useAuth } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 import { BRAND, navFor } from "@/lib/nav";
 
 const TYPE_LABEL = { advocate: "Advocate", firm: "Law Firm / Chamber", corporate: "Corporate Legal", student: "Law Student", individual: "Individual" };
+const FOLD_KEY = "nyay-nav-folded";
+const FOLDED_AT_FIRST = ["Admin"]; // rarely needed day to day: folded until opened once
+
+function readFolded(): string[] {
+  if (typeof window === "undefined") return FOLDED_AT_FIRST;
+  try { const v = localStorage.getItem(FOLD_KEY); return v ? (JSON.parse(v) as string[]) : FOLDED_AT_FIRST; } catch { return FOLDED_AT_FIRST; }
+}
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { user } = useAuth();
   const NAV = navFor(user);
+  const [folded, setFolded] = useState<string[]>(readFolded);
+  const toggle = (g: string) => setFolded((f) => {
+    const n = f.includes(g) ? f.filter((x) => x !== g) : [...f, g];
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(n)); } catch { /* private mode */ }
+    return n;
+  });
 
   return (
     <nav className="flex h-full flex-col bg-side text-side-ink">
-      <Link href="/dashboard" onClick={onNavigate} className="block px-4 py-4" title={BRAND.name}>
+      <Link href={homeFor(user)} onClick={onNavigate} className="block px-4 py-4" title={BRAND.name}>
         <Logo on="dark" className="h-12" />
       </Link>
 
       <div className="flex-1 overflow-y-auto px-3 pb-6">
-        {NAV.map((section) => (
+        {NAV.map((section) => {
+          // the group holding the open page never folds away
+          const open = !folded.includes(section.group) || section.items.some((i) => pathname.startsWith(i.href));
+          return (
           <div key={section.group} className="mt-5 first:mt-1">
-            <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-side-ink/50">{section.group}</div>
-            <ul className="space-y-0.5">
+            <button type="button" onClick={() => toggle(section.group)} aria-expanded={open}
+              className="flex w-full items-center px-3 pb-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-side-ink/50 hover:text-side-ink/80">
+              {section.group}
+              <ChevronDown className={clsx("ml-auto h-3.5 w-3.5 transition", !open && "-rotate-90")} />
+            </button>
+            {open && <ul className="space-y-0.5">
               {section.items.map(({ href, label, icon: Icon }) => {
                 const active = pathname.startsWith(href);
                 return (
@@ -44,9 +66,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   </li>
                 );
               })}
-            </ul>
+            </ul>}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="border-t border-white/10 px-5 py-4">

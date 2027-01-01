@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Circ
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CauseListImport, ListingRow } from "@/components/Hearings";
+import { QuickCase } from "@/components/QuickCase";
 import { Alert, Badge, Card, Empty, PageHeader, Spinner, StatusBadge, fmtDate } from "@/components/ui";
 import { api, type Dashboard, type FilingStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -109,7 +110,10 @@ export default function DashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => api<Dashboard>("/api/dashboard").then(setData).catch((e) => setError(e.message));
+  // the quick case form stays up after the first case is added, so the next one can follow at once
+  const [quick, setQuick] = useState(false);
+  const load = () => api<Dashboard>("/api/dashboard").then((d) => { setData(d); setQuick((q) => q || d.counts.active_matters === 0); })
+    .catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
 
   // Date only after data arrives on the client, so it is never baked into the prerender
@@ -137,6 +141,7 @@ export default function DashboardPage() {
 
       {data && (
         <div className="space-y-6">
+          {quick && <QuickCase onAdded={() => load()} title={data.counts.active_matters ? "Add another case" : "Add your first case in 30 seconds"} />}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <Stat label="Active matters" value={data.counts.active_matters} icon={Briefcase} href="/cases" />
             <Stat label="Hearings in 7 days" value={data.counts.hearings_7d} icon={CalendarClock} href="/cases" />

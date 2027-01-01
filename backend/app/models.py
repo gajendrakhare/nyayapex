@@ -875,3 +875,16 @@ class AgreementDate(Base):
     note: Mapped[str] = mapped_column(String(500), default="")
     status: Mapped[str] = mapped_column(String(10), default="open")  # open | done
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class PageView(Base):
+    """One page opened in the app: the path only (no query string, no content), who opened it, and their account type.
+    Kept 180 days so the Nyay Apex team can see where members get stuck. Never sent anywhere else."""
+
+    __tablename__ = "page_views"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    account_type: Mapped[str] = mapped_column(String(20), default="")  # advocate | firm | corporate | student | individual | "" (not set up)
+    path: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)

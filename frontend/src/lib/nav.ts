@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Banknote, Building2, FolderOpen, FileCheck2, FileQuestionMark, FileSearch, FileSignature, FileText, Fingerprint, Gavel, GitCompareArrows, HandHeart, House,
+  BadgeCheck, BarChart3, BookOpen, BookOpenCheck, Briefcase, Banknote, Building2, FolderOpen, FileCheck2, FileQuestionMark, FileSearch, FileSignature, FileText, Fingerprint, Gavel, GitCompareArrows, GraduationCap, HandHeart, House,
   Landmark, Languages, LayoutDashboard, Library, MessageCircleQuestionMark, MessagesSquare, PenLine, Scale, ScrollText, ShieldCheck, UserRoundSearch, Users,
 } from "lucide-react";
 import type { Me } from "./api";
@@ -41,7 +41,10 @@ export const NAV: { group: string; items: Item[] }[] = [
   },
   {
     group: "Overview",
-    items: [{ href: "/dashboard", label: "Chamber Dashboard", icon: LayoutDashboard, feature: "dashboard" }],
+    items: [
+      { href: "/dashboard", label: "Chamber Dashboard", icon: LayoutDashboard, feature: "dashboard" },
+      { href: "/learn", label: "Start here", icon: GraduationCap, feature: "learn" },
+    ],
   },
   {
     group: "Research",
@@ -91,7 +94,8 @@ export const NAV: { group: string; items: Item[] }[] = [
 ];
 
 export function navFor(user: Me | null) {
-  const allowed = new Set([...(user?.features ?? []), ...(user?.is_platform_admin ? ["platform_admin"] : [])]);
+  const allowed = new Set([...(user?.features ?? []), ...(user?.is_platform_admin ? ["platform_admin"] : []),
+    ...(user?.workspace?.type === "student" ? ["learn"] : [])]);
   const personal = allowed.has("personal");
   // a company's legal team works mostly on agreements: that section comes right after the dashboard
   const order = user?.workspace?.type === "corporate"
@@ -109,6 +113,7 @@ export function navFor(user: Me | null) {
 export function featureForPath(pathname: string): string | undefined {
   if (pathname.startsWith("/matter") || pathname.startsWith("/filing")) return "cases";
   if (pathname.startsWith("/portal")) return "portal";
+  if (pathname.startsWith("/learn")) return undefined; // a plain page of links, open to any signed-in member
   if (pathname.startsWith("/evidence-certificate") || pathname.startsWith("/cheque-bounce")) return undefined; // individuals and professionals alike
   // individuals draft the everyday deeds there too (the server limits them to those formats)
   if (pathname === "/agreements" || pathname.startsWith("/agreements/")) return undefined;

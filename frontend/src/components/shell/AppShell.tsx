@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { rawFetch } from "@/lib/api";
 import { AuthProvider, homeFor, useAuth } from "@/lib/auth";
 import { BARE_PATHS, PUBLIC_PATHS, SITE_PATHS, featureForPath } from "@/lib/nav";
 import { Sidebar } from "./Sidebar";
@@ -48,6 +49,13 @@ function Guarded({ children }: { children: ReactNode }) {
     else if (user?.onboarded && (isPublic || pathname === "/onboarding" || !allowed)) target = homeFor(user);
   }
   useEffect(() => { if (target && target !== pathname) router.replace(target); }, [target, pathname, router]);
+
+  // Which app page was opened (the path only), so the team can see where members get stuck. Never blocks the page.
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn || isSite || pathname.startsWith("/control")) return;
+    rawFetch("/api/page-views", { method: "POST", json: { path: pathname } }).catch(() => {});
+  }, [signedIn, isSite, pathname]);
 
   if (isSite) return <>{children}</>;
   if (pathname.startsWith("/control")) return <>{children}</>; // admin control panel: its own login and layout

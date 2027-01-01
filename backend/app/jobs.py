@@ -97,6 +97,9 @@ def main(argv: list[str]) -> None:
             out["reminders"] = reminders(db, force="--force" in argv)
         if what in ("referrals", "all"):
             out["referrals"] = referrals.refresh(db)
+        if what in ("pageviews", "all") and _once_today(db, "pageviews"):
+            from .routers import page_views
+            out["pageviews_purged"] = page_views.purge(db)
         now = datetime.now(causelist.IST)
         if what == "corpus" or (what == "all" and now.weekday() == CORPUS_WEEKDAY and now.hour >= CORPUS_HOUR_IST
                                 and _once_today(db, "corpus")):

@@ -5,6 +5,8 @@ without a new website build. Describe only what is live, in plain words, with th
 """
 
 WHATS_NEW = [
+    {"date": "2027-01-01", "title": "Add a case in 30 seconds", "href": "/advocates",
+     "text": "Pick the court and type the case number or CNR: Nyay Apex then finds it in the cause lists every morning. Students get their own Start here page."},
     {"date": "2026-12-30", "title": "Rent agreement and deeds in Hindi", "href": "/individuals",
      "text": "किरायानामा, लीव एंड लाइसेंस, विक्रय अनुबंध, दानपत्र, ऋण अनुबंध, समझौता और मुख्तारनामा: the full deed in formal Hindi, as Word or PDF."},
     {"date": "2026-12-30", "title": "Sign, register, and never miss a renewal", "href": "/features#agreements",

@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Briefcase, Building2, Check, GraduationCap, Plus, Scale, Trash2, User, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { PlacePicker } from "@/components/PlacePicker";
 import { ProofUpload } from "@/components/ProofUpload";
@@ -25,28 +25,49 @@ const TYPES: { id: AccountType; title: string; sub: string; icon: typeof Scale }
 type Profile = Record<string, string | boolean | string[]>;
 type Step = "invite" | "type" | "details" | "consent" | "team";
 
+/** What a person has typed so far, kept in this browser so a reload or a second visit carries on where they stopped.
+ *  Consent ticks and ID proofs are never kept: those are given again. Cleared once the account is set up. */
+type Saved = { step?: Step; type?: AccountType; name?: string; email?: string; wsName?: string; ws?: Record<string, string>;
+  profile?: Profile; isAdvocate?: boolean; prefs?: { language: string; citation_pref: string } };
+const draftKey = (id?: number) => `nyay-onboarding-${id ?? "anon"}`;
+function readDraft(id?: number): Saved {
+  if (typeof window === "undefined") return {};
+  try { return JSON.parse(localStorage.getItem(draftKey(id)) ?? "{}") as Saved; } catch { return {}; }
+}
+
 export default function OnboardingPage() {
   const router = useRouter();
   const { user, refresh, signOut } = useAuth();
   const invites = user?.pending_invites ?? [];
+  const [saved] = useState<Saved>(() => (invites.length ? {} : readDraft(user?.id)));
 
-  const [step, setStep] = useState<Step>(invites.length ? "invite" : "type");
+  const [step, setStep] = useState<Step>(invites.length ? "invite" : saved.step === "details" && saved.type ? "details" : "type");
   const [notClient, setNotClient] = useState(false);
   const [mode, setMode] = useState<"create" | "join">(invites.length ? "join" : "create");
   const [inviteId, setInviteId] = useState<number | null>(invites[0]?.id ?? null);
-  const [type, setType] = useState<AccountType | null>(null);
-  const [name, setName] = useState(invites[0]?.name || user?.name || "");
-  const [email, setEmail] = useState(user?.email ?? "");
-  const [wsName, setWsName] = useState("");
-  const [ws, setWs] = useState<Record<string, string>>({});
-  const [profile, setProfile] = useState<Profile>({});
-  const [isAdvocate, setIsAdvocate] = useState(true); // firm admin: are you an advocate?
-  const [prefs, setPrefs] = useState({ language: "en", citation_pref: "SCC" });
+  const [type, setType] = useState<AccountType | null>(saved.type ?? null);
+  const [name, setName] = useState(invites[0]?.name || saved.name || user?.name || "");
+  const [email, setEmail] = useState(user?.email || saved.email || "");
+  const [wsName, setWsName] = useState(saved.wsName ?? "");
+  const [ws, setWs] = useState<Record<string, string>>(saved.ws ?? {});
+  const [profile, setProfile] = useState<Profile>(saved.profile ?? {});
+  const [isAdvocate, setIsAdvocate] = useState(saved.isAdvocate ?? true); // firm admin: are you an advocate?
+  const [prefs, setPrefs] = useState(saved.prefs ?? { language: "en", citation_pref: "SCC" });
   const [consent, setConsent] = useState(false);
   const [aiAck, setAiAck] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Me | null>(null);
+
+  const resumed = !!saved.type;
+  // keep what has been typed (own account only; joining a team needs no draft)
+  useEffect(() => {
+    if (mode !== "create" || done) return;
+    try {
+      localStorage.setItem(draftKey(user?.id), JSON.stringify({ step: step === "consent" ? "details" : step, type: type ?? undefined, name, email,
+        wsName, ws, profile, isAdvocate, prefs } satisfies Saved));
+    } catch { /* private mode */ }
+  }, [mode, done, user?.id, step, type, name, email, wsName, ws, profile, isAdvocate, prefs]);
 
   const invite = invites.find((i) => i.id === inviteId);
   const effectiveType: AccountType | null = mode === "join" ? invite?.workspace_type ?? null : type;
@@ -106,6 +127,7 @@ export default function OnboardingPage() {
         ...prefs, consent, ai_ack: aiAck,
       };
       const me = await api<Me>("/api/auth/onboarding", { method: "POST", json: body });
+      try { localStorage.removeItem(draftKey(user?.id)); } catch { /* private mode */ }
       setDone(me);
       if (mode === "create" && (type === "firm" || type === "corporate")) setStep("team");
       else finish();
@@ -149,6 +171,10 @@ export default function OnboardingPage() {
             </li>
           ))}
         </ol>
+
+        {resumed && step !== "team" && (
+          <div className="mb-4"><Alert tone="info">Welcome back. We kept what you filled in last time, so you can carry on from here.</Alert></div>
+        )}
 
         {step === "invite" && (
           <Panel title="You've been invited" sub="Your number was added to a team on Nyay Apex.">

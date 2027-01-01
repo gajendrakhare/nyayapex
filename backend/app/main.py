@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import prepare_database
-from .routers import (agreement_dates, ai_register, auth, cases, consults, control, corpus, documents, drafts, filing, hearings, law, matters, personal, portal,
+from .routers import (agreement_dates, ai_register, auth, cases, consults, control, corpus, documents, drafts, filing, hearings, law, matters, page_views, personal, portal,
                       research, site, work)
 from .services import embeddings
 
@@ -25,5 +25,5 @@ app.add_middleware(
 embeddings.warm_up()  # load the local embedding model in the background
 
 for r in (ai_register.router, auth.router, law.router, cases.router, consults.router, corpus.router, documents.router, filing.router, hearings.router,
-          matters.router, personal.router, portal.router, research.router, site.router, work.router, drafts.router, agreement_dates.router, control.router):
+          matters.router, personal.router, portal.router, research.router, site.router, work.router, drafts.router, agreement_dates.router, control.router, page_views.router):
     app.include_router(r)
