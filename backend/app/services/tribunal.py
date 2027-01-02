@@ -180,5 +180,8 @@ def label(meta: dict | None) -> dict:
                 "and other High Courts. Check whether it was appealed.")
     else:
         note = f"{info['short']} order: persuasive, not a binding precedent for the Supreme Court or High Courts. Check whether it was appealed."
+    if (meta or {}).get("text_source") == "ocr":
+        ocr = "Text machine-read (OCR) from a scanned copy: check any quotation against the original order."
+        note = f"{note} {ocr}" if note else ocr
     return {"forum": f, "forum_name": info["name"], "forum_short": info["short"], "bench": (meta or {}).get("bench"),
             "case_no": (meta or {}).get("case_no"), "arising_from": (meta or {}).get("arising_from"), "binding_note": note}

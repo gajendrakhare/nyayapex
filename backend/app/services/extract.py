@@ -125,6 +125,26 @@ def extract_pdf_bytes(data: bytes) -> list[Page]:
         return [Page(i, page.get_text("text")) for i, page in enumerate(doc, start=1)]
 
 
+def ocr_pdf_bytes(data: bytes, max_pages: int = 40, langs: str = "eng", dpi: int = 200) -> list[Page]:
+    """A scanned PDF held in memory, read page by page by Tesseract (text only, no searchable PDF). Pages that already
+    carry text keep it. Pages after `max_pages` are left out, so one very long scan cannot hold up a bulk import."""
+    if not OCR_AVAILABLE:
+        raise RuntimeError("Tesseract is not installed")
+    out: list[Page] = []
+    with fitz.open(stream=data, filetype="pdf") as doc:
+        for i, page in enumerate(doc, start=1):
+            if i > max_pages:
+                break
+            text = page.get_text("text")
+            if len(text.strip()) >= MIN_TEXT_CHARS:
+                out.append(Page(i, text))
+                continue
+            pix = page.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY)
+            img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+            out.append(Page(i, pytesseract.image_to_string(img, lang=langs, config="--psm 3"), ocr=True))
+    return out
+
+
 def _extract_docx(path: Path) -> list[Page]:
     import docx
 

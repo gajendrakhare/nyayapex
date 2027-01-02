@@ -1,6 +1,10 @@
 """Import NCLT, NCLAT or Supreme Court IBC orders into the shared library from the Insolvency and Bankruptcy Board of India's lists.
 
     python -m app.import_nclt_ibbi [--kind nclt|nclat|sc] [--from 2017-01-01] [--to 2026-12-31] [--max 40000] [--db-limit-gb 34] [--embed] [--dry-run]
+                                   [--ocr [--ocr-max-pages 40]]
+
+--ocr also reads scanned copies (no text layer) with Tesseract, up to --ocr-max-pages pages each. Such orders carry
+meta "text_source": "ocr" so the reader is told the text was machine-read from a scan and may have errors.
 
 --kind nclat reads IBBI's list of NCLAT orders under the IBC (ibbi.gov.in/orders/nclat, 2017 onwards); an order already in
 the library from nclat.nic.in (same date and case number) is not added again.
@@ -176,14 +180,18 @@ def main() -> None:
     ap.add_argument("--db-limit-gb", type=float, default=34.0)
     ap.add_argument("--embed", action="store_true", help="build meaning-search vectors now (slower)")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--ocr", action="store_true", help="read scanned copies with Tesseract instead of leaving them out")
+    ap.add_argument("--ocr-max-pages", type=int, default=40)
     a = ap.parse_args()
     d1, d2 = date.fromisoformat(a.d1), date.fromisoformat(a.d2)
     K = KINDS[a.kind]
-    from .services.extract import extract_pdf_bytes
+    from .services.extract import OCR_AVAILABLE, extract_pdf_bytes, ocr_pdf_bytes
+    if a.ocr and not OCR_AVAILABLE:
+        sys.exit("--ocr needs Tesseract, which is not installed here")
 
     db = SessionLocal()
     c = httpx.Client(headers={"User-Agent": UA}, timeout=120, follow_redirects=True)
-    added = skipped = scanned = short = failed = 0
+    added = skipped = scanned = short = failed = ocred = 0
     try:
         pages = last_page(c, K["list"])
         print(f"IBBI lists {pages} pages of {K['forum']} orders; reading from page {a.start_page}", flush=True)
@@ -219,6 +227,16 @@ def main() -> None:
                     failed += 1
                     continue
                 body = "\n".join(p.text for p in pages_)
+                from_ocr = False
+                if len(body.strip()) < 200 and a.ocr:
+                    try:
+                        pages_ = ocr_pdf_bytes(pdf, max_pages=a.ocr_max_pages)
+                    except Exception as e:
+                        failed += 1
+                        print(f"  OCR failed {it['url']}: {str(e)[:120]}", flush=True)
+                        continue
+                    body = "\n".join(p.text for p in pages_)
+                    from_ocr = True
                 if len(body.strip()) < 200:
                     scanned += 1
                     continue
@@ -240,13 +258,16 @@ def main() -> None:
                             "imported_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
                     if cit:
                         meta["neutral_citation"] = cit
+                    if from_ocr:
+                        meta["text_source"] = "ocr"
                     if a.dry_run:
                         added += 1
                         print(f"  would add {it['date']} | {cit or '-'} | {case_no} | {title[:60]} | {len(body)} chars", flush=True)
                         continue
                     try:
-                        _doc, created = corpus.ingest(db, pdf, meta, key, embed=a.embed)
+                        _doc, created = corpus.ingest(db, pdf, meta, key, embed=a.embed, pages=pages_ if from_ocr else None)
                         added += created
+                        ocred += created and from_ocr
                         skipped += not created
                     except Exception as e:  # one bad file must not stop the run
                         db.rollback()
@@ -261,6 +282,8 @@ def main() -> None:
                 meta.update(title=party_from_title(it["title"]), case_no=meta.get("case_no") or case_no,
                             decision_date=f"{it['date']:%Y-%m-%d}", order_type=it["category"], source=SOURCE, stored=False,
                             source_url=it["url"], source_name=K["source_name"], attribution=K["attribution"], imported_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                if from_ocr:
+                    meta["text_source"] = "ocr"
                 if case_no and case_no != meta["case_no"]:
                     meta["other_case_nos"] = list(dict.fromkeys([case_no, *(meta.get("other_case_nos") or [])]))[:20]
                 if a.dry_run:
@@ -268,18 +291,19 @@ def main() -> None:
                     print(f"  would add {it['date']} | {meta.get('bench')} | {meta['case_no']} | {meta['title'][:60]} | {it['category'][:30]}", flush=True)
                     continue
                 try:
-                    _doc, created = corpus.ingest(db, pdf, meta, key, embed=a.embed)
+                    _doc, created = corpus.ingest(db, pdf, meta, key, embed=a.embed, pages=pages_ if from_ocr else None)
                     added += created
+                    ocred += created and from_ocr
                     skipped += not created
                 except Exception as e:  # one bad file must not stop the run
                     db.rollback()
                     failed += 1
                     print(f"  failed {it['url']}: {str(e)[:150]}", flush=True)
             if page % 10 == 0:
-                print(f"page {page}/{pages} ({items[-1]['date'] if items else '-'}): added {added}, already {skipped}, "
+                print(f"page {page}/{pages} ({items[-1]['date'] if items else '-'}): added {added} (by OCR {ocred}), already {skipped}, "
                       f"scanned {scanned}, short {short}, failed {failed}" + ("" if a.dry_run else f", db {db_gb(db):.2f} GB"), flush=True)
     finally:
-        print(f"done: added {added}, already in library {skipped}, scanned (no text) {scanned}, shorter than {a.min_chars} "
+        print(f"done: added {added} (read by OCR {ocred}), already in library {skipped}, scanned (no text) {scanned}, shorter than {a.min_chars} "
               f"chars {short}, could not read {failed}", flush=True)
         db.close()
         c.close()

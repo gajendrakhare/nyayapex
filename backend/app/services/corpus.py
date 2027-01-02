@@ -179,13 +179,14 @@ def find_existing(db: Session, source_key: str | None, sha: str) -> Document | N
     return q.filter(Document.sha256 == sha).first()
 
 
-def ingest(db: Session, data: bytes, meta: dict, source_key: str | None, embed: bool = True) -> tuple[Document, bool]:
-    """Add one judgment to the public library. Returns (document, created)."""
+def ingest(db: Session, data: bytes, meta: dict, source_key: str | None, embed: bool = True,
+           pages: list | None = None) -> tuple[Document, bool]:
+    """Add one judgment to the public library. Returns (document, created). `pages`: text already read (e.g. by OCR)."""
     sha = hashlib.sha256(data).hexdigest()
     if existing := find_existing(db, source_key, sha):
         return existing, False
 
-    pages = extract_pdf_bytes(data)
+    pages = pages if pages is not None else extract_pdf_bytes(data)
     cleaned, stats = clean_pages(pages)
     title = meta.get("title") or meta.get("neutral_citation") or meta.get("scr_citation") or "Supreme Court judgment"
     doc = Document(workspace_id=None, kind="judgment", filename=title[:300], sha256=sha, pages=len(pages),
